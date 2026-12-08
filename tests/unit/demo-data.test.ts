@@ -30,6 +30,31 @@ describe('demo shows data', () => {
   })
 })
 
+describe('December 2026 afisha from teatrturdus.ru', () => {
+  it('lists the premiere «ПоТУсторонняя» at the Belinsky library on 21 December', () => {
+    const show = shows.find((s) => s.slug === 'otherside')
+    expect(show?.premiere).toBe(true)
+    expect(show?.ageLimit).toBe(12)
+    const p = performances.find((x) => x.id === 'otherside-1221')
+    expect(p?.venueId).toBe('belinka')
+    expect(p?.startsAt).toBe('2026-12-21T18:00:00+05:00')
+  })
+
+  it('has every December date from the theatre afisha, without open sales', () => {
+    const december = performances.filter((p) => p.startsAt.startsWith('2026-12'))
+    expect(december.map((p) => p.id)).toEqual([
+      'shakespeare-1206',
+      '8women-1207',
+      'playapt-1210',
+      'guests-1213',
+      'crime-punishment-1214',
+      'playapt-1220',
+      'otherside-1221',
+    ])
+    for (const p of december) expect(p.ticketTypes, p.id).toEqual([])
+  })
+})
+
 describe('placeholder prices', () => {
   it('opens November seat sales of «В бананово-лимонном Сингапуре» with flagged placeholder prices', () => {
     const november = performances.filter(

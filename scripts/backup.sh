@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Резервная копия БД и медиа (T-014, architecture.md §15). Процедура и проверка — docs/runbook.md.
 #
-#   scripts/backup.sh [--dest DIR] [--retention-days N] [--media-dir DIR] [--status-file FILE]
+#   scripts/backup.sh [--dest DIR] [--retention-days N] [--media-dir DIR] [--private-dir DIR] [--status-file FILE]
 #
 # Подключение к БД — стандартные переменные libpq (PGHOST, PGPORT, PGUSER, PGPASSWORD, PGDATABASE)
 # или DATABASE_URL. Пароль в аргументы не передаётся (виден в списке процессов) — только через env.
@@ -18,11 +18,12 @@ umask 077
 
 usage() {
   cat <<'EOF'
-usage: scripts/backup.sh [--dest DIR] [--retention-days N] [--media-dir DIR] [--status-file FILE]
+usage: scripts/backup.sh [--dest DIR] [--retention-days N] [--media-dir DIR] [--private-dir DIR] [--status-file FILE]
 
   --dest DIR            куда класть копии (env BACKUP_DIR, по умолчанию ./backups)
   --retention-days N    сколько дней хранить (env BACKUP_RETENTION_DAYS, по умолчанию 14)
   --media-dir DIR       каталог медиа для архива (env MEDIA_DIR; не задан — медиа пропускаются)
+  --private-dir DIR     закрытые файлы — документы заявок на возврат (env PRIVATE_FILES_DIR)
   --status-file FILE    куда записать итог для /api/health (env BACKUP_STATUS_FILE)
 EOF
 }
@@ -30,6 +31,7 @@ EOF
 DEST="${BACKUP_DIR:-./backups}"
 RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-14}"
 MEDIA="${MEDIA_DIR:-}"
+PRIVATE="${PRIVATE_FILES_DIR:-}"
 STATUS_FILE="${BACKUP_STATUS_FILE:-}"
 
 while [ $# -gt 0 ]; do
@@ -37,6 +39,7 @@ while [ $# -gt 0 ]; do
     --dest) DEST="${2:?--dest needs a value}"; shift 2 ;;
     --retention-days) RETENTION_DAYS="${2:?--retention-days needs a value}"; shift 2 ;;
     --media-dir) MEDIA="${2:?--media-dir needs a value}"; shift 2 ;;
+    --private-dir) PRIVATE="${2:?--private-dir needs a value}"; shift 2 ;;
     --status-file) STATUS_FILE="${2:?--status-file needs a value}"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "unknown argument: $1" >&2; usage >&2; exit 2 ;;
@@ -52,6 +55,10 @@ if [ "$RETENTION_DAYS" -lt 1 ]; then
 fi
 if [ -n "$MEDIA" ] && [ ! -d "$MEDIA" ]; then
   echo "--media-dir is not a directory" >&2
+  exit 2
+fi
+if [ -n "$PRIVATE" ] && [ ! -d "$PRIVATE" ]; then
+  echo "--private-dir is not a directory" >&2
   exit 2
 fi
 
@@ -151,6 +158,17 @@ else
   log_json warn backup.media_skipped reason "$(str media_dir_not_set)"
 fi
 
+STEP="private"
+# Документы заявок (больничные, свидетельства) — медицинские ПД: архив только владельцу (600).
+if [ -n "$PRIVATE" ]; then
+  tar -czf "$WORK/private.tar.gz" -C "$PRIVATE" .
+  chmod 600 "$WORK/private.tar.gz"
+  PRIVATE_FILES=$(find "$PRIVATE" -type f | wc -l | tr -d ' ')
+else
+  PRIVATE_FILES=0
+  log_json warn backup.private_skipped reason "$(str private_dir_not_set)"
+fi
+
 STEP="manifest"
 PG_DUMP_VERSION=$(pg_dump --version | head -n 1 | tr -d '"\\')
 TABLES=$(wc -l <"$WORK/counts.tsv" | tr -d ' ')
@@ -162,13 +180,16 @@ cat >"$WORK/manifest.json" <<EOF
   "tables": $TABLES,
   "dbDumpBytes": $(size_of "$WORK/db.dump"),
   "media": $([ -n "$MEDIA" ] && echo true || echo false),
-  "mediaFiles": $MEDIA_FILES
+  "mediaFiles": $MEDIA_FILES,
+  "private": $([ -n "$PRIVATE" ] && echo true || echo false),
+  "privateFiles": $PRIVATE_FILES
 }
 EOF
 
 STEP="checksum"
 FILES="db.dump counts.tsv manifest.json"
 if [ -n "$MEDIA" ]; then FILES="$FILES media.tar.gz"; fi
+if [ -n "$PRIVATE" ]; then FILES="$FILES private.tar.gz"; fi
 # shellcheck disable=SC2086 # список имён без пробелов
 (cd "$WORK" && sha256 $FILES >SHA256SUMS)
 

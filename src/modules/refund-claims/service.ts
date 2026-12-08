@@ -31,6 +31,12 @@ const DECISION_MIN = 3
 const LIST_LIMIT = 50
 const DAY_MS = 24 * 60 * 60_000
 
+export const CLAIM_EVENT_KINDS = {
+  submitted: 'refund_claim.submitted',
+  decided: 'refund_claim.decided',
+} as const
+export type ClaimEventKind = (typeof CLAIM_EVENT_KINDS)[keyof typeof CLAIM_EVENT_KINDS]
+
 export type ClaimError =
   | 'NOT_FOUND'
   | 'INVALID_REASON'
@@ -128,6 +134,11 @@ type Deps = {
     | { startsAt: Date; showTitle: string }
     | null
   customerEmail?: (customerId: string) => Promise<string | null>
+  /**
+   * Событие для писем (outbox): `refund_claim.submitted` — театру о новой заявке,
+   * `refund_claim.decided` — зрителю о решении. Без ПД: письмо само читает заявку по id.
+   */
+  notify?: (kind: ClaimEventKind, claimId: string, at: Date) => Promise<void>
   timeZone: string
   log: Logger
   now?: () => Date
@@ -148,6 +159,16 @@ const isReason = (v: unknown): v is ClaimReason =>
 export function createClaimService(deps: Deps) {
   const { claims, commerce } = deps
   const now = deps.now ?? (() => new Date())
+
+  /** Письмо — не часть решения: сбой постановки в очередь не отменяет заявку или возврат. */
+  const notify = async (kind: ClaimEventKind, claimId: string, at: Date) => {
+    if (!deps.notify) return
+    try {
+      await deps.notify(kind, claimId, at)
+    } catch (error) {
+      deps.log.warn('refund_claim.notify_failed', { kind, claimId, error: String(error) })
+    }
+  }
 
   /** Начало самого раннего показа и его название: снимок позиции, иначе афиша. */
   const showOf = async (order: OrderRow, tickets: readonly TicketRow[]) => {
@@ -339,6 +360,7 @@ export function createClaimService(deps: Deps) {
       ))
     )
       return err('ALREADY_CLAIMED')
+    await notify(CLAIM_EVENT_KINDS.submitted, claim.id, at)
     deps.log.info('refund_claim.submitted', {
       claim: claim.number,
       order: order.number,
@@ -487,6 +509,7 @@ export function createClaimService(deps: Deps) {
       },
       at,
     )
+    await notify(CLAIM_EVENT_KINDS.decided, c.id, at)
     deps.log.info('refund_claim.approved', { claim: c.number, percent: input.percent })
     return ok(await staffView((await claims.claim(c.id))!))
   }
@@ -516,6 +539,7 @@ export function createClaimService(deps: Deps) {
       at,
     )
     if (!done) return err('CLOSED')
+    await notify(CLAIM_EVENT_KINDS.decided, c.id, at)
     deps.log.info('refund_claim.rejected', { claim: c.number })
     return ok(await staffView((await claims.claim(c.id))!))
   }

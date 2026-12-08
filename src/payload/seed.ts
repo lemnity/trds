@@ -38,9 +38,15 @@ export type SeedOptions = {
   shows?: ShowsData
   content?: SiteContent
   log?: Log
+  /**
+   * Только добавить недостающее (`pnpm cms:seed only-new`): существующие записи и настройки
+   * сайта не трогаются — правки редакторов в админке сохраняются. Так подтягивается новая
+   * афиша со старого сайта в рабочую CMS.
+   */
+  onlyNew?: boolean
 }
 
-export type SeedReport = Record<string, { created: number; updated: number }>
+export type SeedReport = Record<string, { created: number; updated: number; skipped?: number }>
 
 const PUBLISHED = { _status: 'published' as const }
 
@@ -94,6 +100,11 @@ export async function seedCms(payload: Payload, options: SeedOptions): Promise<S
     })
     const draft = data._status === 'draft'
     const existing = found.docs[0] as { id: Id } | undefined
+    if (existing && options.onlyNew) {
+      const r = (report[collection] ??= { created: 0, updated: 0 })
+      r.skipped = (r.skipped ?? 0) + 1
+      return existing.id
+    }
     if (existing) {
       await payload.update({
         collection,
@@ -413,6 +424,7 @@ export async function seedCms(payload: Payload, options: SeedOptions): Promise<S
     },
   )
 
+  if (options.onlyNew) return report
   const c = content.contacts
   await payload.updateGlobal({
     slug: 'site-settings',

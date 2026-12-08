@@ -1,4 +1,5 @@
 import { ShowPerformancesLink as ShowPerformancesLink_d2fc0169e1b195ab87dd8584910be7b8 } from '../../../payload/components/shows/ShowPerformancesLink'
+import { RuDateField as RuDateField_ff14a5e75de0607f6609a466c1bdbfc9 } from '../../../payload/components/RuDateField'
 import { TabNav as TabNav_297a57cac53ca32fb496c03a56dada51 } from '../../../payload/components/TabNav'
 import { FieldRowLabel as FieldRowLabel_a8d6907fcd02b09b8f7289e26196c316 } from '../../../payload/components/FieldRowLabel'
 import { CoverFocusField as CoverFocusField_94f6aa1e0ce60700f9bb5a88ef374df0 } from '../../../payload/components/shows/CoverFocusField'
@@ -6,6 +7,7 @@ import { GalleryField as GalleryField_f6c639cc49e0699d456c73197d0e4669 } from '.
 import { ReadinessPanel as ReadinessPanel_80e17dd25847a148ce1ad6569cb7ded0 } from '../../../payload/components/performances/ReadinessPanel'
 import { SeatPricingField as SeatPricingField_6c1dd99f130615d13f3dabbf75fedfe9 } from '../../../payload/components/seating/SeatPricingField'
 import { CategoriesHint as CategoriesHint_a623f829d08e8c367a0ca0d681b5c813 } from '../../../payload/components/tickets/CategoriesHint'
+import { MoreDates as MoreDates_c41876c0c54bd386db786985cffcbca9 } from '../../../payload/components/performances/MoreDates'
 import { VenueSeatingTemplates as VenueSeatingTemplates_a94205021fbed17a449d3e23eb59f555 } from '../../../payload/components/seating/VenueSeatingTemplates'
 import { PriceRubCell as PriceRubCell_708d6fd7d4399aa050974d8410326837 } from '../../../payload/components/tickets/PriceRubCell'
 import { PriceRubField as PriceRubField_3caeba515ba1bb81d7f55502fecc634a } from '../../../payload/components/tickets/PriceRubField'
@@ -44,6 +46,7 @@ import { CollectionCards as CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1 } f
 /** @type import('payload').ImportMap */
 export const importMap = {
   "/payload/components/shows/ShowPerformancesLink#ShowPerformancesLink": ShowPerformancesLink_d2fc0169e1b195ab87dd8584910be7b8,
+  "/payload/components/RuDateField#RuDateField": RuDateField_ff14a5e75de0607f6609a466c1bdbfc9,
   "/payload/components/TabNav#TabNav": TabNav_297a57cac53ca32fb496c03a56dada51,
   "/payload/components/FieldRowLabel#FieldRowLabel": FieldRowLabel_a8d6907fcd02b09b8f7289e26196c316,
   "/payload/components/shows/CoverFocusField#CoverFocusField": CoverFocusField_94f6aa1e0ce60700f9bb5a88ef374df0,
@@ -51,6 +54,7 @@ export const importMap = {
   "/payload/components/performances/ReadinessPanel#ReadinessPanel": ReadinessPanel_80e17dd25847a148ce1ad6569cb7ded0,
   "/payload/components/seating/SeatPricingField#SeatPricingField": SeatPricingField_6c1dd99f130615d13f3dabbf75fedfe9,
   "/payload/components/tickets/CategoriesHint#CategoriesHint": CategoriesHint_a623f829d08e8c367a0ca0d681b5c813,
+  "/payload/components/performances/MoreDates#MoreDates": MoreDates_c41876c0c54bd386db786985cffcbca9,
   "/payload/components/seating/VenueSeatingTemplates#VenueSeatingTemplates": VenueSeatingTemplates_a94205021fbed17a449d3e23eb59f555,
   "/payload/components/tickets/PriceRubCell#PriceRubCell": PriceRubCell_708d6fd7d4399aa050974d8410326837,
   "/payload/components/tickets/PriceRubField#PriceRubField": PriceRubField_3caeba515ba1bb81d7f55502fecc634a,

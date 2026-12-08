@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+
 import config from '@payload-config'
 import { eq } from '@payloadcms/db-postgres/drizzle'
 import type { NodePgDatabase } from '@payloadcms/db-postgres/drizzle/node-postgres'
@@ -13,7 +15,7 @@ import { performanceLookupFrom } from '@/modules/tickets/performances'
 
 import { diskClaimFileStorage, memoryClaimFileStorage } from './files'
 import { pgClaimStore } from './pgStore'
-import { createClaimService, type ClaimService } from './service'
+import { CLAIM_EVENT_KINDS, createClaimService, type ClaimService } from './service'
 import { memoryClaimStore } from './store'
 
 export {
@@ -23,7 +25,9 @@ export {
   memoryClaimFileStorage,
   sniffMime,
 } from './files'
+export { claimNotificationHandlers } from './notifications'
 export {
+  CLAIM_EVENT_KINDS,
   createClaimService,
   type ClaimError,
   type ClaimQuote,
@@ -81,6 +85,28 @@ export function getRefundClaims() {
             return row?.email ?? null
           }
         : undefined,
+      notify: async (kind, claimId, at) => {
+        // Письмо театру — только если указана его почта: иначе событие повисло бы без обработчика
+        // и монитор outbox принял бы его за зависшее.
+        if (kind === CLAIM_EVENT_KINDS.submitted && !process.env.THEATRE_NOTIFY_EMAIL?.trim())
+          return
+        await commerce.transaction((tx) =>
+          tx.insertOutbox({
+            id: randomUUID(),
+            kind,
+            // Одно письмо на событие заявки: повтор (двойной клик) не шлёт второе.
+            dedupeKey: `${kind}:${claimId}`,
+            aggregateId: claimId,
+            payload: { claimId },
+            status: 'pending',
+            attempts: 0,
+            nextAttemptAt: at,
+            lastError: null,
+            createdAt: at,
+            processedAt: null,
+          }),
+        )
+      },
       timeZone: THEATRE_TIME_ZONE,
       log: log.child({ module: 'refund-claims' }),
     })

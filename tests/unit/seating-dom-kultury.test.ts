@@ -12,17 +12,19 @@ import { seatLabel } from '../../src/modules/tickets/performances'
 const seats = seatsOf(domKulturyPlan)
 
 describe('Бар «Дом Культуры» floor plan', () => {
-  it('replaces the temporary row copy with the bar floor plan (v2)', () => {
+  it('keeps the bar floor plan as updated by the theatre on 01.12.2026 (v3)', () => {
     expect(getSeatingPlan('dom-kultury')).toBe(domKulturyPlan)
-    expect(domKulturyPlan.version).toBe(2)
+    expect(domKulturyPlan.version).toBe(3)
     expect(domKulturyPlan.venueId).toBe('dk')
-    // Номера до 28, столов 23 и 24 на схеме театра нет.
-    expect(domKulturyPlan.floor?.tables).toHaveLength(26)
+    // Столы 1–22; 25–28 убраны театром 01.12.2026.
+    expect(domKulturyPlan.floor?.tables?.map((t) => t.row).sort((a, b) => a - b)).toEqual(
+      Array.from({ length: 22 }, (_, i) => i + 1),
+    )
   })
 
-  it('has 106 seats with unique ids, each placed on the floor', () => {
-    expect(seats).toHaveLength(106)
-    expect(new Set(seats.map((s) => s.id)).size).toBe(106)
+  it('has 88 seats with unique ids, each placed on the floor', () => {
+    expect(seats).toHaveLength(88)
+    expect(new Set(seats.map((s) => s.id)).size).toBe(88)
     for (const s of seats) {
       expect(s.x, s.id).toBeGreaterThan(0)
       expect(s.y, s.id).toBeGreaterThan(0)
@@ -34,7 +36,7 @@ describe('Бар «Дом Культуры» floor plan', () => {
   it('closes the grey seats of the theatre scheme by default', () => {
     const closed = new Set(domKulturyPlan.defaultClosedSeatIds)
     expect(closed.size).toBe(seats.length - 41)
-    expect(closed.has('t25-s1')).toBe(true)
+    expect(closed.has('t18-s1')).toBe(true)
     expect(closed.has('t8-s1')).toBe(false)
     expect(closed.has('b1-s4')).toBe(false)
     for (const id of closed)
@@ -42,6 +44,13 @@ describe('Бар «Дом Культуры» floor plan', () => {
         seats.some((s) => s.id === id),
         id,
       ).toBe(true)
+  })
+
+  it('keeps seat ids stable: bar seats 1–2 removed, the rest keep their numbers', () => {
+    const bar = seats.filter((s) => s.id.startsWith('b1-'))
+    expect(bar.map((s) => s.id)).toEqual(Array.from({ length: 8 }, (_, i) => `b1-s${i + 3}`))
+    expect(bar.map((s) => s.number)).toEqual(Array.from({ length: 8 }, (_, i) => i + 3))
+    expect(seats.some((s) => /^t2[5-8]-/.test(s.id))).toBe(false)
   })
 
   it('labels seats by table and bar', () => {

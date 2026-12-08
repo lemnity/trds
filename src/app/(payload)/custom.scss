@@ -357,3 +357,79 @@ textarea::placeholder {
   flex: 0 0 auto;
   width: 220px;
 }
+
+// --- Календарь дат (react-datepicker в полях дат) ---
+// Раньше все дни выглядели одинаково блёкло — не понять, какие доступны. Теперь: будущие дни
+// чёткие (белые, тёмный текст), прошедшие и дни соседних месяцев приглушены, сегодня — синяя
+// рамка, выбранный день — залит синим. Прошедшие помечает RuDateField (turdus-day--past).
+
+.react-datepicker .react-datepicker__month .react-datepicker__day {
+  border: 1px solid var(--theme-elevation-150);
+  border-radius: var(--style-radius-s, 4px);
+  background: var(--theme-bg);
+  color: var(--theme-text);
+  font-weight: 500;
+}
+
+.react-datepicker .react-datepicker__month .react-datepicker__day:hover {
+  border-color: var(--turdus-accent);
+  background: var(--turdus-accent-soft);
+  color: var(--turdus-accent);
+}
+
+// !important: у Payload своя рамка дня с более сильным селектором.
+.react-datepicker .react-datepicker__month .react-datepicker__day.turdus-day--past,
+.react-datepicker .react-datepicker__month .react-datepicker__day--outside-month {
+  border-color: transparent !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--theme-elevation-300) !important;
+  font-weight: 400;
+}
+
+.react-datepicker .react-datepicker__month .react-datepicker__day--today {
+  border: 2px solid var(--turdus-accent);
+  color: var(--turdus-accent);
+  font-weight: 700;
+}
+
+// Выбранный день виден всегда — и когда он в прошлом (сильнее правила для прошедших).
+.react-datepicker .react-datepicker__month .react-datepicker__day.react-datepicker__day--selected,
+.react-datepicker
+  .react-datepicker__month
+  .react-datepicker__day.react-datepicker__day--keyboard-selected {
+  border-color: var(--turdus-accent) !important;
+  background: var(--turdus-accent) !important;
+  color: #fff !important;
+  font-weight: 700;
+}
+
+.react-datepicker .react-datepicker__day-name {
+  color: var(--theme-elevation-500);
+  font-weight: 600;
+}
+
+// Колонка времени: читаемый текст, выбранное — синим.
+.react-datepicker .react-datepicker__header--time .react-datepicker-time__header {
+  font-weight: 600;
+}
+
+.react-datepicker
+  .react-datepicker__time-container
+  .react-datepicker__time
+  .react-datepicker__time-box
+  ul.react-datepicker__time-list
+  li.react-datepicker__time-list-item {
+  color: var(--theme-text);
+  font-size: 14px;
+}
+
+.react-datepicker
+  .react-datepicker__time-container
+  .react-datepicker__time
+  .react-datepicker__time-box
+  ul.react-datepicker__time-list
+  li.react-datepicker__time-list-item--selected {
+  background: var(--turdus-accent);
+  color: #fff;
+}

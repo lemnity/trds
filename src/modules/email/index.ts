@@ -81,9 +81,13 @@ export {
 } from './config'
 export {
   needsReviewEmail,
+  refundClaimDecisionEmail,
+  refundClaimNewEmail,
   refundEmail,
   ticketsEmail,
   type NeedsReviewEmailInput,
+  type RefundClaimDecisionEmailInput,
+  type RefundClaimNewEmailInput,
   type RefundEmailInput,
   type TicketsEmailInput,
 } from './templates'
