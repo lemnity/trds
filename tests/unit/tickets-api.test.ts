@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 
 import type { TicketsService } from '../../src/modules/tickets/service'
-import { ALICE, BOB, PAYLOAD_SECRET, lookup, memoryCommerce } from './tickets-fixture'
+import { ALICE, BOB, NOW, PAYLOAD_SECRET, lookup, memoryCommerce } from './tickets-fixture'
 
 // Маршруты T-046/T-051: customerId — только из серверной сессии; чужой билет — 404.
 const holder = vi.hoisted(() => ({
@@ -67,6 +67,9 @@ describe('GET /api/account/tickets', () => {
   })
 
   it('returns only the session customer tickets; a customerId in the query is ignored', async () => {
+    // «Предстоящие» считаются от текущего времени — фиксируем его на дату фикстуры.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(NOW)
     const res = await listTickets(
       request(`/api/account/tickets?customerId=${ALICE}`, 'bob-session'),
     )
@@ -76,6 +79,7 @@ describe('GET /api/account/tickets', () => {
     expect(body.upcoming).toHaveLength(2)
     expect(body.upcoming.map((t) => t.number)).not.toContain(aliceTicket)
     expect(JSON.stringify(body)).not.toMatch(/@example\.com|tokenHash|token/)
+    vi.useRealTimers()
   })
 })
 

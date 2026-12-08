@@ -37,6 +37,9 @@ export function WidgetDialog({ url, title }: { url: string; title: string }) {
                   title={`Покупка билетов: ${title}`}
                   className={styles.frame}
                   allow="payment"
+                  // Виджет чужой: скрипты, формы и окна оплаты разрешены, но увести саму страницу
+                  // театра на другой адрес (top-navigation) он не может.
+                  sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-popups-to-escape-sandbox"
                   referrerPolicy="strict-origin-when-cross-origin"
                 />
               </>
