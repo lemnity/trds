@@ -23,6 +23,7 @@ import {
 import { Availability as AvailabilityIndicator } from '../ui/Availability'
 import { VenueTag } from '../ui/VenueTag'
 import { SeatMap } from './SeatMap'
+import { WidgetDialog } from './WidgetDialog'
 import { ZoneMap } from './ZoneMap'
 import styles from './ShowBooking.module.css'
 import { Button, NumberField, ToggleButton } from '@heroui/react'
@@ -313,21 +314,47 @@ export function ShowBooking({ performances, fallbackUrl }: Props) {
       <div className={`${styles.sectionHead} ${styles.second}`}>
         <div>
           <h2 className={styles.title}>
-            {seating ? (seatPricesSet ? 'Выберите места' : 'Схема зала') : 'Сколько билетов?'}
+            {selected.widgetUrl
+              ? 'Билеты'
+              : seating
+                ? seatPricesSet
+                  ? 'Выберите места'
+                  : 'Схема зала'
+                : 'Сколько билетов?'}
           </h2>
         </div>
         <p className={styles.hint}>
-          {selected.zonePlan
-            ? `${selected.zonePlan.title} · выберите зону`
-            : !seating
-              ? 'Места по категориям, без схемы зала'
-              : seatPricesSet
-                ? `${seating.plan.title} · нажмите на место на схеме`
-                : seating.plan.title}
+          {selected.widgetUrl
+            ? 'Места и оплата — в окне продажи билетов'
+            : selected.zonePlan
+              ? `${selected.zonePlan.title} · выберите зону`
+              : !seating
+                ? 'Места по категориям, без схемы зала'
+                : seatPricesSet
+                  ? `${seating.plan.title} · нажмите на место на схеме`
+                  : seating.plan.title}
         </p>
       </div>
 
-      {seating ? (
+      {selected.widgetUrl ? (
+        <div className={cardClass(styles.card)}>
+          {selected.salesOpen ? (
+            <>
+              <WidgetDialog url={selected.widgetUrl} title={selected.show.title} />
+              <p className={styles.note}>
+                Откроется окно продажи билетов: выберите места и оплатите заказ там же.
+              </p>
+            </>
+          ) : (
+            <>
+              <p className={styles.cardTitle}>Продажа пока не открыта</p>
+              <p className={styles.note}>
+                Билеты на этот показ появятся позже. Выберите другую дату выше.
+              </p>
+            </>
+          )}
+        </div>
+      ) : seating ? (
         <div className={styles.stack}>
           <div className={cardClass(styles.card)}>
             <SeatMap

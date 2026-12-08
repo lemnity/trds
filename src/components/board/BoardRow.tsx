@@ -58,12 +58,17 @@ export function BoardRow({ item, highlight = false, showTitle = true }: Props) {
         <span>{item.venue.title}</span>
       </div>
       <div className={styles.action}>
-        {item.salesOpen && item.minPriceKopecks !== null && item.availability?.level !== 'none' ? (
+        {item.salesOpen && item.availability?.level !== 'none' ? (
           <>
-            <span className={styles.price}>
-              от {formatRub(item.minPriceKopecks)}
-              {item.pricePlaceholder && <span className={styles.placeholder}>предварительно</span>}
-            </span>
+            {/* Продажа через виджет — цены на сайте нет, только кнопка. */}
+            {item.minPriceKopecks !== null && (
+              <span className={styles.price}>
+                от {formatRub(item.minPriceKopecks)}
+                {item.pricePlaceholder && (
+                  <span className={styles.placeholder}>предварительно</span>
+                )}
+              </span>
+            )}
             <ButtonLink href={`/shows/${item.show.slug}?date=${item.id}#tickets`}>
               Билеты
               <span className="visually-hidden">

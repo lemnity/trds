@@ -29,6 +29,7 @@ import {
   type TicketType,
   type Venue,
 } from './types'
+import { widgetUrlOf } from './widget'
 
 /**
  * Документы Payload → read model афиши (те же типы, что у демо-набора). Чистые функции:
@@ -168,6 +169,7 @@ export const performanceFromCms = (
   const show = obj<CmsShow>(doc.show)
   const venue = obj<CmsVenue>(doc.venue)
   if (!doc.code || !show?.slug || !venue) return null
+  const widgetUrl = widgetUrlOf(doc)
   const pricing = seatPricingOf(doc.seating?.pricing, doc.seating?.planId)
   const layout = layoutOfPricing(pricing)
   const zonePlan = doc.seating?.planId ? getZonePlan(doc.seating.planId) : null
@@ -200,6 +202,7 @@ export const performanceFromCms = (
       Object.keys(zoneColorsOf(pricing)).length > 0 && { zoneColors: zoneColorsOf(pricing) }),
     ...(doc.salesStartAt && { salesStartsAt: toTheatreIso(doc.salesStartAt) }),
     ...(doc.salesEndAt && { salesEndsAt: toTheatreIso(doc.salesEndAt) }),
+    ...(widgetUrl && { widgetUrl }),
   }
 }
 

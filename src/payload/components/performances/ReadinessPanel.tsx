@@ -62,6 +62,8 @@ export function ReadinessPanel() {
   const salesStartAt = str(useFormFields(([f]) => f.salesStartAt?.value))
   const salesEndAt = str(useFormFields(([f]) => f.salesEndAt?.value))
   const planId = str(useFormFields(([f]) => f['seating.planId']?.value))
+  const saleMode = str(useFormFields(([f]) => f.saleMode?.value))
+  const widgetUrl = str(useFormFields(([f]) => f.widgetUrl?.value))
   const pricing = useFormFields(([f]) => f['seating.pricing']?.value)
   const status = useFormFields(([f]) => f._status?.value)
   const closed = useFormFields(([f]) => f['seating.unavailableSeatIds']?.value)
@@ -99,6 +101,8 @@ export function ReadinessPanel() {
           salesStartAt,
           salesEndAt,
           seating: { planId, pricing },
+          saleMode,
+          widgetUrl,
         },
         ticketTypes: remote.ticketTypes,
         showStatus: remote.showStatus,

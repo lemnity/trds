@@ -43,3 +43,4 @@ export {
   plural,
 } from './labels'
 export { getShowsData } from './source'
+export { isWidgetUrl, widgetUrlOf } from './widget'

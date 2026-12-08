@@ -467,6 +467,14 @@ export interface Performance {
    */
   startsAt: string;
   /**
+   * «Виджет по ссылке» — кнопка «Купить билет» на сайте откроет окно с виджетом билетной системы; схема зала и категории не нужны.
+   */
+  saleMode?: ('site' | 'widget') | null;
+  /**
+   * Адрес виджета продажи билетов на этот показ (из билетной системы).
+   */
+  widgetUrl?: string | null;
+  /**
    * Выберите площадку — появится её зал. Выделите места и назначьте им ценовую зону. Только администратор театра.
    */
   seating?: {
@@ -1025,6 +1033,8 @@ export interface PerformancesSelect<T extends boolean = true> {
   show?: T;
   venue?: T;
   startsAt?: T;
+  saleMode?: T;
+  widgetUrl?: T;
   seating?:
     | T
     | {
