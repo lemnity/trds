@@ -1,0 +1,58 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(15 20 38 / 0.72);
+}
+
+.modal {
+  width: min(100%, 52rem);
+  height: min(100dvh - 2rem, 48rem);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.dialog {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 0.75rem;
+  height: 100%;
+  padding: clamp(0.75rem, 3vw, 1.25rem);
+  outline: none;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.title {
+  font-weight: 700;
+  font-size: var(--step-2);
+  line-height: var(--leading-tight);
+}
+
+.frame {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  background: var(--color-surface);
+}
+
+/* Телефон: окно на весь экран — виджету нужно место. */
+@media (max-width: 40rem) {
+  .overlay {
+    padding: 0;
+  }
+
+  .modal {
+    width: 100%;
+    height: 100dvh;
+  }
+}

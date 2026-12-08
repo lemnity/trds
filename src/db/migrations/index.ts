@@ -1,17 +1,18 @@
-import * as migration_20261025_195018_initial from './20261025_195018_initial';
-import * as migration_20261027_104849_people_works_catalog from './20261027_104849_people_works_catalog';
-import * as migration_20261114_200415_refund_claims from './20261114_200415_refund_claims';
-import * as migration_20261119_063001_seat_pricing_templates from './20261119_063001_seat_pricing_templates';
-import * as migration_20261119_064005_belinskogo_hall from './20261119_064005_belinskogo_hall';
-import * as migration_20261119_085320_performance_title from './20261119_085320_performance_title';
-import * as migration_20261119_184512_show_seats_per_performance from './20261119_184512_show_seats_per_performance';
-import * as migration_20261124_130834_cast_split from './20261124_130834_cast_split';
-import * as migration_20261124_132528_gallery_files from './20261124_132528_gallery_files';
-import * as migration_20261125_143725_review_links from './20261125_143725_review_links';
-import * as migration_20261125_145044_review_no_order from './20261125_145044_review_no_order';
-import * as migration_20261125_145531_people_groups from './20261125_145531_people_groups';
-import * as migration_20261125_152140_news_rich_body from './20261125_152140_news_rich_body';
-import * as migration_20261127_085035_entry_seats_to_performance from './20261127_085035_entry_seats_to_performance';
+import * as migration_20261025_195018_initial from './20261025_195018_initial'
+import * as migration_20261027_104849_people_works_catalog from './20261027_104849_people_works_catalog'
+import * as migration_20261114_200415_refund_claims from './20261114_200415_refund_claims'
+import * as migration_20261119_063001_seat_pricing_templates from './20261119_063001_seat_pricing_templates'
+import * as migration_20261119_064005_belinskogo_hall from './20261119_064005_belinskogo_hall'
+import * as migration_20261119_085320_performance_title from './20261119_085320_performance_title'
+import * as migration_20261119_184512_show_seats_per_performance from './20261119_184512_show_seats_per_performance'
+import * as migration_20261124_130834_cast_split from './20261124_130834_cast_split'
+import * as migration_20261124_132528_gallery_files from './20261124_132528_gallery_files'
+import * as migration_20261125_143725_review_links from './20261125_143725_review_links'
+import * as migration_20261125_145044_review_no_order from './20261125_145044_review_no_order'
+import * as migration_20261125_145531_people_groups from './20261125_145531_people_groups'
+import * as migration_20261125_152140_news_rich_body from './20261125_152140_news_rich_body'
+import * as migration_20261127_085035_entry_seats_to_performance from './20261127_085035_entry_seats_to_performance'
+import * as migration_20261208_214202_performance_widget_sale from './20261208_214202_performance_widget_sale'
 
 export const migrations = [
   {
@@ -82,6 +83,11 @@ export const migrations = [
   {
     up: migration_20261127_085035_entry_seats_to_performance.up,
     down: migration_20261127_085035_entry_seats_to_performance.down,
-    name: '20261127_085035_entry_seats_to_performance'
+    name: '20261127_085035_entry_seats_to_performance',
   },
-];
+  {
+    up: migration_20261208_214202_performance_widget_sale.up,
+    down: migration_20261208_214202_performance_widget_sale.down,
+    name: '20261208_214202_performance_widget_sale',
+  },
+]

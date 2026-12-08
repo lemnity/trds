@@ -1,10 +1,10 @@
 import type { CollectionBeforeValidateHook, CollectionConfig } from 'payload'
 
 import { HALL_PLAN_OPTIONS, validateSeatPricing } from '@/modules/seating'
-import { THEATRE_TIME_ZONE } from '@/modules/shows'
+import { THEATRE_TIME_ZONE, isWidgetUrl } from '@/modules/shows'
 
 import { contentAccess, fieldTheatreAdmins, theatreAdmins } from '../access/roles'
-import { RU_DATE_TIME, codeField } from '../fields'
+import { RU_DATE_FIELD, RU_DATE_TIME, codeField } from '../fields'
 import {
   PERFORMANCES_SLUG,
   TICKET_TYPES_SLUG,
@@ -103,7 +103,41 @@ export const Performances: CollectionConfig = {
       index: true,
       admin: {
         date: RU_DATE_TIME,
+        components: RU_DATE_FIELD,
         description: 'Время — екатеринбургское (часовой пояс браузера должен совпадать).',
+      },
+    },
+    {
+      name: 'saleMode',
+      type: 'radio',
+      label: 'Как продаём билеты',
+      defaultValue: 'site',
+      options: [
+        { label: 'Продажа на сайте', value: 'site' },
+        { label: 'Виджет по ссылке', value: 'widget' },
+      ],
+      admin: {
+        layout: 'horizontal',
+        description:
+          '«Виджет по ссылке» — кнопка «Купить билет» на сайте откроет окно с виджетом билетной системы; схема зала и категории не нужны.',
+      },
+    },
+    {
+      name: 'widgetUrl',
+      type: 'text',
+      label: 'Ссылка на виджет',
+      validate: (
+        value: string | null | undefined,
+        { siblingData }: { siblingData?: { saleMode?: string | null } },
+      ) => {
+        if (siblingData?.saleMode !== 'widget') return true
+        if (!value?.trim()) return 'Вставьте ссылку на виджет'
+        return isWidgetUrl(value) || 'Нужна ссылка, начинающаяся с https://'
+      },
+      admin: {
+        condition: (_, siblingData) => siblingData?.saleMode === 'widget',
+        placeholder: 'https://…',
+        description: 'Адрес виджета продажи билетов на этот показ (из билетной системы).',
       },
     },
     {
@@ -112,6 +146,7 @@ export const Performances: CollectionConfig = {
       label: 'Схема зала и цены мест',
       access: { create: fieldTheatreAdmins, update: fieldTheatreAdmins },
       admin: {
+        condition: (data) => data?.saleMode !== 'widget',
         description:
           'Выберите площадку — появится её зал. Выделите места и назначьте им ценовую зону. Только администратор театра.',
       },
@@ -176,7 +211,7 @@ export const Performances: CollectionConfig = {
         value == null || Number.isInteger(value) || 'Укажите целое число',
       admin: {
         step: 1,
-        condition: (data) => !data?.seating?.planId,
+        condition: (data) => data?.saleMode !== 'widget' && !data?.seating?.planId,
         description:
           'Сколько зрителей вмещает площадка на этом показе. Ниже появится кнопка «Добавить входной билет» на это число мест; цену задаёте в билете.',
       },
@@ -184,7 +219,10 @@ export const Performances: CollectionConfig = {
     {
       name: 'ticketTypesHint',
       type: 'ui',
-      admin: { components: { Field: '/payload/components/tickets/CategoriesHint#CategoriesHint' } },
+      admin: {
+        condition: (data) => data?.saleMode !== 'widget',
+        components: { Field: '/payload/components/tickets/CategoriesHint#CategoriesHint' },
+      },
     },
     {
       name: 'ticketTypes',
@@ -192,7 +230,11 @@ export const Performances: CollectionConfig = {
       collection: TICKET_TYPES_SLUG,
       on: 'performance',
       label: 'Билеты (категории)',
-      admin: { allowCreate: true, defaultColumns: ['title', 'priceKopecks', 'capacity'] },
+      admin: {
+        allowCreate: true,
+        defaultColumns: ['title', 'priceKopecks', 'capacity'],
+        condition: (data) => data?.saleMode !== 'widget',
+      },
     },
     {
       type: 'collapsible',
@@ -210,7 +252,7 @@ export const Performances: CollectionConfig = {
               type: 'date',
               label: 'Продажи с',
               access: { create: fieldTheatreAdmins, update: fieldTheatreAdmins },
-              admin: { date: RU_DATE_TIME },
+              admin: { date: RU_DATE_TIME, components: RU_DATE_FIELD },
             },
             {
               name: 'salesEndAt',
@@ -219,12 +261,19 @@ export const Performances: CollectionConfig = {
               access: { create: fieldTheatreAdmins, update: fieldTheatreAdmins },
               admin: {
                 date: RU_DATE_TIME,
+                components: RU_DATE_FIELD,
                 description: 'Пусто — до начала показа.',
               },
             },
           ],
         },
       ],
+    },
+    // Другие даты этого спектакля: по строке «дата и время + площадка» → показы-черновики.
+    {
+      name: 'moreDates',
+      type: 'ui',
+      admin: { components: { Field: '/payload/components/performances/MoreDates#MoreDates' } },
     },
   ],
 }

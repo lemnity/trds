@@ -1,4 +1,5 @@
 import { getZonePlan, parseSeatPricing, pricesOf, zoneTicketTypes } from '@/modules/seating'
+import { widgetUrlOf } from '@/modules/shows/widget'
 
 /**
  * Состояние продаж показа для админки — по тем же правилам, что сайт, чтобы админка и витрина
@@ -21,6 +22,9 @@ export type SalesPerformance = {
   salesStartAt?: string | null
   salesEndAt?: string | null
   seating?: { planId?: string | null; pricing?: unknown } | null
+  /** «Виджет по ссылке»: цены не нужны, достаточно годной ссылки (как `performanceFromCms`). */
+  saleMode?: string | null
+  widgetUrl?: string | null
 }
 
 /** Категория билетов показа: важен только код (совпавшие с зоной заменяются зоной). */
@@ -43,6 +47,7 @@ export type SalesState = {
 }
 
 const hasPricesOf = (perf: SalesPerformance, ticketTypes: readonly SalesTicketType[]) => {
+  if (perf.saleMode === 'widget') return widgetUrlOf(perf) !== null
   const planId = perf.seating?.planId ?? null
   const parsed = parseSeatPricing(perf.seating?.pricing ?? null, planId)
   const pricing = parsed.ok ? parsed.pricing : null

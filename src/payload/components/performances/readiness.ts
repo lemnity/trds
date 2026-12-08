@@ -168,6 +168,16 @@ const pricesItem = (
   ticketTypes: readonly SalesTicketType[],
   closedSeatIds: readonly string[],
 ): ReadinessItem => {
+  if (performance.saleMode === 'widget')
+    return hasPrices
+      ? { id: 'prices', state: 'ok', label: 'Ссылка на виджет' }
+      : {
+          id: 'prices',
+          state: 'fail',
+          label: 'Ссылка на виджет',
+          reason: 'нет ссылки на виджет',
+          hint: 'Вставьте ссылку на виджет (https://…) или выберите «Продажа на сайте».',
+        }
   const label = 'Есть цены'
   const fail = (hint: string): ReadinessItem => ({
     id: 'prices',
