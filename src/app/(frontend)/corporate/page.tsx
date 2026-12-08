@@ -8,7 +8,7 @@ import { getSiteContent } from '@/app/(frontend)/site-data'
 import styles from './corporate.module.css'
 
 export const metadata: Metadata = {
-  title: 'Корпоративы',
+  title: 'Спектакль на корпоратив в Екатеринбурге',
   description:
     'Спектакль или иммерсивный перформанс модного театра TURDUS для корпоратива, презентации, дня рождения или частного события.',
   alternates: { canonical: '/corporate' },

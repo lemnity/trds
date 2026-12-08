@@ -2,13 +2,13 @@ import type { MetadataRoute } from 'next'
 
 import { SITE_URL } from '@/lib/site'
 import { listPeople } from '@/modules/people'
-import { getSiteShows } from '@/app/(frontend)/site-data'
+import { getSiteContent, getSiteShows } from '@/app/(frontend)/site-data'
 import { listPublishedShows } from '@/modules/shows'
 
 export const dynamic = 'force-static'
 
 /**
- * Публичные страницы: разделы, спектакли, люди. Не входят: кабинет, вход, оформление заказа и
+ * Публичные страницы: разделы, спектакли, люди, новости со своей страницей. Не входят: кабинет, вход, оформление заказа и
  * документы (пока заглушки, закрыты от индексации — добавить, когда театр передаст тексты).
  */
 const SECTIONS: { path: string; priority: number }[] = [
@@ -31,11 +31,24 @@ const SECTIONS: { path: string; priority: number }[] = [
 export const revalidate = 3600
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const data = await getSiteShows()
+  const [data, news] = await Promise.all([
+    getSiteShows(),
+    getSiteContent().then(
+      (c) => c.news,
+      () => [],
+    ),
+  ])
   const url = (path: string) => `${SITE_URL}${path}`
   return [
     ...SECTIONS.map(({ path, priority }) => ({ url: url(path), priority })),
     ...listPublishedShows(data).map((show) => ({ url: url(`/shows/${show.slug}`), priority: 0.8 })),
     ...listPeople(data).map((person) => ({ url: url(`/people/${person.slug}`), priority: 0.4 })),
+    ...news
+      .filter((item) => item.body)
+      .map((item) => ({
+        url: url(`/news/${item.id}`),
+        priority: 0.5,
+        ...(item.publishedAt && { lastModified: item.publishedAt }),
+      })),
   ]
 }

@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 
-import { pageOpenGraph } from '@/lib/site'
+import { pageOpenGraph, SITE_URL } from '@/lib/site'
 import { Suspense } from 'react'
 
 import { HideWhenStarted } from '@/components/board/HideWhenStarted'
@@ -13,6 +13,7 @@ import { ReviewsShowcase } from '@/components/home/ReviewsShowcase'
 import { ShowAbout } from '@/components/show/ShowAbout'
 import { ShowBuy, ShowCover } from '@/components/show/ShowHeaderCompact'
 import { ShowHero } from '@/components/show/ShowHero'
+import { JsonLd } from '@/components/site/JsonLd'
 import {
   getPersonPhotos,
   getSiteContent,
@@ -21,6 +22,12 @@ import {
   staticShowsData,
 } from '@/app/(frontend)/site-data'
 import { getShowPage, listPublishedShows, listUpcoming } from '@/modules/shows'
+import {
+  breadcrumbsJsonLd,
+  metaDescription,
+  playJsonLd,
+  theaterEventJsonLd,
+} from '@/modules/structured-data'
 
 import styles from './show.module.css'
 
@@ -38,16 +45,16 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
   // notFound() здесь, а не только в странице: метаданные для роботов блокирующие — ответ 404.
   if (!page) notFound()
   const { seo } = page.show
+  // Без SEO из CMS — запрос, по которому ищут: «<название> — спектакль в Екатеринбурге, билеты».
+  const description = seo?.description ?? metaDescription(page.show.lead, page.show.title)
   return {
-    title: seo?.title ?? page.show.title,
-    description: seo?.description ?? page.show.lead,
+    title: seo?.title ?? {
+      absolute: `«${page.show.title}» — спектакль в Екатеринбурге, билеты | TURDUS`,
+    },
+    description,
     alternates: { canonical: `/shows/${page.show.slug}` },
     // Обложка спектакля — горизонтальная 16:9, подходит для карточки ссылки в мессенджерах.
-    openGraph: pageOpenGraph(
-      page.show.title,
-      seo?.imageUrl ?? page.show.posterUrl,
-      seo?.description ?? page.show.lead,
-    ),
+    openGraph: pageOpenGraph(page.show.title, seo?.imageUrl ?? page.show.posterUrl, description),
   }
 }
 
@@ -74,8 +81,21 @@ export default async function ShowPage({ params }: { params: Promise<Params> }) 
   // Старый сайт театра: на нём продажи через Ticketscloud, пока не подключён банк.
   const fallbackUrl = `https://teatrturdus.ru/${show.slug}`
 
+  const structured = [
+    breadcrumbsJsonLd(SITE_URL, [
+      { name: 'Главная', path: '/' },
+      { name: 'Афиша', path: '/afisha' },
+      { name: show.title, path: `/shows/${show.slug}` },
+    ]),
+    playJsonLd(SITE_URL, show),
+    ...performances.map((p) =>
+      theaterEventJsonLd(SITE_URL, { view: p, show, ticketTypes: p.ticketTypes }),
+    ),
+  ]
+
   return (
     <>
+      <JsonLd data={structured} />
       {/* Обложка первой, под ней крошки, название и факты. */}
       <ShowCover show={show} />
       <ShowHero show={show} performances={performances} />

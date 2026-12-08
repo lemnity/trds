@@ -20,7 +20,7 @@ const description =
   'Взрослая театральная школа «Домашний театр» при модном театре TURDUS: актёрское мастерство, сценическая речь и первая роль в спектакле на профессиональной сцене.'
 
 export const metadata: Metadata = {
-  title: 'Актёрская школа',
+  title: 'Актёрская школа для взрослых в Екатеринбурге',
   description,
   alternates: { canonical: '/school' },
   openGraph: pageOpenGraph('Актёрская школа «Домашний театр»', school.heroPhoto, description),

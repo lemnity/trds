@@ -9,8 +9,9 @@ import { ScrollBuyButton } from '@/components/site/ScrollBuyButton'
 import { SiteChrome } from '@/components/site/SiteChrome'
 import { SiteFooter } from '@/components/site/SiteFooter'
 import { SiteHeader } from '@/components/site/SiteHeader'
+import { SiteJsonLd } from '@/components/site/SiteJsonLd'
 
-import { SITE_URL } from '@/lib/site'
+import { IS_PREVIEW, SITE_URL } from '@/lib/site'
 import { resolveSiteSeo } from '@/modules/site-data'
 
 import { onest } from './fonts'
@@ -41,8 +42,18 @@ export async function generateMetadata(): Promise<Metadata> {
     },
     title: { default: seo.title, template: '%s — TURDUS' },
     description: seo.description,
+    twitter: { card: 'summary_large_image' },
+    // Подтверждение прав в Яндекс Вебмастере и Google Search Console: коды — аргументы сборки.
+    verification: {
+      ...(process.env.NEXT_PUBLIC_YANDEX_VERIFICATION && {
+        yandex: process.env.NEXT_PUBLIC_YANDEX_VERIFICATION,
+      }),
+      ...(process.env.NEXT_PUBLIC_GOOGLE_VERIFICATION && {
+        google: process.env.NEXT_PUBLIC_GOOGLE_VERIFICATION,
+      }),
+    },
     // Превью на GitHub Pages не должно индексироваться вместо сайта театра.
-    ...(process.env.PAGES_EXPORT === '1' && { robots: { index: false, follow: false } }),
+    ...(IS_PREVIEW && { robots: { index: false, follow: false } }),
   }
 }
 
@@ -59,6 +70,7 @@ export default function FrontendLayout({ children }: { children: ReactNode }) {
         />
       </head>
       <body>
+        <SiteJsonLd />
         <PageLoader />
         <a className="skip-link" href="#main">
           К содержанию
