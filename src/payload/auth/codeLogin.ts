@@ -51,8 +51,13 @@ export type CodeLoginDeps = {
   ensureSuperAdmin: (req: PayloadRequest, email: string) => Promise<StaffDoc>
   /** Set-Cookie «второй фактор пройден». */
   mfaCookie: (userId: string, sid: string) => string
-  /** Неверные коды супер-админа: общий лимит, не зависящий от IP. */
+  /**
+   * Неверные коды/пароли супер-админа с одного IP: 5 за 15 минут. Ключ по IP, чтобы посторонний
+   * не мог одними неверными попытками заблокировать вход владельцу с его адреса.
+   */
   superAdminFailures: RateLimiter
+  /** Общий потолок неверных попыток супер-админа со всех IP (против перебора с многих адресов). */
+  superAdminFailuresTotal: RateLimiter
   requestsByIp: RateLimiter
   loginsByIp: RateLimiter
 }
@@ -121,8 +126,13 @@ const defaultDeps: CodeLoginDeps = {
   },
   mfaCookie: (userId, sid) => mfaVerifiedCookie(userId, sid),
   superAdminFailures: sharedRateLimiter({
-    name: 'cms.superadmin.fail',
+    name: 'cms.superadmin.fail.ip',
     limit: 5,
+    windowMs: 15 * 60_000,
+  }),
+  superAdminFailuresTotal: sharedRateLimiter({
+    name: 'cms.superadmin.fail.total',
+    limit: 100,
     windowMs: 15 * 60_000,
   }),
   requestsByIp: sharedRateLimiter({
@@ -140,6 +150,16 @@ const FORBIDDEN = { code: 'forbidden', message: 'Запрещено.' }
 
 export function codeLoginEndpoints(overrides: Partial<CodeLoginDeps> = {}): Endpoint[] {
   const deps = { ...defaultDeps, ...overrides }
+
+  /** Можно ли ещё пробовать вход супер-админа с этого IP. */
+  const superAdminAllowed = async (req: PayloadRequest) =>
+    (await deps.superAdminFailures.allowed(`ip:${clientIp(req)}`)) &&
+    (await deps.superAdminFailuresTotal.allowed('all'))
+
+  const superAdminFailed = async (req: PayloadRequest) => {
+    await deps.superAdminFailures.hit(`ip:${clientIp(req)}`)
+    await deps.superAdminFailuresTotal.hit('all')
+  }
 
   const superAdminAudit =
     (req: PayloadRequest, action: string) => (result: 'ok' | 'denied', entityId: string) =>
@@ -163,7 +183,7 @@ export function codeLoginEndpoints(overrides: Partial<CodeLoginDeps> = {}): Endp
 
   const superAdminLogin = async (req: PayloadRequest, config: SuperAdminConfig, code: string) => {
     const audit = superAdminAudit(req, 'cms.login.superadmin')
-    if (!(await deps.superAdminFailures.allowed('superadmin'))) return json(TOO_MANY, 429)
+    if (!(await superAdminAllowed(req))) return json(TOO_MANY, 429)
     // Подходит код от ключа из .env или из приложения, привязанного на /admin/mfa по QR.
     const existing = await deps.findStaff(req, config.email)
     const valid =
@@ -172,7 +192,7 @@ export function codeLoginEndpoints(overrides: Partial<CodeLoginDeps> = {}): Endp
         /^\d{6}$/.test(code) &&
         (await deps.verifyEnrolledCode(req, String(existing.id), code)))
     if (!valid) {
-      await deps.superAdminFailures.hit('superadmin')
+      await superAdminFailed(req)
       await audit('denied', existing ? String(existing.id) : 'superadmin')
       return json(INVALID_CODE, 400)
     }
@@ -256,10 +276,10 @@ export function codeLoginEndpoints(overrides: Partial<CodeLoginDeps> = {}): Endp
         if (!config?.password || input.data.email !== config.email)
           return json(INVALID_PASSWORD, 400)
         const audit = superAdminAudit(req, 'cms.login.superadmin_password')
-        if (!(await deps.superAdminFailures.allowed('superadmin'))) return json(TOO_MANY, 429)
+        if (!(await superAdminAllowed(req))) return json(TOO_MANY, 429)
         const existing = await deps.findStaff(req, config.email)
         if (!checkSuperAdminPassword(config, input.data.password)) {
-          await deps.superAdminFailures.hit('superadmin')
+          await superAdminFailed(req)
           await audit('denied', existing ? String(existing.id) : 'superadmin')
           return json(INVALID_PASSWORD, 400)
         }
@@ -272,17 +292,40 @@ export function codeLoginEndpoints(overrides: Partial<CodeLoginDeps> = {}): Endp
 export const PASSWORD_LOGIN_DISABLED =
   'Вход по паролю отключён: войдите по коду из письма и коду из приложения.'
 
+const requestPath = (req: PayloadRequest) => {
+  try {
+    return new URL(req.url ?? '', 'http://local').pathname
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * Хук `beforeValidate` сотрудников: создание первого пользователя через /admin/create-first-user.
+ * Пока в базе нет сотрудников, Payload пускает туда любого — и тот становится администратором.
+ * На проде закрыто: супер-админ из .env создаётся сам при первом входе (ensureSuperAdmin).
+ * Открыть разово — CMS_ALLOW_FIRST_REGISTER=1.
+ */
+export const blockFirstRegister = ({ req }: { req: PayloadRequest }) => {
+  if (!requestPath(req).endsWith('/first-register')) return
+  if (process.env.NODE_ENV !== 'production' || process.env.CMS_ALLOW_FIRST_REGISTER === '1') return
+  throw publicError('Создание первого пользователя отключено.', 403)
+}
+
+/**
+ * Хук `beforeOperation` сотрудников: «забыли пароль» закрыто — пароля у сотрудников нет, а
+ * открытый адрес позволял бы слать письма на любые почты сотрудников. Без токена из письма
+ * reset-password тоже не работает.
+ */
+export const blockForgotPassword = ({ operation }: { operation: string }) => {
+  if (operation === 'forgotPassword') throw publicError(PASSWORD_LOGIN_DISABLED, 403)
+}
+
 /**
  * Хук `beforeLogin` сотрудников: вход по паролю закрыт. Исключение — создание первого
  * пользователя (Payload сразу входит им по паролю, иначе пустую админку не запустить).
  */
 export const blockPasswordLogin = ({ req }: { req: PayloadRequest }) => {
-  let path = ''
-  try {
-    path = new URL(req.url ?? '', 'http://local').pathname
-  } catch {
-    // нет адреса — считаем обычным входом
-  }
-  if (path.endsWith('/first-register')) return
+  if (requestPath(req).endsWith('/first-register')) return
   throw publicError(PASSWORD_LOGIN_DISABLED, 403)
 }

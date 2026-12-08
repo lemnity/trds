@@ -23,7 +23,7 @@ import {
 import { randomBytes } from 'node:crypto'
 
 import { writeCmsAudit, type CmsAuditWriter } from '../audit'
-import { blockPasswordLogin } from '../auth/codeLogin'
+import { blockFirstRegister, blockForgotPassword, blockPasswordLogin } from '../auth/codeLogin'
 import { mfaEndpoints } from '../auth/endpoints'
 import { ADMIN_MFA_CODES_SLUG, ADMIN_MFA_SLUG } from '../auth/mfaStore'
 
@@ -191,7 +191,9 @@ export const AdminUsers: CollectionConfig = {
   hooks: {
     // Вход только по коду из письма и коду из приложения (src/payload/auth/codeLogin.ts):
     // пароль Payload-у нужен технически — задаём случайный, его никто не знает и не вводит.
+    beforeOperation: [blockForgotPassword],
     beforeValidate: [
+      blockFirstRegister,
       ({ data, operation }) =>
         operation === 'create' && data && !data.password
           ? { ...data, password: randomBytes(32).toString('base64url') }

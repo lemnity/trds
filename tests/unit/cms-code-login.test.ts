@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest'
 import { createAuthService, memoryAuthStore } from '../../src/modules/accounts/service'
 import type { CmsAuditEntry } from '../../src/payload/audit'
 import {
+  blockFirstRegister,
+  blockForgotPassword,
   blockPasswordLogin,
   codeLoginEndpoints,
   PASSWORD_LOGIN_DISABLED,
@@ -55,12 +57,16 @@ const setup = ({
     ensureSuperAdmin: async () => OWNER,
     mfaCookie: (userId, sid) => `trds-cms-mfa=${userId}.${sid}; Path=/; HttpOnly`,
     superAdminFailures: (() => {
-      let fails = 0
+      const fails = new Map<string, number>()
       return {
-        hit: async () => ++fails <= failLimit,
-        allowed: async () => fails < failLimit,
+        hit: async (key: string) => {
+          fails.set(key, (fails.get(key) ?? 0) + 1)
+          return fails.get(key)! <= failLimit
+        },
+        allowed: async (key: string) => (fails.get(key) ?? 0) < failLimit,
       }
     })(),
+    superAdminFailuresTotal: { hit: async () => true, allowed: async () => true },
     audit: async (_req, entry) => {
       audit.push(entry)
     },
@@ -70,8 +76,8 @@ const setup = ({
   return { endpoints, sent, audit, sessions }
 }
 
-const reqOf = (body: unknown, origin: string | null = 'https://cms.test') => {
-  const headers = new Headers({ host: 'cms.test' })
+const reqOf = (body: unknown, origin: string | null = 'https://cms.test', ip = '10.0.0.1') => {
+  const headers = new Headers({ host: 'cms.test', 'x-forwarded-for': ip })
   if (origin) headers.set('origin', origin)
   return { headers, json: async () => body } as unknown as PayloadRequest
 }
@@ -205,6 +211,23 @@ describe('супер-админ: почта + код из приложения',
     const again = await call(endpoints, '/cms/auth/login', reqOf({ email: SUPER.email, code }))
     expect(again).toMatchObject({ status: 400, body: { code: 'invalid_code' } })
     expect(sessions).toHaveLength(1)
+  })
+
+  it('ошибки с чужого IP не блокируют вход владельцу с его адреса', async () => {
+    const { endpoints, sessions } = setup({ superAdmin: SUPER })
+    for (let i = 0; i < 6; i++)
+      await call(
+        endpoints,
+        '/cms/auth/login',
+        reqOf({ email: SUPER.email, code: '000000' }, 'https://cms.test', '203.0.113.9'),
+      )
+    const ok = await call(
+      endpoints,
+      '/cms/auth/login',
+      reqOf({ email: SUPER.email, code: now() }, 'https://cms.test', '198.51.100.7'),
+    )
+    expect(ok.status).toBe(200)
+    expect(sessions).toEqual([OWNER])
   })
 
   it('неверный код — отказ в журнале; после 5 ошибок — блокировка даже с верным кодом', async () => {
@@ -425,5 +448,37 @@ describe('супер-админ: почта + пароль', () => {
         SUPERADMIN_PASSWORD: 'long-enough-pass',
       }),
     ).toEqual({ email: 'a@b.ru', password: 'long-enough-pass' })
+  })
+})
+
+describe('закрытые стандартные адреса Payload', () => {
+  const reqAt = (url: string) => ({ url }) as unknown as PayloadRequest
+
+  it('«забыли пароль» отключено, остальные операции — нет', () => {
+    expect(() => blockForgotPassword({ operation: 'forgotPassword' })).toThrow(
+      PASSWORD_LOGIN_DISABLED,
+    )
+    expect(blockForgotPassword({ operation: 'create' })).toBeUndefined()
+  })
+
+  it('создание первого пользователя на проде закрыто, если явно не разрешено', () => {
+    const env = process.env as Record<string, string | undefined>
+    const saved = { NODE_ENV: env.NODE_ENV, allow: env.CMS_ALLOW_FIRST_REGISTER }
+    try {
+      env.NODE_ENV = 'production'
+      delete env.CMS_ALLOW_FIRST_REGISTER
+      expect(() =>
+        blockFirstRegister({ req: reqAt('https://s.test/api/admin-users/first-register') }),
+      ).toThrow()
+      expect(blockFirstRegister({ req: reqAt('https://s.test/api/admin-users') })).toBeUndefined()
+      env.CMS_ALLOW_FIRST_REGISTER = '1'
+      expect(
+        blockFirstRegister({ req: reqAt('https://s.test/api/admin-users/first-register') }),
+      ).toBeUndefined()
+    } finally {
+      env.NODE_ENV = saved.NODE_ENV
+      if (saved.allow === undefined) delete env.CMS_ALLOW_FIRST_REGISTER
+      else env.CMS_ALLOW_FIRST_REGISTER = saved.allow
+    }
   })
 })

@@ -38,3 +38,11 @@ out/
 backups/
 *.pem
 *.key
+
+# Локальные рабочие файлы инструментов разработки
+.superpowers/
+# Служебные файлы редакторов и помощников разработчика — локальные
+CLAUDE.md
+AGENTS.md
+.claude/
+docs/superpowers/
