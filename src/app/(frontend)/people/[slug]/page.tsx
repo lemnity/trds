@@ -3,7 +3,9 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 
-import { pageOpenGraph } from '@/lib/site'
+import { pageOpenGraph, SITE_URL } from '@/lib/site'
+import { breadcrumbsJsonLd, personJsonLd } from '@/modules/structured-data'
+import { JsonLd } from '@/components/site/JsonLd'
 import { getPersonProfile, listPeople, type PersonRole } from '@/modules/people'
 import {
   getPersonPhotos,
@@ -41,10 +43,10 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
     : `${profile.person.name} — модный театр TURDUS.`
   const photo = (await getPersonPhotos())[profile.person.slug]
   return {
-    title: profile.person.name,
+    title: `${profile.person.name} — модный театр TURDUS, Екатеринбург`,
     description,
     alternates: { canonical: `/people/${profile.person.slug}` },
-    openGraph: pageOpenGraph(profile.person.name, photo?.src, description),
+    openGraph: pageOpenGraph(profile.person.name, photo?.src ?? '/og-default.jpg', description),
   }
 }
 
@@ -111,11 +113,27 @@ export default async function PersonPage({ params }: { params: Promise<Params> }
 
   return (
     <div className="container">
+      <JsonLd
+        data={[
+          breadcrumbsJsonLd(SITE_URL, [
+            { name: 'Главная', path: '/' },
+            { name: 'Труппа', path: '/troupe' },
+            { name: person.name, path: `/people/${person.slug}` },
+          ]),
+          personJsonLd(SITE_URL, {
+            slug: person.slug,
+            name: person.name,
+            jobTitle: fields.join(', ') || undefined,
+            imageUrl: personPhotos[person.slug]?.src,
+            description: bio?.paragraphs[0],
+          }),
+        ]}
+      />
       <PageCrumbs
         className={styles.crumbs}
         items={[
           { label: 'Главная', href: '/' },
-          { label: 'Афиша', href: '/afisha' },
+          { label: 'Труппа', href: '/troupe' },
           { label: person.name },
         ]}
       />

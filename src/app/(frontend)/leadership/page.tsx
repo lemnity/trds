@@ -12,8 +12,9 @@ import styles from './leadership.module.css'
 
 export const metadata: Metadata = {
   alternates: { canonical: '/leadership' },
-  title: 'Руководство',
-  description: 'Основатели и художественный руководитель модного театра TURDUS.',
+  title: 'Руководство театра',
+  description:
+    'Основатели и художественный руководитель модного театра TURDUS в Екатеринбурге: кто создаёт спектакли на неординарных площадках города и о чём они говорят.',
 }
 
 const initials = (name: string) =>

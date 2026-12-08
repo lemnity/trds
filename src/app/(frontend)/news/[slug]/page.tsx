@@ -5,7 +5,10 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 
+import { JsonLd } from '@/components/site/JsonLd'
 import { PageCrumbs } from '@/components/ui/PageCrumbs'
+import { pageOpenGraph, SITE_URL } from '@/lib/site'
+import { breadcrumbsJsonLd, newsArticleJsonLd } from '@/modules/structured-data'
 import { videoEmbedUrl } from '@/modules/content'
 import { getSiteContent, staticExportOnly, staticSiteContent } from '@/app/(frontend)/site-data'
 
@@ -30,7 +33,11 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
     title: item.title,
     description: item.summary,
     alternates: { canonical: `/news/${slug}` },
-    openGraph: { title: item.title, description: item.summary, images: [item.imageUrl] },
+    openGraph: {
+      ...pageOpenGraph(item.title, item.imageUrl, item.summary),
+      type: 'article',
+      ...(item.publishedAt && { publishedTime: item.publishedAt }),
+    },
   }
 }
 
@@ -110,6 +117,22 @@ export default async function NewsPage({ params }: { params: Promise<Params> }) 
 
   return (
     <article className="container">
+      <JsonLd
+        data={[
+          breadcrumbsJsonLd(SITE_URL, [
+            { name: 'Главная', path: '/' },
+            { name: 'Новости', path: '/news' },
+            { name: item.title, path: `/news/${slug}` },
+          ]),
+          newsArticleJsonLd(SITE_URL, {
+            path: `/news/${slug}`,
+            title: item.title,
+            summary: item.summary,
+            imageUrl: item.imageUrl,
+            date: item.publishedAt,
+          }),
+        ]}
+      />
       <header className={head.head}>
         <PageCrumbs
           items={[

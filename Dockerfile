@@ -15,8 +15,12 @@ FROM base AS builder
 # NEXT_PUBLIC_* встраиваются в клиентский код на этапе сборки (docker-compose.yml, x-app-build).
 ARG NEXT_PUBLIC_SITE_URL=
 ARG NEXT_PUBLIC_YM_ID=
+ARG NEXT_PUBLIC_YANDEX_VERIFICATION=
+ARG NEXT_PUBLIC_GOOGLE_VERIFICATION=
 ENV NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL \
-    NEXT_PUBLIC_YM_ID=$NEXT_PUBLIC_YM_ID
+    NEXT_PUBLIC_YM_ID=$NEXT_PUBLIC_YM_ID \
+    NEXT_PUBLIC_YANDEX_VERIFICATION=$NEXT_PUBLIC_YANDEX_VERIFICATION \
+    NEXT_PUBLIC_GOOGLE_VERIFICATION=$NEXT_PUBLIC_GOOGLE_VERIFICATION
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 # Banner worker: драйвер pg (CommonJS) делает require('events') — в ESM-бандле нужен createRequire.
