@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Восстановление из копии scripts/backup.sh (T-014, T-072). Процедура — docs/runbook.md.
 #
-#   scripts/restore.sh --from DIR --target-db NAME [--media-dest DIR] [--clean] [--yes]
+#   scripts/restore.sh --from DIR --target-db NAME [--media-dest DIR] [--private-dest DIR] [--clean] [--yes]
 #
 # Подключение к серверу БД — переменные libpq (PGHOST, PGPORT, PGUSER, PGPASSWORD) или
 # TARGET_DATABASE_URL (тогда --target-db берётся из URL и указывать его не нужно).
@@ -14,11 +14,12 @@ umask 077
 
 usage() {
   cat <<'EOF'
-usage: scripts/restore.sh --from DIR [--target-db NAME] [--media-dest DIR] [--clean] [--yes]
+usage: scripts/restore.sh --from DIR [--target-db NAME] [--media-dest DIR] [--private-dest DIR] [--clean] [--yes]
 
   --from DIR         каталог копии trds-<время> (с SHA256SUMS)
   --target-db NAME   целевая БД (или из TARGET_DATABASE_URL); должна существовать
   --media-dest DIR   куда распаковать медиа (пустой или несуществующий каталог)
+  --private-dest DIR куда распаковать документы заявок (пустой или несуществующий каталог)
   --clean            разрешить восстановление поверх существующих таблиц (DROP … IF EXISTS)
   --yes              не спрашивать подтверждение (для скриптов и учений)
 EOF
@@ -27,6 +28,7 @@ EOF
 FROM=""
 TARGET_DB=""
 MEDIA_DEST=""
+PRIVATE_DEST=""
 CLEAN=0
 YES=0
 
@@ -35,6 +37,7 @@ while [ $# -gt 0 ]; do
     --from) FROM="${2:?--from needs a value}"; shift 2 ;;
     --target-db) TARGET_DB="${2:?--target-db needs a value}"; shift 2 ;;
     --media-dest) MEDIA_DEST="${2:?--media-dest needs a value}"; shift 2 ;;
+    --private-dest) PRIVATE_DEST="${2:?--private-dest needs a value}"; shift 2 ;;
     --clean) CLEAN=1; shift ;;
     --yes) YES=1; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -120,6 +123,10 @@ if [ -n "$MEDIA_DEST" ] && [ -d "$MEDIA_DEST" ] && [ -n "$(ls -A "$MEDIA_DEST")"
   echo "--media-dest is not empty" >&2
   exit 2
 fi
+if [ -n "$PRIVATE_DEST" ] && [ -d "$PRIVATE_DEST" ] && [ -n "$(ls -A "$PRIVATE_DEST")" ]; then
+  echo "--private-dest is not empty" >&2
+  exit 2
+fi
 
 STEP="pg_restore"
 RESTORE_FLAGS="--no-owner --no-privileges --exit-on-error --single-transaction"
@@ -164,7 +171,25 @@ if [ -f "$FROM/media.tar.gz" ]; then
   fi
 fi
 
+STEP="private"
+PRIVATE_FILES=0
+if [ -f "$FROM/private.tar.gz" ]; then
+  if [ -n "$PRIVATE_DEST" ]; then
+    mkdir -p "$PRIVATE_DEST"
+    chmod 700 "$PRIVATE_DEST"
+    tar -xzf "$FROM/private.tar.gz" -C "$PRIVATE_DEST"
+    PRIVATE_FILES=$(find "$PRIVATE_DEST" -type f | wc -l | tr -d ' ')
+    EXPECTED=$(sed -n 's/.*"privateFiles": *\([0-9]*\).*/\1/p' "$FROM/manifest.json")
+    if [ -n "$EXPECTED" ] && [ "$PRIVATE_FILES" != "$EXPECTED" ]; then
+      log_json error restore.private_mismatch expected "$EXPECTED" actual "$PRIVATE_FILES" >&2
+      false
+    fi
+  else
+    log_json warn restore.private_skipped reason "$(str private_dest_not_set)"
+  fi
+fi
+
 END_EPOCH=$(date -u +%s)
 log_json info restore.done backup "$(str "$BACKUP_NAME")" targetDb "$(str "$TARGET_DB")" \
   dbSec "$((DB_DONE_EPOCH - STARTED_EPOCH))" totalSec "$((END_EPOCH - STARTED_EPOCH))" \
-  mediaFiles "$MEDIA_FILES"
+  mediaFiles "$MEDIA_FILES" privateFiles "$PRIVATE_FILES"

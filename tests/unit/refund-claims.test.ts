@@ -8,7 +8,9 @@ import { createOrderService } from '../../src/modules/orders/service'
 import { createFakeProvider, fakeBankState } from '../../src/modules/payments'
 import { memoryClaimFileStorage } from '../../src/modules/refund-claims/files'
 import { createClaimService } from '../../src/modules/refund-claims/service'
+import { claimNotificationHandlers } from '../../src/modules/refund-claims/notifications'
 import { memoryClaimStore } from '../../src/modules/refund-claims/store'
+import type { EmailMessage } from '../../src/modules/email'
 import { refundAmounts } from '../../src/modules/refunds/amounts'
 import {
   assessClaim,
@@ -154,8 +156,10 @@ const setup = ({ daysBefore = 7, promo = false } = {}) => {
       updatedAt: clock,
     }),
   )
+  const claimStore = memoryClaimStore()
+  const events: { kind: string; claimId: string }[] = []
   const claims = createClaimService({
-    claims: memoryClaimStore(),
+    claims: claimStore,
     commerce: store,
     files: memoryClaimFileStorage(),
     policy: refunds.policy,
@@ -165,6 +169,9 @@ const setup = ({ daysBefore = 7, promo = false } = {}) => {
     timeZone: TZ,
     log,
     now,
+    notify: async (kind, claimId) => {
+      events.push({ kind, claimId })
+    },
   })
 
   const buy = async (customerId = 'alice') => {
@@ -202,6 +209,8 @@ const setup = ({ daysBefore = 7, promo = false } = {}) => {
 
   return {
     claims,
+    claimStore,
+    events,
     store,
     buy,
     bankRefunds: () => [...bankState.refunds.values()],
@@ -372,5 +381,93 @@ describe('заявка на возврат', () => {
     const c = await s.claims.cancel('alice', r.value.id)
     expect(c.ok && c.value.status).toBe('CANCELLED')
     expect(await s.claims.cancel('alice', r.value.id)).toMatchObject({ ok: false, error: 'CLOSED' })
+  })
+})
+
+describe('письма по заявкам', () => {
+  const mailer = () => {
+    const sent: EmailMessage[] = []
+    return { sent, provider: { send: async (m: EmailMessage) => void sent.push(m) } }
+  }
+  const outboxItem = (kind: string, claimId: string) => ({
+    id: 'evt',
+    kind,
+    dedupeKey: `${kind}:${claimId}`,
+    aggregateId: claimId,
+    payload: { claimId },
+    attempts: 0,
+    createdAt: new Date(),
+  })
+
+  it('подача и решения ставят события; одобрение — письмо с суммой из возврата', async () => {
+    const s = setup({ daysBefore: 7 })
+    const [t1] = await s.buy()
+    const r = await s.claims.submit({
+      customerId: 'alice',
+      ticketNumbers: [t1!.number],
+      reason: 'CHANGED_MIND',
+    })
+    if (!r.ok) throw new Error(r.error)
+    await s.claims.approve({ staff: STAFF, claimId: r.value.id, percent: 60, includeFee: false })
+    expect(s.events).toEqual([
+      { kind: 'refund_claim.submitted', claimId: r.value.id },
+      { kind: 'refund_claim.decided', claimId: r.value.id },
+    ])
+    const m = mailer()
+    const handlers = claimNotificationHandlers({
+      claims: s.claimStore,
+      commerce: s.store,
+      provider: m.provider,
+      siteUrl: 'https://turdus.test',
+      theatreEmail: null,
+    })
+    expect(Object.keys(handlers)).toEqual(['refund_claim.decided'])
+    await handlers['refund_claim.decided']!(outboxItem('refund_claim.decided', r.value.id))
+    expect(m.sent).toHaveLength(1)
+    expect(m.sent[0]).toMatchObject({
+      to: 'buyer@example.com',
+      subject: expect.stringContaining('одобрена'),
+      idempotencyKey: `refund_claim.decided:${r.value.id}`,
+    })
+    // 60% от 1 500 ₽ — сумма из созданного возврата, а не «по закону» (50%).
+    expect(m.sent[0]!.text).toContain('На карту: 900')
+    expect(m.sent[0]!.text).toContain('60%')
+  })
+
+  it('отказ — письмо с объяснением театра; театру о новой заявке — только с его почтой', async () => {
+    const s = setup({ daysBefore: 2 })
+    const [t1] = await s.buy()
+    const r = await s.claims.submit({
+      customerId: 'alice',
+      ticketNumbers: [t1!.number],
+      reason: 'CHANGED_MIND',
+    })
+    if (!r.ok) throw new Error(r.error)
+    await s.claims.reject({
+      staff: STAFF,
+      claimId: r.value.id,
+      comment: 'Меньше трёх дней до спектакля.',
+    })
+    const m = mailer()
+    const handlers = claimNotificationHandlers({
+      claims: s.claimStore,
+      commerce: s.store,
+      provider: m.provider,
+      siteUrl: 'https://turdus.test',
+      theatreEmail: 'kassa@turdus.ru',
+    })
+    await handlers['refund_claim.decided']!(outboxItem('refund_claim.decided', r.value.id))
+    expect(m.sent[0]!.subject).toContain('Решение по заявке')
+    expect(m.sent[0]!.text).toContain('Меньше трёх дней до спектакля.')
+    expect(m.sent[0]!.text).not.toContain('На карту')
+
+    await handlers['refund_claim.submitted']!(outboxItem('refund_claim.submitted', r.value.id))
+    expect(m.sent[1]).toMatchObject({
+      to: 'kassa@turdus.ru',
+      subject: `Новая заявка на возврат ${r.value.number}`,
+    })
+    // Театру — без данных зрителя.
+    expect(m.sent[1]!.text).not.toContain('buyer@example.com')
+    expect(m.sent[1]!.text).toContain('https://turdus.test/admin/refunds')
   })
 })

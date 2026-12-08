@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  statSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs'
@@ -205,6 +206,37 @@ describe('scripts/restore.sh', () => {
     expect(jsonLines(r.stdout)).toContainEqual(
       expect.objectContaining({ event: 'restore.counts_ok', tables: 2, rows: 8 }),
     )
+  })
+
+  it('backs up refund-claim documents as a separate private archive and restores them', () => {
+    const t = fresh()
+    const priv = path.join(t.dir, 'private')
+    mkdirSync(path.join(priv, 'refund-claims'), { recursive: true })
+    writeFileSync(path.join(priv, 'refund-claims', 'a.pdf'), '%PDF-1.7')
+    expect(run(BACKUP, ['--private-dir', '/nonexistent-trds']).code).toBe(2)
+    const r = run(BACKUP, ['--dest', t.dest, '--media-dir', t.media, '--private-dir', priv])
+    expect(r.code).toBe(0)
+    const name = backups(t.dest)[0]!
+    const from = path.join(t.dest, name)
+    const manifest = JSON.parse(readFileSync(path.join(from, 'manifest.json'), 'utf8'))
+    expect(manifest).toMatchObject({ private: true, privateFiles: 1 })
+    expect(readFileSync(path.join(from, 'SHA256SUMS'), 'utf8')).toContain('private.tar.gz')
+    // Медицинские ПД: архив читает только владелец.
+    expect(statSync(path.join(from, 'private.tar.gz')).mode & 0o777).toBe(0o600)
+
+    const dest = path.join(t.dir, 'restored-private')
+    const restored = run(RESTORE, [
+      '--from',
+      from,
+      '--target-db',
+      'trds_restore',
+      '--private-dest',
+      dest,
+      '--yes',
+    ])
+    expect(restored.code).toBe(0)
+    expect(readFileSync(path.join(dest, 'refund-claims', 'a.pdf'), 'utf8')).toBe('%PDF-1.7')
+    expect(statSync(dest).mode & 0o777).toBe(0o700)
   })
 
   it('fails when restored row counts differ from the backup', () => {

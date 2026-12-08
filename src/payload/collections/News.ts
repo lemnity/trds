@@ -24,7 +24,14 @@ import { hasRichText } from '../../modules/content/richText'
 import { MediaUploadFeature } from '../lexical/MediaUploadFeature'
 
 import { contentAccess } from '../access/roles'
-import { RU_DATE_ONLY, imageFields, seoField, slugField, withTabNav } from '../fields'
+import {
+  RU_DATE_FIELD,
+  RU_DATE_ONLY,
+  imageFields,
+  seoField,
+  slugField,
+  withTabNav,
+} from '../fields'
 
 type HrefValidateArgs = { siblingData?: { body?: unknown } }
 
@@ -211,7 +218,7 @@ export const News: CollectionConfig = {
       label: 'Дата новости',
       required: true,
       defaultValue: () => new Date().toISOString(),
-      admin: { position: 'sidebar', date: RU_DATE_ONLY },
+      admin: { position: 'sidebar', date: RU_DATE_ONLY, components: RU_DATE_FIELD },
     },
     slugField('title', 'Адрес страницы', '/news'),
   ],

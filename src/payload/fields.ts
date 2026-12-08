@@ -24,6 +24,9 @@ export const RU_DATE_TIME = {
   timeIntervals: 15,
 } as const
 
+/** Календарь с приглушёнными прошедшими днями и подписью «Время» (components/RuDateField). */
+export const RU_DATE_FIELD = { Field: '/payload/components/RuDateField#RuDateField' } as const
+
 /** Только дата (без времени): тот же русский формат отображения и ввода. */
 export const RU_DATE_ONLY = {
   pickerAppearance: 'dayOnly',

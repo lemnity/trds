@@ -6,6 +6,7 @@ import { contentAccess } from '../access/roles'
 import { guardShowDelete } from '../hooks/inventorySync'
 import { refreshPerformanceTitles } from '../hooks/performanceTitle'
 import {
+  RU_DATE_FIELD,
   RU_DATE_ONLY,
   castField,
   creditsField,
@@ -92,6 +93,7 @@ export const Shows: CollectionConfig = {
               label: 'Дата анонса',
               admin: {
                 date: RU_DATE_ONLY,
+                components: RU_DATE_FIELD,
                 description: 'Новее — раньше в слайдере главной. Пусто — дата создания записи.',
               },
             },

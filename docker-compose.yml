@@ -148,11 +148,14 @@ services:
       BACKUP_STATUS_FILE: /app/state/backup-status.json
       BACKUP_OFFSITE_TARGET: ${BACKUP_OFFSITE_TARGET:-}
       MEDIA_DIR: /media
+      # Документы заявок на возврат — в ту же копию отдельным архивом (права 600).
+      PRIVATE_FILES_DIR: /private
     volumes:
       - ./scripts:/scripts:ro
       - backups:/backups
       - ops-state:/app/state
       - media:/media:ro
+      - private-files:/private:ro
     depends_on:
       postgres:
         condition: service_healthy

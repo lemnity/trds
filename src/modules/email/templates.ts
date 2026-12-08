@@ -322,3 +322,103 @@ export function needsReviewEmail(input: NeedsReviewEmailInput): Email {
   ].join('\n')
   return { subject, text, html, attachments: [LOGO] }
 }
+
+export type RefundClaimDecisionEmailInput = {
+  claimNumber: string
+  orderNumber: string
+  ticketNumbers: string[]
+  showTitle: string | null
+  decision: 'APPROVED' | 'REJECTED'
+  /** Для одобренной: процент номинала и суммы. */
+  percent: number | null
+  cashKopecks: number
+  bonusKopecks: number
+  /** Объяснение театра (для отказа — обязательно). */
+  comment: string | null
+  accountUrl: string
+}
+
+/**
+ * Решение по заявке на возврат (ст. 52.1 Закона о культуре). Одобрена — сколько вернётся; сами деньги
+ * подтверждает банк отдельным письмом «Возврат выполнен». Отказ — с объяснением театра и
+ * подсказкой, что билет действует и его можно передать.
+ */
+export function refundClaimDecisionEmail(input: RefundClaimDecisionEmailInput): Email {
+  const approved = input.decision === 'APPROVED'
+  const subject = approved
+    ? `Заявка на возврат ${input.claimNumber} одобрена — ${BRAND}`
+    : `Решение по заявке на возврат ${input.claimNumber} — ${BRAND}`
+  const lead = approved
+    ? `Театр одобрил возврат ${input.percent}% стоимости билетов. Деньги вернутся на карту, с которой оплачен заказ; когда банк подтвердит операцию, придёт письмо «Возврат выполнен».`
+    : 'Театр рассмотрел заявку и не может вернуть деньги. Билет по-прежнему действует — его можно передать другому человеку.'
+  const tickets = input.ticketNumbers.join(', ')
+  const rows: [string, string][] = approved
+    ? [
+        ...(input.bonusKopecks > 0
+          ? [['Бонусами', formatRub(input.bonusKopecks)] as [string, string]]
+          : []),
+        ['На карту', formatRub(input.cashKopecks)],
+      ]
+    : []
+  const html = layout(
+    subject,
+    lead,
+    h1(approved ? 'Заявка одобрена' : 'В возврате отказано') +
+      p(escapeHtml(lead)) +
+      (input.comment
+        ? p(
+            `<span style="color:${C.muted}">Комментарий театра:</span> ${escapeHtml(input.comment)}`,
+          )
+        : '') +
+      section('01', 'Заявка') +
+      `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border:1px solid ${C.hairline}"><tr><td style="padding:16px 20px">` +
+      `<p style="margin:0 0 4px;font-size:13px;color:${C.muted}">Заявка ${escapeHtml(input.claimNumber)} · заказ ${escapeHtml(input.orderNumber)}</p>` +
+      (input.showTitle
+        ? `<p style="margin:0 0 4px;font-weight:700">${escapeHtml(input.showTitle)}</p>`
+        : '') +
+      `<p style="margin:0;font-size:14px">Билеты: ${escapeHtml(tickets)}</p>` +
+      `</td></tr></table>` +
+      (approved ? section('02', 'Сумма возврата') + amountsRows(rows) : '') +
+      button(input.accountUrl, 'Открыть личный кабинет'),
+  )
+  const text = [
+    subject,
+    '',
+    lead,
+    ...(input.comment ? ['', `Комментарий театра: ${input.comment}`] : []),
+    '',
+    `Заявка ${input.claimNumber}, заказ ${input.orderNumber}${input.showTitle ? `, ${input.showTitle}` : ''}.`,
+    `Билеты: ${tickets}.`,
+    ...(approved ? ['', ...rows.map(([label, value]) => `${label}: ${value}`)] : []),
+    '',
+    `Личный кабинет: ${input.accountUrl}`,
+    '',
+    `Вопросы по билетам: ${contacts.phone.display}, ${contacts.email}`,
+  ].join('\n')
+  return { subject, text, html, attachments: [LOGO] }
+}
+
+export type RefundClaimNewEmailInput = {
+  claimNumber: string
+  reasonLabel: string
+  legalPercent: number
+  documentRequired: boolean
+  showTitle: string | null
+  adminUrl: string
+}
+
+/** Театру: новая заявка на возврат в очереди. Без данных зрителя — подробности в админке под ролью. */
+export function refundClaimNewEmail(input: RefundClaimNewEmailInput): Email {
+  const subject = `Новая заявка на возврат ${input.claimNumber}`
+  const lead = `${input.showTitle ? `${input.showTitle}. ` : ''}Причина: ${input.reasonLabel.toLowerCase()}. По закону — ${input.legalPercent}%${input.documentRequired ? ', нужен подтверждающий документ' : ''}.`
+  const html = layout(
+    subject,
+    lead,
+    h1(subject) +
+      p(escapeHtml(lead)) +
+      p('Решение — в админке: «Возвраты» → «Заявки».') +
+      button(input.adminUrl, 'Открыть заявки'),
+  )
+  const text = [subject, '', lead, '', `Заявки: ${input.adminUrl}`].join('\n')
+  return { subject, text, html, attachments: [LOGO] }
+}
