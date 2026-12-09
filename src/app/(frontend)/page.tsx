@@ -1,11 +1,11 @@
 import type { Metadata } from 'next'
-import Image from 'next/image'
 import Link from 'next/link'
 
 import { AboutTeaser } from '@/components/home/AboutTeaser'
 import { CorporateBanner } from '@/components/home/CorporateBanner'
 import { HeroSlider } from '@/components/home/HeroSlider'
 import { NewsList } from '@/components/home/NewsCard'
+import { PartnerList } from '@/components/home/PartnerList'
 import { ReviewsShowcase } from '@/components/home/ReviewsShowcase'
 import { UpcomingRail } from '@/components/home/UpcomingRail'
 import { getSiteContent, getSiteShows } from '@/app/(frontend)/site-data'
@@ -13,7 +13,6 @@ import { heroSlides, listUpcoming } from '@/modules/shows'
 
 import styles from './home.module.css'
 import { ButtonLink } from '@/components/ui/ButtonLink'
-import { cardClass } from '@/components/ui/card'
 
 export const metadata: Metadata = { alternates: { canonical: '/' } }
 
@@ -93,38 +92,7 @@ export default async function HomePage() {
         <h2 id="partners-title" className={styles.sectionTitle}>
           Партнёры и площадки
         </h2>
-        {/* Логотип — из админки (Партнёры → «Логотип»); пока его нет, только название. */}
-        <ul className={styles.partners}>
-          {partners.map((p) => {
-            const body = (
-              <>
-                {p.logoUrl && (
-                  <span className={styles.partnerLogo}>
-                    <Image src={p.logoUrl} alt="" fill sizes="12rem" unoptimized />
-                  </span>
-                )}
-                <span className={styles.partnerName}>{p.name}</span>
-                <span className={styles.partnerRole}>{p.role}</span>
-              </>
-            )
-            return (
-              <li key={p.name} className={cardClass(styles.partner)}>
-                {p.url ? (
-                  <a
-                    className={styles.partnerLink}
-                    href={p.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    {body}
-                  </a>
-                ) : (
-                  body
-                )}
-              </li>
-            )
-          })}
-        </ul>
+        <PartnerList partners={partners} />
       </section>
 
       {/* Пустая CMS (ещё нет опубликованных отзывов) — блок не показываем. */}
