@@ -21,7 +21,7 @@ const HERO_NEAREST = 4
 const HOME_NEWS = 4
 
 export default async function HomePage() {
-  const [data, { news, partners, reviews, corporate }] = await Promise.all([
+  const [data, { news, partners, reviews, corporate, contacts }] = await Promise.all([
     getSiteShows(),
     getSiteContent(),
   ])
@@ -92,7 +92,10 @@ export default async function HomePage() {
         <h2 id="partners-title" className={styles.sectionTitle}>
           Партнёры и площадки
         </h2>
-        <PartnerList partners={partners} />
+        <PartnerList
+          partners={partners}
+          invite={{ telegramHref: corporate.manager.href, email: contacts.email }}
+        />
       </section>
 
       {/* Пустая CMS (ещё нет опубликованных отзывов) — блок не показываем. */}

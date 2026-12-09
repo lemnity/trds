@@ -65,3 +65,62 @@
   font-size: var(--step--1);
   color: var(--color-muted);
 }
+
+/* «Стать партнёром» — последняя карточка, тёмная; на широком экране занимает две колонки. */
+.invite {
+  display: grid;
+  align-content: start;
+  gap: 0.6rem;
+  padding: 1.25rem;
+  background: var(--color-night);
+  color: #ffffff;
+}
+
+@media (min-width: 48rem) {
+  .invite {
+    grid-column: span 2;
+  }
+}
+
+.inviteTitle {
+  font-weight: 600;
+  font-size: var(--step-1, 1.25rem);
+  line-height: 1.2;
+}
+
+.inviteText {
+  max-width: 36ch;
+  font-size: var(--step--1);
+  color: var(--color-night-muted);
+}
+
+.inviteActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.4rem;
+}
+
+.inviteActions .invitePrimary {
+  border-color: #ffffff;
+  background: #ffffff;
+  color: var(--color-ink);
+}
+
+.inviteActions .invitePrimary:hover,
+.inviteActions .invitePrimary[data-hovered='true'] {
+  background: rgb(255 255 255 / 0.86);
+  color: var(--color-ink);
+}
+
+.inviteActions .inviteSecondary {
+  border-color: rgb(255 255 255 / 0.6);
+  color: #ffffff;
+}
+
+.inviteActions .inviteSecondary:hover,
+.inviteActions .inviteSecondary[data-hovered='true'] {
+  border-color: #ffffff;
+  background: rgb(255 255 255 / 0.14);
+  color: #ffffff;
+}
