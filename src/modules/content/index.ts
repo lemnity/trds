@@ -29,8 +29,6 @@ export type Partner = {
   logoUrl?: string
   /** Официальный сайт партнёра. */
   url?: string
-  /** Метка в углу карточки (например, «Партнёр»). */
-  badge?: string
 }
 
 export const aboutTheatre = {
@@ -163,7 +161,6 @@ export const partners: Partner[] = [
     role: 'Медиапартнёр',
     // Логотип из подвала teatrturdus.ru (белый — здесь перекрашен в тёмный), 09.12.2026.
     logoUrl: '/partners/o-smysle-ekb.png',
-    badge: 'Партнёр',
   },
   { name: 'Бар «Дом Культуры»', role: 'Площадка' },
   {
