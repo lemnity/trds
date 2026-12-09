@@ -68,11 +68,11 @@
 
 /*
  * «Стать партнёром»: одна ячейка с заголовком; раскрытая — две колонки с текстом и кнопками.
- * Расширение ячейки анимирует View Transition (имя partner-invite, тайминг — globals.css).
+ * Размер карточки анимирует PartnerInviteCard (Web Animations); здесь — только проявление текста.
  */
 .invite {
-  view-transition-name: partner-invite;
   display: flex;
+  overflow: hidden;
   flex-direction: column;
   background: var(--color-night);
   color: #ffffff;
@@ -152,32 +152,26 @@
   transform: rotate(135deg);
 }
 
-/* Текст и кнопки выезжают по высоте и проявляются. */
-.invitePanel {
-  display: grid;
-  grid-template-rows: 0fr;
-  opacity: 0;
-  transition:
-    grid-template-rows 0.45s cubic-bezier(0.2, 0.7, 0.2, 1),
-    opacity 0.25s ease;
+/* Текст и кнопки проявляются, пока карточка растёт. Ширина фиксирована по раскрытой карточке —
+   текст не переносится заново на каждом кадре. */
+.invitePanel[hidden] {
+  display: none;
 }
 
 .invite[data-open] .invitePanel {
-  grid-template-rows: 1fr;
-  opacity: 1;
-  transition:
-    grid-template-rows 0.45s cubic-bezier(0.2, 0.7, 0.2, 1),
-    opacity 0.35s ease 0.15s;
+  animation: invite-in 0.35s ease 0.15s both;
+}
+
+@keyframes invite-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.4rem);
+  }
 }
 
 .invitePanelInner {
-  min-height: 0;
-  overflow: hidden;
-  padding-inline: 1.25rem;
-}
-
-.invite[data-open] .invitePanelInner {
-  padding-bottom: 1.25rem;
+  min-width: min(100%, 30rem);
+  padding: 0 1.25rem 1.25rem;
 }
 
 .inviteText {
@@ -219,9 +213,11 @@
 
 @media (prefers-reduced-motion: reduce) {
   .invite,
-  .inviteIcon,
-  .invitePanel,
-  .invite[data-open] .invitePanel {
+  .inviteIcon {
     transition: none;
+  }
+
+  .invite[data-open] .invitePanel {
+    animation: none;
   }
 }

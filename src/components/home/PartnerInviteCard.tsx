@@ -1,7 +1,7 @@
 'use client'
 
 import { buttonVariants } from '@heroui/styles'
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 
 import styles from './PartnerList.module.css'
@@ -10,23 +10,38 @@ import styles from './PartnerList.module.css'
 export type PartnerInvite = { telegramHref: string; email: string }
 
 /**
- * «Стать партнёром»: в сетке — одна ячейка с заголовком; по нажатию плавно раскрывается на две
- * колонки и показывает текст и кнопки связи. Расширение ячейки анимирует View Transitions
- * (где их нет — раскрывается сразу), содержимое — CSS. «Без движения» — без анимации.
+ * «Стать партнёром»: в сетке — одна ячейка с заголовком; по нажатию раскрывается на две колонки
+ * и показывает текст и кнопки связи. Анимация одна — размер карточки плавно переходит от старого
+ * к новому (замер до и после, Web Animations), ряд сетки растёт вместе с ней, текст проявляется.
+ * «Без движения» — сразу, без анимации.
  */
 export function PartnerInviteCard({ invite }: { invite: PartnerInvite }) {
   const [open, setOpen] = useState(false)
   const panelId = useId()
+  const card = useRef<HTMLLIElement>(null)
+  const running = useRef<Animation | null>(null)
 
   const toggle = () => {
-    const next = () => flushSync(() => setOpen((v) => !v))
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    if (!document.startViewTransition || reduce) next()
-    else document.startViewTransition(next)
+    const el = card.current
+    if (!el || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setOpen((v) => !v)
+      return
+    }
+    running.current?.cancel()
+    const from = el.getBoundingClientRect()
+    flushSync(() => setOpen((v) => !v))
+    const to = el.getBoundingClientRect()
+    running.current = el.animate(
+      [
+        { width: `${from.width}px`, height: `${from.height}px` },
+        { width: `${to.width}px`, height: `${to.height}px` },
+      ],
+      { duration: 450, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)' },
+    )
   }
 
   return (
-    <li className={styles.invite} data-open={open || undefined}>
+    <li ref={card} className={styles.invite} data-open={open || undefined}>
       <button
         type="button"
         className={styles.inviteToggle}
@@ -38,7 +53,7 @@ export function PartnerInviteCard({ invite }: { invite: PartnerInvite }) {
         <span className={styles.inviteIcon} aria-hidden="true" />
       </button>
 
-      <div id={panelId} className={styles.invitePanel} inert={!open}>
+      <div id={panelId} className={styles.invitePanel} hidden={!open}>
         <div className={styles.invitePanelInner}>
           <p className={styles.inviteText}>
             Площадка, бренд или медиа? Сделаем вместе спектакль, событие или спецпроект.
