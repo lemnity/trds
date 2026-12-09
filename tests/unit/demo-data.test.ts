@@ -76,7 +76,7 @@ describe('Ticketscloud widget links', () => {
   it('lists «Тайна Снежной Королевы» twice a day on 2–9 January', () => {
     const snow = performances.filter((p) => p.showSlug === 'snow-queen')
     expect(snow).toHaveLength(16)
-    expect(snow[0].startsAt).toBe('2027-01-02T11:00:00+05:00')
+    expect(snow[0]?.startsAt).toBe('2027-01-02T11:00:00+05:00')
     expect(snow.at(-1)?.startsAt).toBe('2027-01-09T13:00:00+05:00')
   })
 })

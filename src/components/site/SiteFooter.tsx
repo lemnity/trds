@@ -35,11 +35,17 @@ const footerDocs = (docs: { slug: string; title: string }[]): FooterDoc[] => {
   ]
 }
 
-/** Ссылка на сайт разработчика (lemmus.studio): вся надпись «Разработка Lemmus.» — одна ссылка. */
+/**
+ * Ссылка на сайт разработчика (lemmus.studio): вся надпись «Разработка Lemmus.» — одна ссылка.
+ * UTM-метка — чтобы в аналитике lemmus.studio переходы с сайта театра были видны отдельно.
+ */
+const DEV_CREDIT_URL =
+  'https://lemmus.studio/?utm_source=teatrturdus.ru&utm_medium=referral&utm_campaign=footer_credit'
+
 function DevCredit() {
   return (
     <p className={styles.credit}>
-      <a href="https://lemmus.studio" target="_blank" rel="noopener" className={styles.creditLink}>
+      <a href={DEV_CREDIT_URL} target="_blank" rel="noopener" className={styles.creditLink}>
         Разработка <span className={styles.creditName}>Lemmus.</span>
         <span className="visually-hidden"> (откроется в новой вкладке)</span>
       </a>
