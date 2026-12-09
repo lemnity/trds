@@ -4,17 +4,12 @@
   z-index: 1000;
   display: grid;
   place-items: center;
-  background: #000;
-  transition:
-    opacity var(--motion-slow) var(--ease-standard),
-    visibility 0s linear var(--motion-slow);
+  overflow: hidden;
   /* Страховка без JS или при сбое гидрации: заставка не должна закрывать сайт навсегда. */
   animation: give-up 0s 10s forwards;
 }
 
 .overlay[data-leaving] {
-  opacity: 0;
-  visibility: hidden;
   pointer-events: none;
 }
 
@@ -26,8 +21,85 @@
   }
 }
 
+/* Кулисы: чёрный бархат, складки — мягкие блики повторяющимся градиентом. */
+.curtain {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50.5%;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgb(255 255 255 / 0) 0,
+      rgb(255 255 255 / 0.055) 1.6rem,
+      rgb(255 255 255 / 0) 3.4rem,
+      rgb(0 0 0 / 0.6) 4.6rem,
+      rgb(255 255 255 / 0) 5.6rem
+    ),
+    linear-gradient(180deg, #111 0%, #050505 55%, #000 100%);
+  will-change: transform;
+}
+
+.left {
+  left: 0;
+  transform-origin: left top;
+  box-shadow: inset -1.5rem 0 2.5rem -1rem rgb(0 0 0 / 0.9);
+}
+
+.right {
+  right: 0;
+  transform-origin: right top;
+  box-shadow: inset 1.5rem 0 2.5rem -1rem rgb(0 0 0 / 0.9);
+}
+
+/*
+ * Открытие: кулисы уезжают к краям и собираются в складки; низ ткани чуть отстаёт
+ * от верха (skewX), как у настоящего занавеса, и к концу выравнивается.
+ */
+.overlay[data-leaving] .left {
+  animation: open-left 1.9s cubic-bezier(0.45, 0, 0.2, 1) 0.35s forwards;
+}
+
+.overlay[data-leaving] .right {
+  animation: open-right 1.9s cubic-bezier(0.45, 0, 0.2, 1) 0.35s forwards;
+}
+
+@keyframes open-left {
+  0% {
+    transform: none;
+  }
+  45% {
+    transform: translateX(-38%) scaleX(0.92) skewX(2.5deg);
+  }
+  100% {
+    transform: translateX(-101%) scaleX(0.7) skewX(0deg);
+  }
+}
+
+@keyframes open-right {
+  0% {
+    transform: none;
+  }
+  45% {
+    transform: translateX(38%) scaleX(0.92) skewX(-2.5deg);
+  }
+  100% {
+    transform: translateX(101%) scaleX(0.7) skewX(0deg);
+  }
+}
+
+.overlay[data-leaving] .stage {
+  opacity: 0;
+  transform: scale(0.96);
+}
+
 .stage {
+  position: relative;
+  z-index: 2;
   display: grid;
+  transition:
+    opacity 0.5s ease,
+    transform 0.6s ease;
   justify-items: center;
   gap: 2.25rem;
 }
@@ -80,8 +152,17 @@
   }
 }
 
-/* Без движения: «TURDUS» с цельной обводкой, подпись не мигает. */
+/* Без движения: занавес просто гаснет, «TURDUS» с цельной обводкой, подпись не мигает. */
 @media (prefers-reduced-motion: reduce) {
+  .curtain {
+    transition: opacity 0.6s ease 0.3s;
+  }
+
+  .overlay[data-leaving] .curtain {
+    animation: none;
+    opacity: 0;
+  }
+
   .trace path {
     animation: none;
     stroke-dasharray: none;

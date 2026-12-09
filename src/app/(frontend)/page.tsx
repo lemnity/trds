@@ -3,6 +3,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 
 import { AboutTeaser } from '@/components/home/AboutTeaser'
+import { CorporateBanner } from '@/components/home/CorporateBanner'
 import { HeroSlider } from '@/components/home/HeroSlider'
 import { NewsList } from '@/components/home/NewsCard'
 import { ReviewsShowcase } from '@/components/home/ReviewsShowcase'
@@ -11,7 +12,6 @@ import { getSiteContent, getSiteShows } from '@/app/(frontend)/site-data'
 import { heroSlides, listUpcoming } from '@/modules/shows'
 
 import styles from './home.module.css'
-import { buttonVariants } from '@heroui/styles'
 import { ButtonLink } from '@/components/ui/ButtonLink'
 import { cardClass } from '@/components/ui/card'
 
@@ -22,7 +22,10 @@ const HERO_NEAREST = 4
 const HOME_NEWS = 4
 
 export default async function HomePage() {
-  const [data, { news, partners, reviews }] = await Promise.all([getSiteShows(), getSiteContent()])
+  const [data, { news, partners, reviews, corporate }] = await Promise.all([
+    getSiteShows(),
+    getSiteContent(),
+  ])
   const upcoming = listUpcoming(data, new Date())
   const posters = new Map(data.shows.map((s) => [s.slug, s.previewUrl ?? s.posterUrl]))
   // Слайд — превью спектакля (368×250, если театр его передал), иначе обложка.
@@ -31,7 +34,6 @@ export default async function HomePage() {
     performance,
     imageUrl: covers.get(performance.show.slug)!,
   }))
-  const bannerPoster = posters.get('guests')
 
   return (
     <>
@@ -80,27 +82,7 @@ export default async function HomePage() {
       </section>
 
       <section className={`container ${styles.section}`} aria-labelledby="corporate-title">
-        <div className={styles.banner}>
-          <div className={styles.bannerContent}>
-            <h2 id="corporate-title" className={styles.bannerTitle}>
-              Корпоративы с театром
-            </h2>
-            <p className={styles.bannerLead}>
-              Спектакль или перформанс для вашей компании и частных гостей.
-            </p>
-            <Link
-              href="/corporate"
-              className={buttonVariants({ variant: 'outline', className: styles.onDark })}
-            >
-              Оставить заявку
-            </Link>
-          </div>
-          {bannerPoster && (
-            <div className={styles.bannerMedia}>
-              <Image src={bannerPoster} alt="" fill sizes="(min-width: 60rem) 50vw, 100vw" />
-            </div>
-          )}
-        </div>
+        <CorporateBanner photos={corporate.photos} />
       </section>
 
       <section
@@ -111,14 +93,37 @@ export default async function HomePage() {
         <h2 id="partners-title" className={styles.sectionTitle}>
           Партнёры и площадки
         </h2>
-        {/* Логотипы партнёров театр ещё не передал — пока названия. */}
+        {/* Логотип — из админки (Партнёры → «Логотип»); пока его нет, только название. */}
         <ul className={styles.partners}>
-          {partners.map((p) => (
-            <li key={p.name} className={cardClass(styles.partner)}>
-              <span className={styles.partnerName}>{p.name}</span>
-              <span className={styles.partnerRole}>{p.role}</span>
-            </li>
-          ))}
+          {partners.map((p) => {
+            const body = (
+              <>
+                {p.logoUrl && (
+                  <span className={styles.partnerLogo}>
+                    <Image src={p.logoUrl} alt="" fill sizes="12rem" unoptimized />
+                  </span>
+                )}
+                <span className={styles.partnerName}>{p.name}</span>
+                <span className={styles.partnerRole}>{p.role}</span>
+              </>
+            )
+            return (
+              <li key={p.name} className={cardClass(styles.partner)}>
+                {p.url ? (
+                  <a
+                    className={styles.partnerLink}
+                    href={p.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {body}
+                  </a>
+                ) : (
+                  body
+                )}
+              </li>
+            )
+          })}
         </ul>
       </section>
 

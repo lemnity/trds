@@ -81,7 +81,16 @@ export const reviewFromCms = (doc: CmsReview): Review => {
   }
 }
 
-export const partnerFromCms = (doc: CmsPartner): Partner => ({ name: doc.name, role: doc.role })
+/**
+ * Логотип — из поля «Логотип» в админке; пока его не загрузили, берётся логотип из демо-набора
+ * для партнёра с тем же названием (`fallback`).
+ */
+export const partnerFromCms = (doc: CmsPartner, fallback: Partner[] = []): Partner => {
+  const known = fallback.find((p) => p.name === doc.name)
+  const logoUrl = mediaUrl(doc.logo) ?? known?.logoUrl
+  const url = doc.url || known?.url
+  return { name: doc.name, role: doc.role, ...(logoUrl && { logoUrl }), ...(url && { url }) }
+}
 
 export const documentFromCms = (doc: CmsDocument): LegalDocument | null => {
   if (!doc.slug) return null
@@ -201,7 +210,7 @@ export const siteContentFromCms = (docs: CmsContentDocs, fallback: SiteContent):
       .filter((n): n is NewsItem => n !== null),
     // Порядок задаёт запрос: от новых к старым.
     reviews: docs.reviews.map(reviewFromCms),
-    partners: sorted(docs.partners).map(partnerFromCms),
+    partners: sorted(docs.partners).map((p) => partnerFromCms(p, fallback.partners)),
     legalDocuments: sorted(docs.documents)
       .map(documentFromCms)
       .filter((d): d is LegalDocument => d !== null),
