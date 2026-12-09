@@ -79,5 +79,7 @@ export const LEGACY_REDIRECTS: [from: string, to: string][] = [
   ['/crimeandpunishment', '/shows/crime-punishment'],
   ['/posternov', '/afisha'],
   ['/otherside', '/shows/otherside'],
-  ['/snowqueenmystery', '/repertoire'],
+  ['/snowqueenmystery', '/shows/snow-queen'],
+  // Старая страница читки «Давай займёмся сексом» (Tilda, в sitemap).
+  ['/_old', '/repertoire'],
 ]
