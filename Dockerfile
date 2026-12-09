@@ -51,6 +51,8 @@ RUN groupadd --system --gid 1001 nodejs \
  && chown nextjs:nodejs /app/private && chmod 700 /app/private
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+# Статика из public/ (логотипы партнёров, афиши): standalone-сборка её не включает.
+COPY --from=builder --chown=nextjs:nodejs /app/public ./public
 # Worker: тот же образ, отдельная команда `node worker.mjs` (docker-compose.yml).
 COPY --from=builder --chown=nextjs:nodejs /app/dist/worker.mjs ./worker.mjs
 # App: проверка env до запуска Next.js (src/bin/start-app.ts).
