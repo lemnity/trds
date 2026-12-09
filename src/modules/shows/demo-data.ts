@@ -17,6 +17,17 @@ const tz = '+05:00'
 export const publicAsset = (path: string) => `${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}${path}`
 const at = (date: string, time: string) => `${date}T${time}:00${tz}`
 
+/**
+ * Виджет Ticketscloud — тот же адрес, что открывает tcwidget.js на старом сайте по ссылке
+ * `#ticketscloud:event=…&token=…`. Токен публичный (виджетный) — он и так в коде страниц
+ * teatrturdus.ru; partner — из его полезной нагрузки.
+ */
+const TC_TOKEN =
+  'eyJhbGciOiJIUzI1NiIsImlzcyI6InRpY2tldHNjbG91ZC5ydSIsInR5cCI6IkpXVCJ9.eyJwIjoiNjczNTBiZGIxNmYwYWQzNjgxNzhjMTJjIn0.8vU-4B3iJHyC60XgTa76eH5o-c9bSFo55hGC2DLK6eA'
+const TC_PARTNER = '67350bdb16f0ad368178c12c'
+const ticketscloud = (event: string) =>
+  `https://ticketscloud.com/v1/widgets/common?event=${event}&token=${TC_TOKEN}&partner=${TC_PARTNER}&lang=ru`
+
 // ЗАГЛУШКА по просьбе заказчика (15.10.2026): цены категорий не утверждены театром.
 // Заменить на утверждённые до запуска продаж (memory.md).
 const vertinskyNovemberSeating = {
@@ -78,6 +89,14 @@ export const demoShowsData: ShowsData = {
     },
     // С teatrturdus.ru/otherside (01.12.2026). Ниже на той же странице — «ул. Белинского 12,
     // 3 этаж»; в шапке и у библиотеки — д. 15. Уточнить у театра.
+    // Новогодняя ёлка «Тайна Снежной Королевы» — в самом особняке гостиницы (teatrturdus.ru/
+    // snowqueenmystery, 09.12.2026).
+    {
+      id: 'central-hotel-mansion',
+      title: 'Гостиница «Центральная»',
+      address: 'ул. Малышева, 74',
+      kind: 'stage',
+    },
     {
       id: 'belinka',
       title: 'Библиотека им. В. Г. Белинского, конференц-зал',
@@ -477,6 +496,31 @@ export const demoShowsData: ShowsData = {
       gallery: [],
       posterUrl:
         'https://static.tildacdn.com/tila3136-6233-4534-a439-346433623837/_2026-11-29_22402409.png',
+      status: 'published',
+    },
+    {
+      slug: 'snow-queen',
+      eventType: 'immersive',
+      // Дословно с teatrturdus.ru/snowqueenmystery и карточки события в Ticketscloud
+      // (09.12.2026). Цены — из описания события; продаёт виджет Ticketscloud.
+      premiere: true,
+      announcedAt: '2026-12-09',
+      title: 'Тайна Снежной Королевы',
+      genre: 'Новогодняя ёлка с интерактивным спектаклем',
+      ageLimit: 6,
+      durationMinutes: 80,
+      lead: 'Снежная Королева тайно приехала в Екатеринбург, чтобы переманить детей на свою сторону.',
+      description: [
+        'Снежная Королева тайно приехала в Екатеринбург, чтобы переманить детей на свою сторону. Одно из её заколдованных писем получает Кай. В его сердце пробуждается ледяной осколок, и вихрь уносит его к Королеве. Герда отправляется на помощь другу. Вместе с детьми ей предстоит пройти испытания и разобраться: какие поступки помогают сохранить дружбу, а какие её разрушают?',
+        'Театр TURDUS и гостиница «Центральная» приглашают детей и их родителей на новогоднюю ёлку с интерактивным спектаклем. Действие развернётся в историческом особняке — памятнике архитектуры. Здесь зрители окажутся внутри сказки: вместе с героями исследуют старинное здание, ищут подсказки и разгадывают тайны Снежной Королевы. Решения детей и родителей повлияют на ход спектакля и помогут героям выбрать, как поступить.',
+        'Также в программе маленьких гостей — мастер-класс по росписи пряников, сладкие угощения и напитки, а для родителей — кофе или чай. Герои помогут раскрыть тайну Снежной Королевы, а каждого гостя ёлки ждёт подарок — именная новогодняя книга с подписью Деда Мороза.',
+        'Билеты: ребёнок и один взрослый — 5 700 ₽, ребёнок и два взрослых — 7 400 ₽.',
+      ],
+      credits: [],
+      gallery: [],
+      posterUrl: publicAsset('/posters/snow-queen.webp'),
+      previewUrl: publicAsset('/posters/snow-queen-card.webp'),
+      coverUrl: publicAsset('/posters/snow-queen-card.webp'),
       status: 'published',
     },
     {
@@ -883,8 +927,8 @@ export const demoShowsData: ShowsData = {
       startsAt: at('2026-11-10', '19:00'),
       ticketTypes: threePoetsTickets(0),
     },
-    // Афиша декабря — с teatrturdus.ru (01.12.2026). Цен у нас нет: на старом сайте билеты
-    // продаёт виджет Ticketscloud, продажа здесь закрыта.
+    // Афиша декабря — с teatrturdus.ru (01.12.2026). Билеты продаёт виджет Ticketscloud: у
+    // показов с событием в Ticketscloud (09.12.2026) — `widgetUrl`, «Купить билет» открывает его.
     // 3.12 19:00 «Секс в большом баре 2.0» в рабочей CMS — показ vbare2-1015, перенесённый
     // редактором; отдельный показ здесь дал бы дубль при `cms:seed only-new`.
     {
@@ -908,13 +952,16 @@ export const demoShowsData: ShowsData = {
       venueId: 'flat',
       startsAt: at('2026-12-10', '19:30'),
       ticketTypes: [],
+      widgetUrl: ticketscloud('6ad8d5393fc6bd47a532726f'),
     },
     {
       id: 'guests-1213',
       showSlug: 'guests',
       venueId: 'vysota',
-      startsAt: at('2026-12-13', '18:00'),
+      // Ticketscloud (09.12.2026): начало 19:00.
+      startsAt: at('2026-12-13', '19:00'),
       ticketTypes: [],
+      widgetUrl: ticketscloud('6af6f3eb1a599ecdb0331450'),
     },
     {
       id: 'crime-punishment-1214',
@@ -922,6 +969,7 @@ export const demoShowsData: ShowsData = {
       venueId: 'baton',
       startsAt: at('2026-12-14', '19:00'),
       ticketTypes: [],
+      widgetUrl: ticketscloud('6af36f2bd389a248644246a1'),
     },
     // Перенесено с 5 декабря.
     {
@@ -930,14 +978,45 @@ export const demoShowsData: ShowsData = {
       venueId: 'flat',
       startsAt: at('2026-12-20', '18:00'),
       ticketTypes: [],
+      widgetUrl: ticketscloud('6ad8d4fb8f9fd287343a47e7'),
     },
-    // Перенесено с 12 декабря.
+    // Перенесено с 12, затем с 21 декабря на 5 января (teatrturdus.ru/otherside и Ticketscloud,
+    // 09.12.2026).
     {
-      id: 'otherside-1221',
+      id: 'otherside-0105',
       showSlug: 'otherside',
       venueId: 'belinka',
-      startsAt: at('2026-12-21', '18:00'),
+      startsAt: at('2027-01-05', '17:00'),
       ticketTypes: [],
+      widgetUrl: ticketscloud('6af3788ec2899ff4dd605864'),
     },
+    // «Тайна Снежной Королевы»: 2–9 января, 11:00 и 13:00 — события Ticketscloud (09.12.2026).
+    ...(
+      [
+        ['0102', '11:00', '6b16caeb0bcb7f02c185c111'],
+        ['0102', '13:00', '6b16cb2682c17d7cfc81570a'],
+        ['0103', '11:00', '6b16cb42faab08502c8350b0'],
+        ['0103', '13:00', '6b16cb5b341025df9a2b6f87'],
+        ['0104', '11:00', '6b16cb74e9eae7a3a8c73a53'],
+        ['0104', '13:00', '6b16cb905ea5cdc8e8f85113'],
+        ['0105', '11:00', '6b16cbacd9c9129a4a3ae4f2'],
+        ['0105', '13:00', '6b16cbc3cb83ca73fcf63a09'],
+        ['0106', '11:00', '6b16cbdf452338175e494992'],
+        ['0106', '13:00', '6b16cc04e9eae7a3a8c73a79'],
+        ['0107', '11:00', '6b16cc26cb83ca73fcf63a1f'],
+        ['0107', '13:00', '6b16cc3ece114c378db0ed79'],
+        ['0108', '11:00', '6b16cc64452338175e4949a2'],
+        ['0108', '13:00', '6b16cc7e82c17d7cfc815724'],
+        ['0109', '11:00', '6b16ccb1faab08502c8350d4'],
+        ['0109', '13:00', '6b16ccd8e9eae7a3a8c73aa2'],
+      ] as const
+    ).map(([day, time, event]) => ({
+      id: `snow-queen-${day}-${time.slice(0, 2)}`,
+      showSlug: 'snow-queen',
+      venueId: 'central-hotel-mansion',
+      startsAt: at(`2027-${day.slice(0, 2)}-${day.slice(2)}`, time),
+      ticketTypes: [],
+      widgetUrl: ticketscloud(event),
+    })),
   ],
 }
