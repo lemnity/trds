@@ -135,6 +135,10 @@ const config = buildConfig({
   db: postgresAdapter({
     // Миграции схемы (Payload + доменные таблицы из beforeSchemaInit) — src/db/migrations.
     migrationDir: path.resolve(dirname, 'db/migrations'),
+    // Без автосинхронизации схемы в dev: drizzle-kit push падает на интроспекции первичных ключей
+    // («there is no parameter $1») и роняет подключение к CMS. Схема — только миграциями, как на
+    // проде: `pnpm payload migrate:create <имя>` после изменения коллекций, затем `pnpm payload migrate`.
+    push: false,
     pool: {
       connectionString: process.env.DATABASE_URL ?? '',
       // Без базы — быстрая ошибка, а не вечное ожидание (кабинет и API отвечают «недоступно»).

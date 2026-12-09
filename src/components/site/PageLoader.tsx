@@ -5,10 +5,12 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import { LOGO_VIEWBOX, TAGLINE_CONTOURS, WORDMARK_CONTOURS } from './logoOutline'
 import styles from './PageLoader.module.css'
 
-const FADE_MS = 500
+/** Логотип гаснет, затем кулисы разъезжаются — см. .curtain в CSS. */
+const OPEN_MS = 2300
 
 /**
  * Заставка до события window.load: видна только при первой загрузке документа.
+ * Закрытый чёрный занавес; после загрузки кулисы разъезжаются и открывают сайт.
  * По контурам «TURDUS» бегут штрихи (приём stroke-dasharray из triangle/, «Triangle SVG
  * loading», Willian Justen); «модный театр» — неподвижно.
  */
@@ -20,7 +22,7 @@ export function PageLoader() {
     let frame: number | undefined
     const leave = () => {
       setState('leaving')
-      timer = setTimeout(() => setState('gone'), FADE_MS)
+      timer = setTimeout(() => setState('gone'), OPEN_MS)
     }
     if (document.readyState === 'complete') frame = requestAnimationFrame(leave)
     else window.addEventListener('load', leave, { once: true })
@@ -41,6 +43,8 @@ export function PageLoader() {
       aria-live="polite"
     >
       <span className="visually-hidden">Загружаем страницу…</span>
+      <div className={`${styles.curtain} ${styles.left}`} aria-hidden="true" />
+      <div className={`${styles.curtain} ${styles.right}`} aria-hidden="true" />
       <div className={styles.stage} aria-hidden="true">
         <svg className={styles.logo} viewBox={LOGO_VIEWBOX}>
           <path className={styles.fill} fillRule="evenodd" d={WORDMARK_CONTOURS.join(' ')} />

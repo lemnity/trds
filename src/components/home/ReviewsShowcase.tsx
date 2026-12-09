@@ -88,7 +88,8 @@ export function ReviewsShowcase({ reviews }: { reviews: Review[] }) {
               inert={i !== current || undefined}
             >
               <blockquote className={styles.lead}>
-                <p>«{review.lead}»</p>
+                {/* Дословный кусок отзыва может начинаться со строчной — на экране с заглавной. */}
+                <p>«{review.lead.charAt(0).toUpperCase() + review.lead.slice(1)}»</p>
               </blockquote>
               <figcaption className={styles.author}>
                 <span className={styles.name}>{review.author}</span>
