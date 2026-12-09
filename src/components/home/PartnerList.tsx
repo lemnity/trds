@@ -31,7 +31,6 @@ export function PartnerList({ partners, invite }: { partners: Partner[]; invite?
       {partners.map((p) => {
         const body = (
           <>
-            {p.badge && <span className={styles.badge}>{p.badge}</span>}
             <span className={styles.logo} aria-hidden="true">
               {p.logoUrl ? (
                 <Image src={p.logoUrl} alt="" fill sizes="12rem" unoptimized />

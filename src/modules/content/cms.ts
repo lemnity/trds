@@ -83,19 +83,17 @@ export const reviewFromCms = (doc: CmsReview): Review => {
 
 /**
  * Логотип — из поля «Логотип» в админке; пока его не загрузили, берётся логотип из демо-набора
- * для партнёра с тем же названием (`fallback`). Оттуда же — сайт (если в админке пусто) и метка.
+ * для партнёра с тем же названием (`fallback`). Оттуда же — сайт (если в админке пусто).
  */
 export const partnerFromCms = (doc: CmsPartner, fallback: Partner[] = []): Partner => {
   const known = fallback.find((p) => p.name === doc.name)
   const logoUrl = mediaUrl(doc.logo) ?? known?.logoUrl
   const url = doc.url || known?.url
-  const badge = known?.badge
   return {
     name: doc.name,
     role: doc.role,
     ...(logoUrl && { logoUrl }),
     ...(url && { url }),
-    ...(badge && { badge }),
   }
 }
 
