@@ -29,6 +29,8 @@ export type Partner = {
   logoUrl?: string
   /** Официальный сайт партнёра. */
   url?: string
+  /** Метка в углу карточки (например, «Партнёр»). */
+  badge?: string
 }
 
 export const aboutTheatre = {
@@ -156,6 +158,13 @@ export const corporate = {
 
 /** Партнёры и площадки, упомянутые на сайте театра. Список и логотипы подтверждает театр. */
 export const partners: Partner[] = [
+  {
+    name: 'О’СМЫСЛЕ.ЕКБ',
+    role: 'Медиапартнёр',
+    // Логотип из подвала teatrturdus.ru (белый — здесь перекрашен в тёмный), 09.12.2026.
+    logoUrl: '/partners/o-smysle-ekb.png',
+    badge: 'Партнёр',
+  },
   { name: 'Бар «Дом Культуры»', role: 'Площадка' },
   {
     name: 'Лофт «Батон», Хлебозавод №6',
@@ -196,12 +205,6 @@ export const partners: Partner[] = [
   },
   { name: 'АНО «Ген Гуманизма»', role: 'Организационная поддержка' },
   { name: 'Студия Fontanta Lanta', role: 'Творческий партнёр' },
-  {
-    name: 'О’СМЫСЛЕ.ЕКБ',
-    role: 'Медиапартнёр',
-    // Логотип из подвала teatrturdus.ru (белый — здесь перекрашен в тёмный), 09.12.2026.
-    logoUrl: '/partners/o-smysle-ekb.png',
-  },
 ]
 
 /** Руководство театра — должности дословно с teatrturdus.ru (страницы постановок, 16.10.2026). */

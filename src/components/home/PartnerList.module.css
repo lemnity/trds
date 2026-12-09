@@ -15,7 +15,23 @@
 }
 
 .card {
+  position: relative;
   padding: 1.25rem;
+}
+
+/* Метка «Партнёр» в правом верхнем углу карточки. */
+.badge {
+  position: absolute;
+  top: 1.25rem;
+  right: 1.25rem;
+  padding: 0.25rem 0.55rem;
+  background: var(--color-brand);
+  color: var(--color-brand-contrast);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+  text-transform: uppercase;
 }
 
 .link {
