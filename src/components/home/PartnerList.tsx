@@ -1,9 +1,9 @@
-import { buttonVariants } from '@heroui/styles'
 import Image from 'next/image'
 
 import { cardClass } from '@/components/ui/card'
 import type { Partner } from '@/modules/content'
 
+import { PartnerInviteCard, type PartnerInvite } from './PartnerInviteCard'
 import styles from './PartnerList.module.css'
 
 /** Вид заведения перед названием — в инициалы не идёт («Бар «Дом Культуры»» → «ДК»). */
@@ -25,9 +25,6 @@ export function partnerInitials(name: string): string {
  * Партнёры и площадки: у каждой карточки одинаковое место под логотип — названия и роли стоят
  * на одной линии. Логотип — из админки (Партнёры → «Логотип»); пока его нет — плашка с инициалами.
  */
-/** Связь для будущих партнёров: Telegram руководителя и почта театра (из админки). */
-export type PartnerInvite = { telegramHref: string; email: string }
-
 export function PartnerList({ partners, invite }: { partners: Partner[]; invite?: PartnerInvite }) {
   return (
     <ul className={styles.list}>
@@ -57,30 +54,7 @@ export function PartnerList({ partners, invite }: { partners: Partner[]; invite?
           </li>
         )
       })}
-      {invite && (
-        <li className={styles.invite}>
-          <h3 className={styles.inviteTitle}>Стать партнёром</h3>
-          <p className={styles.inviteText}>
-            Площадка, бренд или медиа? Сделаем вместе спектакль, событие или спецпроект.
-          </p>
-          <div className={styles.inviteActions}>
-            <a
-              className={buttonVariants({ className: styles.invitePrimary })}
-              href={invite.telegramHref}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Написать в Telegram
-            </a>
-            <a
-              className={buttonVariants({ variant: 'outline', className: styles.inviteSecondary })}
-              href={`mailto:${invite.email}?subject=${encodeURIComponent('Партнёрство с театром TURDUS')}`}
-            >
-              Написать на почту
-            </a>
-          </div>
-        </li>
-      )}
+      {invite && <PartnerInviteCard invite={invite} />}
     </ul>
   )
 }

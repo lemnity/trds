@@ -180,3 +180,16 @@
   opacity: 1 !important;
   transform: none !important;
 }
+
+/* Раскрытие карточки «Стать партнёром» (PartnerInviteCard): ширина ячейки меняется плавно. */
+::view-transition-group(partner-invite) {
+  animation-duration: 0.45s;
+  animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+::view-transition-old(partner-invite),
+::view-transition-new(partner-invite) {
+  height: 100%;
+  object-fit: none;
+  object-position: left top;
+}
