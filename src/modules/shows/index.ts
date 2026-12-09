@@ -43,4 +43,11 @@ export {
   plural,
 } from './labels'
 export { getShowsData } from './source'
-export { isWidgetUrl, widgetUrlOf } from './widget'
+export {
+  isWidgetUrl,
+  utmFromSearch,
+  widgetUrlOf,
+  widgetUrlWithAttribution,
+  UTM_KEYS,
+  type Utm,
+} from './widget'
