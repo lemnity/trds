@@ -48,56 +48,6 @@
 
 /* О театре */
 /* Партнёры */
-.partners {
-  margin-top: 1.25rem;
-  display: grid;
-  gap: 0.75rem;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
-}
-
-.partner {
-  display: grid;
-  gap: 0.2rem;
-  align-content: center;
-  min-height: 6rem;
-  padding: 1rem 1.25rem;
-}
-
-.partnerLink {
-  display: grid;
-  gap: 0.2rem;
-  color: inherit;
-  text-decoration: none;
-}
-
-.partnerLink:hover .partnerName {
-  text-decoration: underline;
-}
-
-/* Логотип слева по кромке карточки; любые пропорции вписываются в полосу 2.75rem. */
-.partnerLogo {
-  position: relative;
-  display: block;
-  width: 100%;
-  max-width: 12rem;
-  height: 2.75rem;
-  margin-bottom: 0.6rem;
-}
-
-.partnerLogo img {
-  object-fit: contain;
-  object-position: left center;
-}
-
-.partnerName {
-  font-weight: 600;
-}
-
-.partnerRole {
-  font-size: var(--step--1);
-  color: var(--color-muted);
-}
-
 @media (min-width: 60rem) {
   .about {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
