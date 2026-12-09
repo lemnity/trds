@@ -317,9 +317,31 @@ export async function seedCms(payload: Payload, options: SeedOptions): Promise<S
               unavailableSeatIds: p.seating.unavailableSeatIds,
             }
           : { planId: null, pricing: null, pricesPlaceholder: false, unavailableSeatIds: [] },
+        saleMode: p.widgetUrl ? 'widget' : 'site',
+        widgetUrl: p.widgetUrl ?? null,
         ...PUBLISHED,
       },
     )
+    // `only-new` не трогает существующий показ, но пустую ссылку виджета дописывает: так в
+    // рабочую CMS приходят ссылки Ticketscloud, не задевая правок редакторов.
+    if (options.onlyNew && p.widgetUrl) {
+      const doc = (await payload.findByID({
+        collection: 'performances',
+        id: performanceId,
+        depth: 0,
+        draft: true,
+        overrideAccess: true,
+      })) as { saleMode?: string | null; widgetUrl?: string | null }
+      if (!doc.widgetUrl) {
+        await payload.update({
+          collection: 'performances',
+          id: performanceId,
+          data: { saleMode: 'widget', widgetUrl: p.widgetUrl },
+          overrideAccess: true,
+        })
+        log(`performances: widget ${p.id}`)
+      }
+    }
     for (const [i, t] of p.ticketTypes.entries())
       await upsert(
         'ticket-types',
