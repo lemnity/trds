@@ -1,8 +1,10 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { RouterProvider } from 'react-aria-components'
+
+import { rememberLandingUtm } from '@/components/show/widget-attribution'
 
 declare module 'react-aria-components' {
   interface RouterConfig {
@@ -18,6 +20,8 @@ const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? ''
  */
 export function Providers({ children }: { children: ReactNode }) {
   const router = useRouter()
+  // Метки рекламы со страницы входа — для привязки покупки в виджете Ticketscloud к Директу.
+  useEffect(() => rememberLandingUtm(), [])
   return (
     <RouterProvider
       navigate={(href, options) => router.push(href, options)}
