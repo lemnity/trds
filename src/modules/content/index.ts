@@ -157,8 +157,20 @@ export const corporate = {
 /** Партнёры и площадки, упомянутые на сайте театра. Список и логотипы подтверждает театр. */
 export const partners: Partner[] = [
   { name: 'Бар «Дом Культуры»', role: 'Площадка' },
-  { name: 'Лофт «Батон», Хлебозавод №6', role: 'Площадка' },
-  { name: 'Ресторан «Высота 5642»', role: 'Площадка' },
+  {
+    name: 'Лофт «Батон», Хлебозавод №6',
+    role: 'Площадка',
+    // Лофт «БатонБетон» — площадка креативного кластера; логотип кластера с xlebozavod6.ru (09.12.2026).
+    logoUrl: '/partners/khlebozavod-6.png',
+    url: 'https://xlebozavod6.ru/',
+  },
+  {
+    name: 'Ресторан «Высота 5642»',
+    role: 'Площадка',
+    // Логотип с официального сайта vysota-5642.ru (09.12.2026).
+    logoUrl: '/partners/vysota-5642.svg',
+    url: 'https://vysota-5642.ru/',
+  },
   { name: 'Ресторан «Ле Бург»', role: 'Площадка' },
   {
     name: 'Отель «Центральный»',
@@ -167,7 +179,13 @@ export const partners: Partner[] = [
     logoUrl: '/partners/usta-hotels.png',
     url: 'https://hotelcentr.ru/',
   },
-  { name: 'Дом актёра', role: 'Площадка' },
+  {
+    name: 'Дом актёра',
+    role: 'Площадка',
+    // Логотип с domaktera.ru (Свердловское отделение СТД РФ); там он белый — здесь перекрашен в тёмный.
+    logoUrl: '/partners/dom-aktera.png',
+    url: 'https://www.domaktera.ru/',
+  },
   { name: 'No?So', role: 'Костюмы' },
   {
     name: 'Фонд «Искусство, наука и спорт»',
@@ -178,6 +196,12 @@ export const partners: Partner[] = [
   },
   { name: 'АНО «Ген Гуманизма»', role: 'Организационная поддержка' },
   { name: 'Студия Fontanta Lanta', role: 'Творческий партнёр' },
+  {
+    name: 'О’СМЫСЛЕ.ЕКБ',
+    role: 'Медиапартнёр',
+    // Логотип из подвала teatrturdus.ru (белый — здесь перекрашен в тёмный), 09.12.2026.
+    logoUrl: '/partners/o-smysle-ekb.png',
+  },
 ]
 
 /** Руководство театра — должности дословно с teatrturdus.ru (страницы постановок, 16.10.2026). */
