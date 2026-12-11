@@ -280,7 +280,7 @@ Developer settings → Personal access tokens → classic, право `read:pack
 ## 10. Почта
 
 Письма (коды входа, билеты, уведомления театру) отправляет свой релей — сервис `mailrelay`
-(Postfix + OpenDKIM, только отправка, входящей почты нет, порты наружу не открыты). Приложение и
+(Postfix + DKIM-подпись rspamd, только отправка, входящей почты нет, порты наружу не открыты). Приложение и
 worker шлют на `mailrelay:587` по внутренней сети без пароля; релей доставляет письма сам через
 исходящий 25-й порт.
 
@@ -288,7 +288,7 @@ worker шлют на `mailrelay:587` по внутренней сети без �
 
 ```
 docker compose up -d mailrelay
-docker compose exec mailrelay sh -c 'cat /etc/opendkim/keys/*.txt'
+docker compose exec mailrelay sh -c 'cat /var/lib/rspamd/dkim/*.txt'
 ```
 
 **2. DNS-записи домена** `teatrturdus.ru` (REG.RU → домен → DNS-серверы и управление зоной):
