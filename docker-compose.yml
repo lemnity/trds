@@ -41,6 +41,9 @@ x-app-env: &app-env
   YANDEX_CLIENT_SECRET: ${YANDEX_CLIENT_SECRET:-}
   YANDEX_REDIRECT_URI: ${YANDEX_REDIRECT_URI:-}
 
+# Образы: по умолчанию собираются на сервере (trds-app:local). Готовые из GitHub Actions
+# (.github/workflows/image.yml) — через .env: TRDS_APP_IMAGE / TRDS_MIGRATE_IMAGE / TRDS_TAG,
+# выкладка — scripts/deploy.sh (docs/runbook.md, «Выкладка»).
 # NEXT_PUBLIC_* попадают в клиентский код при сборке образа, а не при запуске.
 x-app-build: &app-build
   context: .
@@ -70,7 +73,7 @@ services:
 
   # Миграции БД перед запуском app и worker: одноразовый контейнер со стадии migrator Dockerfile.
   migrate:
-    image: trds-migrate:local
+    image: ${TRDS_MIGRATE_IMAGE:-trds-migrate}:${TRDS_TAG:-local}
     build:
       <<: *app-build
       target: migrator
@@ -84,7 +87,7 @@ services:
       - backend
 
   app:
-    image: trds-app:local
+    image: ${TRDS_APP_IMAGE:-trds-app}:${TRDS_TAG:-local}
     build: *app-build
     restart: unless-stopped
     environment:
@@ -114,7 +117,7 @@ services:
       start_period: 30s
 
   worker:
-    image: trds-app:local
+    image: ${TRDS_APP_IMAGE:-trds-app}:${TRDS_TAG:-local}
     build: *app-build
     restart: unless-stopped
     command: ['node', 'worker.mjs']
