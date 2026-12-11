@@ -185,8 +185,12 @@ services:
       POSTFIX_myhostname: ${MAIL_HOSTNAME:-mail.teatrturdus.ru}
       DKIM_AUTOGENERATE: 'true'
       DKIM_SELECTOR: ${MAIL_DKIM_SELECTOR:-mail}
+      # Внутри сети — без STARTTLS: образ предложил бы самоподписанный сертификат, и клиент
+      # (nodemailer) оборвал бы отправку. До получателей (smtp_tls_security_level) TLS остаётся.
+      POSTFIX_smtpd_tls_security_level: none
     volumes:
-      - mail-dkim:/etc/opendkim/keys
+      # Ключ подписи: образ подписывает через rspamd и хранит ключи здесь.
+      - mail-dkim:/var/lib/rspamd/dkim
       - mail-spool:/var/spool/postfix
     networks:
       - backend
