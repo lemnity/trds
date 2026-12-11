@@ -33,11 +33,12 @@ const service = (name: string) => {
 }
 
 describe('docker-compose.yml', () => {
-  it('defines app, worker, migrate, postgres, caddy and backup', () => {
+  it('defines app, worker, migrate, postgres, caddy, backup and mailrelay', () => {
     expect(Object.keys(compose.services).sort()).toEqual([
       'app',
       'backup',
       'caddy',
+      'mailrelay',
       'migrate',
       'postgres',
       'worker',
@@ -74,14 +75,14 @@ describe('docker-compose.yml', () => {
   })
 
   it('publishes ports only through caddy', () => {
-    for (const name of ['app', 'worker', 'postgres', 'backup']) {
+    for (const name of ['app', 'worker', 'postgres', 'backup', 'mailrelay']) {
       expect(service(name).ports).toBeUndefined()
     }
     expect(service('caddy').ports?.length).toBeGreaterThan(0)
   })
 
   it('pins third-party images by digest', () => {
-    for (const name of ['postgres', 'caddy', 'backup']) {
+    for (const name of ['postgres', 'caddy', 'backup', 'mailrelay']) {
       expect(service(name).image).toMatch(/:[\w.-]+@sha256:[0-9a-f]{64}$/)
     }
   })

@@ -572,6 +572,13 @@ describe('SMTP adapter and configuration', () => {
         { dev: true },
       ),
     ).toMatchObject({ requireTls: false })
+    // Свой релей во внутренней сети Docker: без пароля и без STARTTLS.
+    expect(
+      emailConfigFromEnv(
+        { EMAIL_PROVIDER: 'smtp', SMTP_HOST: 'mailrelay', EMAIL_FROM: 'a@b.ru' },
+        { dev: false },
+      ),
+    ).toMatchObject({ port: 587, secure: false, requireTls: false, user: null, password: null })
   })
 })
 
