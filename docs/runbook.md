@@ -276,3 +276,51 @@ Developer settings → Personal access tokens → classic, право `read:pack
 
 **Запасной путь** (реестр недоступен): убрать `TRDS_*` из `.env` и собрать на сервере —
 `docker compose build && docker compose up -d`.
+
+## 10. Почта
+
+Письма (коды входа, билеты, уведомления театру) отправляет свой релей — сервис `mailrelay`
+(Postfix + OpenDKIM, только отправка, входящей почты нет, порты наружу не открыты). Приложение и
+worker шлют на `mailrelay:587` по внутренней сети без пароля; релей доставляет письма сам через
+исходящий 25-й порт.
+
+**1. Запустить релей** (DKIM-ключ создаётся при первом старте и хранится в томе `mail-dkim`):
+
+```
+docker compose up -d mailrelay
+docker compose exec mailrelay sh -c 'cat /etc/opendkim/keys/*.txt'
+```
+
+**2. DNS-записи домена** `teatrturdus.ru` (REG.RU → домен → DNS-серверы и управление зоной):
+
+| Тип | Имя | Значение |
+| --- | --- | --- |
+| A | `mail` | `129.101.95.94` |
+| TXT | `@` | `v=spf1 ip4:129.101.95.94 ~all` (если будет ещё и почтовый ящик, например Яндекс 360, — `v=spf1 ip4:129.101.95.94 include:_spf.yandex.net ~all`; SPF-запись должна быть одна) |
+| TXT | `mail._domainkey` | `v=DKIM1; k=rsa; p=…` — из вывода шага 1, кавычки и переносы склеить в одну строку |
+| TXT | `_dmarc` | `v=DMARC1; p=none; adkim=r; aspf=r` (через месяц без проблем — `p=quarantine`) |
+
+**3. Обратная запись (PTR)** `129.101.95.94 → mail.teatrturdus.ru` — в панели REG.RU (VPS →
+Сеть / IP-адреса) или запросом в поддержку. Без PTR Gmail и Mail.ru отклоняют или прячут письма.
+
+**4. Включить отправку** — в `.env` сервера:
+
+```
+EMAIL_PROVIDER=smtp
+SMTP_HOST=mailrelay
+SMTP_PORT=587
+EMAIL_FROM="ТЕАТР TURDUS <no-reply@teatrturdus.ru>"
+EMAIL_REPLY_TO=<ящик театра для ответов>
+```
+
+затем `docker compose up -d app worker`.
+
+**Проверка:** запросить код входа на свой ящик; в заголовках письма — `spf=pass`, `dkim=pass`.
+Онлайн-проверка: отправить код на адрес с mail-tester.com. Журнал релея —
+`docker compose logs -f mailrelay` (`status=sent` — доставлено, `deferred` — повтор позже,
+`bounced` — отказ с причиной).
+
+**Подводные камни.** Новый IP первые дни-недели может попадать в спам — помогает ровный небольшой
+поток писем и отсутствие жалоб. Отправитель — только домен из `MAIL_SENDER_DOMAIN`
+(по умолчанию `teatrturdus.ru`); письма с других доменов релей отклоняет. Том `mail-dkim` не
+удалять: новый ключ потребует новой DKIM-записи в DNS.

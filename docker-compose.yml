@@ -170,6 +170,28 @@ services:
     networks:
       - backend
 
+  # Свой почтовый релей (только отправка): коды входа, билеты, уведомления театру. Приложение
+  # шлёт на mailrelay:587 по внутренней сети без пароля (принимаются только частные сети Docker),
+  # релей доставляет получателям сам (исходящий 25 открыт). Порты наружу не публикуются — входящей
+  # почты нет. DKIM-ключ создаётся при первом запуске (том mail-dkim); DNS-записи SPF/DKIM/DMARC
+  # и PTR — docs/runbook.md, «Почта». Включается в .env: EMAIL_PROVIDER=smtp, SMTP_HOST=mailrelay.
+  mailrelay:
+    # boky/postfix (github.com/bokysan/docker-postfix), закреплён по дайджесту 11.12.2026.
+    image: boky/postfix:latest@sha256:0632783c64183446c4edeae9092a2e015fdc0c4e8a3976bdf8878a7fc2146361
+    restart: unless-stopped
+    hostname: ${MAIL_HOSTNAME:-mail.teatrturdus.ru}
+    environment:
+      ALLOWED_SENDER_DOMAINS: ${MAIL_SENDER_DOMAIN:-teatrturdus.ru}
+      POSTFIX_myhostname: ${MAIL_HOSTNAME:-mail.teatrturdus.ru}
+      DKIM_AUTOGENERATE: 'true'
+      DKIM_SELECTOR: ${MAIL_DKIM_SELECTOR:-mail}
+    volumes:
+      - mail-dkim:/etc/opendkim/keys
+      - mail-spool:/var/spool/postfix
+    networks:
+      - backend
+      - edge
+
   caddy:
     image: caddy:2.11.4-alpine@sha256:6aeddd44c3078b0f9a35206472a11420648a79c184603ef95957d0a20044cb2b
     restart: unless-stopped
@@ -206,3 +228,6 @@ volumes:
   media:
   # Документы заявок на возврат (больничные, свидетельства): только для сотрудников.
   private-files:
+  # Почтовый релей: DKIM-ключ домена (терять нельзя — сменится запись в DNS) и очередь писем.
+  mail-dkim:
+  mail-spool:
