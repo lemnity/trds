@@ -236,3 +236,43 @@ docker compose run --rm --no-deps --entrypoint tar backup -C /backups -cf - . > 
 - [ ] Восстановление на отдельной машине/VM по §7 «На новом сервере», включая сборку образа.
 - [ ] Сверка числа заказов/билетов и медиа (когда появятся таблицы commerce и медиа в S3).
 - [ ] Фактические RTO/RPO — в таблицу выше; согласовать с театром.
+
+## 9. Выкладка
+
+Образы собирает GitHub Actions (`.github/workflows/image.yml`) при пуше в `main` (и сейчас —
+в `feat/admin-russian`) или вручную (Actions → Image → Run workflow). Сервер их только скачивает:
+сборка на нём (3 ГБ памяти) занимает ~15 минут и забирает почти все ресурсы рядом с сайтом.
+
+**Один раз на сервере** — в `.env`:
+
+```
+TRDS_APP_IMAGE=ghcr.io/lemnity/trds-app
+TRDS_MIGRATE_IMAGE=ghcr.io/lemnity/trds-migrate
+```
+
+Если пакеты в GitHub приватные — вход в реестр токеном только на чтение (GitHub → Settings →
+Developer settings → Personal access tokens → classic, право `read:packages`):
+`echo <токен> | docker login ghcr.io -u <логин GitHub> --password-stdin`.
+
+**Адрес сайта, Метрика, коды Вебмастера** встраиваются в образ при сборке — они в переменных
+репозитория (Settings → Secrets and variables → Actions → Variables: `SITE_DOMAIN`,
+`NEXT_PUBLIC_YM_ID`, `NEXT_PUBLIC_YANDEX_VERIFICATION`, `NEXT_PUBLIC_GOOGLE_VERIFICATION`), а не
+в `.env` сервера. После их смены — перезапустить Image и выложить новый тег.
+
+**Выкладка версии:**
+
+1. Дождаться зелёного запуска Image для нужного коммита; тег (`sha-1a2b3c4`) — в его сводке.
+2. Если менялись `docker-compose.yml`, `Caddyfile*` или `scripts/` — обновить их на сервере
+   (`git archive <коммит> | ssh root@<сервер> 'cd /opt/trds && tar -x'`).
+3. `ssh root@<сервер> 'cd /opt/trds && scripts/deploy.sh sha-1a2b3c4'` — скачает образы, сделает
+   бэкап базы (`/root/manual-backups/before-deploy-*`), применит миграции и дождётся healthy.
+   Если SSH обрывается — запускать отдельной службой:
+   `systemd-run --unit=trds-deploy --working-directory=/opt/trds scripts/deploy.sh sha-…`,
+   ход — `journalctl -u trds-deploy -f`.
+
+**Откат:** `scripts/deploy.sh <прежний тег>` (скрипт печатает его в начале). Миграции назад не
+откатываются: если новая версия изменила схему, откат кода — только вместе с восстановлением
+базы из бэкапа перед выкладкой (раздел 7).
+
+**Запасной путь** (реестр недоступен): убрать `TRDS_*` из `.env` и собрать на сервере —
+`docker compose build && docker compose up -d`.
