@@ -79,7 +79,7 @@ export function BoardRow({ item, highlight = false, showTitle = true }: Props) {
           </>
         ) : null}
         <div className={styles.availability}>
-          <Availability availability={item.availability} />
+          <Availability availability={item.availability} salesOpen={item.salesOpen} />
         </div>
       </div>
     </article>

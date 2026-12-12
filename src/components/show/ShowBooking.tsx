@@ -278,6 +278,7 @@ export function ShowBooking({ performances, fallbackUrl }: Props) {
                 <span className={styles.status}>
                   <AvailabilityIndicator
                     availability={dayAvailability(day.items)}
+                    salesOpen={day.items.some((p) => p.salesOpen)}
                     tone={isSelected ? 'dark' : 'light'}
                   />
                 </span>
@@ -329,7 +330,10 @@ export function ShowBooking({ performances, fallbackUrl }: Props) {
         <div className={styles.zone}>
           <dt className={styles.zoneLabel}>Билеты</dt>
           <dd>
-            <AvailabilityIndicator availability={selected.availability} />
+            <AvailabilityIndicator
+              availability={selected.availability}
+              salesOpen={selected.salesOpen}
+            />
           </dd>
         </div>
       </dl>

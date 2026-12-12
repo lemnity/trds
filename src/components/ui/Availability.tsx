@@ -12,14 +12,17 @@ const COLOR = { many: 'success', few: 'warning', none: 'danger' } as const
  */
 export function Availability({
   availability,
+  salesOpen = false,
   tone = 'light',
 }: {
   availability: AvailabilityData | null
+  /** Продажа открыта без известного остатка (виджет билетной системы): «Билеты в продаже». */
+  salesOpen?: boolean
   /** dark — на тёмном/брендовом фоне (выбранная карточка даты). */
   tone?: 'light' | 'dark'
 }) {
-  const level = availability?.level ?? 'closed'
-  const text = availabilityText(availability)
+  const level = availability?.level ?? (salesOpen ? 'many' : 'closed')
+  const text = availabilityText(availability, salesOpen)
   return (
     <span
       className={`${styles.indicator} ${tone === 'dark' ? styles.dark : ''}`}
