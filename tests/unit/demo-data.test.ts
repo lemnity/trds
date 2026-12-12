@@ -96,7 +96,8 @@ describe('placeholder prices', () => {
   })
 
   it('puts every show at the bar «Дом Культуры» on its seating plan', () => {
-    for (const p of performances.filter((x) => x.venueId === 'dk')) {
+    // Показ с продажей через виджет билетной системы схемы зала не имеет: места — в виджете.
+    for (const p of performances.filter((x) => x.venueId === 'dk' && !x.widgetUrl)) {
       expect(p.seating?.planId, p.id).toBe('dom-kultury')
     }
   })
