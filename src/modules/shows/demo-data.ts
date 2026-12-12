@@ -990,6 +990,16 @@ export const demoShowsData: ShowsData = {
       ticketTypes: [],
       widgetUrl: ticketscloud('6af3788ec2899ff4dd605864'),
     },
+    // Музыкальная мистерия «Таро», 4 января 18:00 — teatrturdus.ru/taro и событие Ticketscloud
+    // (12.12.2026).
+    {
+      id: 'taro-0104',
+      showSlug: 'taro',
+      venueId: 'dk',
+      startsAt: at('2027-01-04', '18:00'),
+      ticketTypes: [],
+      widgetUrl: ticketscloud('6b1afed42512d5c531c4f536'),
+    },
     // «Тайна Снежной Королевы»: 2–9 января, 11:00 и 13:00 — события Ticketscloud (09.12.2026).
     ...(
       [

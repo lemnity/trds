@@ -4,6 +4,7 @@ import { useSearchParams } from 'next/navigation'
 import { useId, useState, useSyncExternalStore } from 'react'
 
 import { formatRub } from '@/lib/money'
+import { ticketsTelegram } from '@/modules/content'
 import { plural } from '@/lib/plural'
 import {
   MAX_TICKETS_PER_ORDER,
@@ -107,11 +108,31 @@ export function ShowBooking({ performances, fallbackUrl }: Props) {
 
   if (!selected) {
     return (
-      <p className={cardClass(styles.empty)} role="status">
-        Ближайших показов нет. Новые даты появятся здесь, как только театр их откроет.
-      </p>
+      <div className={cardClass(styles.empty)} role="status">
+        <p>Ближайших показов нет. Новые даты появятся здесь, как только театр их откроет.</p>
+        <p className={styles.note}>
+          Узнать о ближайшей дате и забронировать билет без комиссии можно в Telegram театра:{' '}
+          <a href={ticketsTelegram.href} target="_blank" rel="noopener noreferrer">
+            {ticketsTelegram.handle}
+          </a>
+          .
+        </p>
+      </div>
     )
   }
+
+  /** Запасной путь, как на teatrturdus.ru: «Купить билеты без комиссии» → Telegram театра. */
+  const telegramButton = (
+    <ButtonLink
+      href={ticketsTelegram.href}
+      target="_blank"
+      rel="noopener noreferrer"
+      variant="secondary"
+      fullWidth
+    >
+      {ticketsTelegram.label}
+    </ButtonLink>
+  )
 
   const date = formatPerformanceDate(selected.startsAt)
   const selectedDay = days.find((d) => d.items.some((p) => p.id === selected.id))
@@ -202,11 +223,13 @@ export function ShowBooking({ performances, fallbackUrl }: Props) {
   const closedNotice = (
     <div className={cardClass(styles.card)}>
       <p className={styles.cardTitle}>Продажа на сайте пока не открыта</p>
+      {telegramButton}
       <p className={styles.note}>
         {seating
           ? 'Схема зала готова, цены категорий театр ещё не утвердил. '
           : 'Театр ещё не открыл продажу этого показа на новом сайте. '}
-        Билеты можно купить на{' '}
+        Билет без комиссии забронируют в Telegram театра ({ticketsTelegram.handle}), а также его
+        можно купить на{' '}
         <a href={fallbackUrl} rel="noopener">
           текущем сайте театра
         </a>
@@ -342,14 +365,21 @@ export function ShowBooking({ performances, fallbackUrl }: Props) {
             <>
               <WidgetDialog url={selected.widgetUrl} title={selected.show.title} />
               <p className={styles.note}>
-                Откроется окно продажи билетов: выберите места и оплатите заказ там же.
+                Откроется окно продажи билетов: выберите места и оплатите заказ там же. Без комиссии
+                — в Telegram театра:{' '}
+                <a href={ticketsTelegram.href} target="_blank" rel="noopener noreferrer">
+                  {ticketsTelegram.handle}
+                </a>
+                .
               </p>
             </>
           ) : (
             <>
               <p className={styles.cardTitle}>Продажа пока не открыта</p>
+              {telegramButton}
               <p className={styles.note}>
-                Билеты на этот показ появятся позже. Выберите другую дату выше.
+                Онлайн-продажа появится позже, а забронировать билет можно уже сейчас — в Telegram
+                театра.
               </p>
             </>
           )}
