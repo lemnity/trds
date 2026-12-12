@@ -34,7 +34,7 @@ export function ShowCard({ item, posterUrl }: { item: PerformanceView; posterUrl
           {[item.show.genre, formatAge(item.show.ageLimit)].filter(Boolean).join(' · ')}
         </p>
         <div className={styles.availability}>
-          <Availability availability={item.availability} />
+          <Availability availability={item.availability} salesOpen={item.salesOpen} />
         </div>
       </div>
     </article>

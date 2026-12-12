@@ -269,6 +269,8 @@ describe('availabilityText', () => {
     expect(availabilityText({ available: 1, capacity: 20, level: 'few' })).toBe('Остался 1 билет')
     expect(availabilityText({ available: 0, capacity: 20, level: 'none' })).toBe('Билетов нет')
     expect(availabilityText(null)).toBe('Продажа на сайте не открыта')
+    // Виджет билетной системы: остаток неизвестен, продажа открыта.
+    expect(availabilityText(null, true)).toBe('Билеты в продаже')
   })
 })
 
