@@ -27,29 +27,24 @@ describe('parseLogin', () => {
 })
 
 describe('parseRegistration', () => {
-  it('accepts name, email, password and consent', () => {
+  it('accepts name, email and consent — no password at sign-up', () => {
     expect(
-      parseRegistration({
-        name: ' Степан Верховенский ',
-        email: 'S@t.ru',
-        password: 'теат р 12',
-        consent: true,
-      }),
-    ).toEqual({
-      ok: true,
-      value: { name: 'Степан Верховенский', email: 's@t.ru', password: 'теат р 12' },
-    })
+      parseRegistration({ name: ' Степан Верховенский ', email: 'S@t.ru', consent: true }),
+    ).toEqual({ ok: true, value: { name: 'Степан Верховенский', email: 's@t.ru' } })
   })
 
-  it('requires a name, a valid email, a long enough password and personal data consent', () => {
+  it('ignores a password if an old client still sends one', () => {
     expect(
-      parseRegistration({ name: ' ', email: 'x', password: '1234567', consent: false }),
-    ).toEqual({
+      parseRegistration({ name: 'Степан', email: 's@t.ru', password: '1', consent: true }),
+    ).toEqual({ ok: true, value: { name: 'Степан', email: 's@t.ru' } })
+  })
+
+  it('requires a name, a valid email and personal data consent', () => {
+    expect(parseRegistration({ name: ' ', email: 'x', consent: false })).toEqual({
       ok: false,
       errors: {
         name: 'Укажите имя',
         email: 'Проверьте адрес электронной почты',
-        password: 'Пароль — не короче 8 символов',
         consent: 'Нужно согласие на обработку персональных данных',
       },
     })

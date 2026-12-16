@@ -18,7 +18,9 @@ const body = z.discriminatedUnion('purpose', [
     purpose: z.literal('register'),
     email: z.email(),
     name: z.string().trim().min(1).max(100),
-    password: z.string().min(PASSWORD_MIN).max(128),
+    // Форма регистрации пароль больше не спрашивает (вход по коду, пароль — потом в кабинете);
+    // поле принимается для старых клиентов.
+    password: z.string().min(PASSWORD_MIN).max(128).optional(),
     consent: z.literal(true),
   }),
 ])
