@@ -267,7 +267,8 @@ Developer settings → Personal access tokens → classic, право `read:pack
 3. `ssh root@<сервер> 'cd /opt/trds && scripts/deploy.sh sha-1a2b3c4'` — скачает образы, сделает
    бэкап базы (`/root/manual-backups/before-deploy-*`), применит миграции и дождётся healthy.
    Если SSH обрывается — запускать отдельной службой:
-   `systemd-run --unit=trds-deploy --working-directory=/opt/trds scripts/deploy.sh sha-…`,
+   `systemd-run --unit=trds-deploy --working-directory=/opt/trds /opt/trds/scripts/deploy.sh sha-…`
+   (путь к скрипту — полный: относительный systemd не найдёт),
    ход — `journalctl -u trds-deploy -f`.
 
 **Откат:** `scripts/deploy.sh <прежний тег>` (скрипт печатает его в начале). Миграции назад не
