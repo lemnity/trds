@@ -6,6 +6,7 @@ import { LOW_VISION_KEY } from '@/components/site/lowVision'
 import { PageLoader } from '@/components/site/PageLoader'
 import { RevealOnScroll } from '@/components/site/RevealOnScroll'
 import { ScrollBuyButton } from '@/components/site/ScrollBuyButton'
+import { SupportTab } from '@/components/site/SupportTab'
 import { SiteChrome } from '@/components/site/SiteChrome'
 import { SiteFooter } from '@/components/site/SiteFooter'
 import { SiteHeader } from '@/components/site/SiteHeader'
@@ -76,7 +77,16 @@ export default function FrontendLayout({ children }: { children: ReactNode }) {
           К содержанию
         </a>
         <Providers>
-          <SiteChrome header={<SiteHeader />} footer={<SiteFooter />} extras={<ScrollBuyButton />}>
+          <SiteChrome
+            header={<SiteHeader />}
+            footer={<SiteFooter />}
+            extras={
+              <>
+                <ScrollBuyButton />
+                <SupportTab />
+              </>
+            }
+          >
             {children}
           </SiteChrome>
           <RevealOnScroll />

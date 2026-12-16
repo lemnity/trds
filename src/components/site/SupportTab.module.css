@@ -1,0 +1,170 @@
+/* Вертикальный ярлык «Техподдержка», прижат к левому краю посередине экрана. */
+.tab {
+  position: fixed;
+  left: 0;
+  top: 50%;
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--tap-min);
+  padding: 1rem 0.65rem;
+  border: 0;
+  /* Текст снизу вверх. */
+  writing-mode: vertical-rl;
+  transform: translateY(-50%) rotate(180deg);
+  background: var(--color-ink);
+  color: var(--color-background);
+  font: inherit;
+  font-weight: 600;
+  font-size: 0.875rem;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  /* После поворота левые углы элемента смотрят в экран — их и скругляем. */
+  border-radius: 0.5rem 0 0 0.5rem;
+  box-shadow:
+    0 0 0 1.5px rgb(255 255 255 / 0.7),
+    0 8px 24px rgb(21 23 28 / 0.24);
+  transition: padding var(--motion-base) var(--ease-standard);
+}
+
+.tab[data-hovered] {
+  padding-right: 0.9rem;
+}
+
+.tab[data-focus-visible] {
+  outline: 3px solid var(--color-focus, var(--color-ink));
+  outline-offset: 3px;
+}
+
+@media print {
+  .tab {
+    display: none;
+  }
+}
+
+/* Окно обращения. */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(15 20 38 / 0.72);
+}
+
+.modal {
+  width: min(100%, 36rem);
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.dialog {
+  display: grid;
+  gap: 1.25rem;
+  padding: clamp(1.25rem, 4vw, 2rem);
+  outline: none;
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.title {
+  font-weight: 700;
+  font-size: var(--step-3);
+  line-height: var(--leading-tight);
+}
+
+.form {
+  display: grid;
+  gap: 1.1rem;
+}
+
+.lead {
+  color: var(--color-muted);
+}
+
+.topics {
+  display: grid;
+}
+
+.legend {
+  margin-bottom: 0.6rem;
+  font-weight: 600;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* Тема — плашки-переключатели; выбранная чёрная (как форматы в заявке на корпоратив). */
+.chip {
+  margin: 0;
+}
+
+.chipBody {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--tap-min);
+  padding: 0 1rem;
+  border: 1.5px solid var(--color-control-border);
+  background: var(--color-surface);
+  font-weight: 600;
+  font-size: 0.9375rem;
+  cursor: pointer;
+  transition:
+    background var(--motion-base),
+    border-color var(--motion-base),
+    color var(--motion-base);
+}
+
+.chipControl {
+  display: none;
+}
+
+.chip:hover .chipBody {
+  border-color: var(--color-ink);
+}
+
+.chip[data-selected='true'] .chipBody {
+  border-color: var(--color-ink);
+  background: var(--color-ink);
+  color: #ffffff;
+}
+
+.chipBody > * {
+  color: inherit;
+}
+
+.chip[data-focus-visible='true'] .chipBody {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.detect {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+  margin-top: -0.4rem;
+}
+
+.hint {
+  font-size: var(--step--1);
+  color: var(--color-muted);
+}
+
+.link {
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
