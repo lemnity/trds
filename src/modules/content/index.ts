@@ -49,9 +49,9 @@ export const aboutTheatre = {
     'У нас нет границ и условностей. Мы готовы создавать постановки и адаптировать пьесы, художественные литературные произведения, отвечающие нашим идеям, и соответствовать современным веяниям.',
   ],
   photos: [
-    'https://static.tildacdn.com/tild6230-3061-4034-a235-633063333137/025_20210911_Toli_Br.jpg',
-    'https://static.tildacdn.com/tild6439-6532-4331-b264-306333396266/ph_190125-10.jpg',
-    'https://static.tildacdn.com/tild6561-3461-4937-b538-313039316465/ph_190125-26.jpg',
+    asset('/legacy/623030614034-025-20210911-toli-br.webp'),
+    asset('/legacy/643965324331-ph-190125-10.webp'),
+    asset('/legacy/656134614937-ph-190125-26.webp'),
   ],
 }
 
@@ -72,7 +72,7 @@ export const news: NewsItem[] = [
     summary:
       'Столкновение великих пьес Уильяма Шекспира с сегодняшним днем — карнавал, площадной буфф и бешеная энергия в лофте «Батон» на Хлебозаводе №6.',
     href: '/shows/shakespeare',
-    imageUrl: 'https://static.tildacdn.com/tild6131-6230-4138-b262-343166333939/__1242800.jpg',
+    imageUrl: asset('/legacy/613162304138-1242800.webp'),
   },
   {
     id: 'playapt-premiere',
@@ -81,8 +81,7 @@ export const news: NewsItem[] = [
     summary:
       'Впервые в Екатеринбурге спектакль пройдет не в театральном зале, а в реальной квартире: «История одной девочки» по пьесе Елены Руссу.',
     href: '/shows/playapt',
-    imageUrl:
-      'https://static.tildacdn.com/tild3961-3634-4164-a434-643435313665/_2026-08-04_15131423.png',
+    imageUrl: asset('/legacy/396136344164-2026-08-04-15131423.webp'),
   },
   {
     id: 'bar-thursdays',
@@ -91,8 +90,7 @@ export const news: NewsItem[] = [
     summary:
       'Рассадка за столиками, сцена — везде: «Секс в большом баре 2.0», «Полёт нормальный» и кабаре Вертинского в баре «Дом Культуры».',
     href: '/afisha?kind=bar',
-    imageUrl:
-      'https://static.tildacdn.com/tild3637-6664-4735-b931-653665393233/_2026-10-14_05075963.png',
+    imageUrl: asset('/legacy/363766644735-2026-10-14-05075963.webp'),
   },
   {
     id: 'facetoface',
@@ -101,8 +99,7 @@ export const news: NewsItem[] = [
     summary:
       'Пара конвертов, несколько вопросов и немного смелости — всё, что нужно, чтобы увидеть человека по-настоящему.',
     href: '/shows/facetoface',
-    imageUrl:
-      'https://static.tildacdn.com/tild3736-6163-4331-b561-383632393531/_2026-01-04_16544228.png',
+    imageUrl: asset('/legacy/373661634331-2026-01-04-16544228.webp'),
   },
 ]
 
@@ -161,14 +158,14 @@ export const corporate = {
     href: 'https://telegram.me/artyom_aksen',
   },
   photos: [
-    'https://static.tildacdn.com/tild3336-3435-4138-a439-656331626435/WhatsApp_Image_2024-.jpeg',
-    'https://static.tildacdn.com/tild3635-3634-4739-b866-633638303366/WhatsApp_Image_2024-.jpeg',
-    'https://static.tildacdn.com/tild6135-3530-4135-a363-643430363164/WhatsApp_Image_2024-.jpeg',
-    'https://static.tildacdn.com/tild3332-6262-4935-b134-326530353633/WhatsApp_Image_2024-.jpeg',
-    'https://static.tildacdn.com/tild6366-3963-4665-b936-366232643663/WhatsApp_Image_2024-.jpeg',
-    'https://static.tildacdn.com/tild6130-3230-4332-b934-646437326538/WhatsApp_Image_2024-.jpeg',
-    'https://static.tildacdn.com/tild3166-3630-4531-a364-343538393466/IMG_153_Varzegov_23_.jpg',
-    'https://static.tildacdn.com/tild3637-3936-4136-a165-316239393638/IMG_079_Varzegov_23_.jpg',
+    asset('/legacy/333634354138-whatsapp-image-2024.webp'),
+    asset('/legacy/363536344739-whatsapp-image-2024.webp'),
+    asset('/legacy/613535304135-whatsapp-image-2024.webp'),
+    asset('/legacy/333262624935-whatsapp-image-2024.webp'),
+    asset('/legacy/636639634665-whatsapp-image-2024.webp'),
+    asset('/legacy/613032304332-whatsapp-image-2024.webp'),
+    asset('/legacy/316636304531-img-153-varzegov-23.webp'),
+    asset('/legacy/363739364136-img-079-varzegov-23.webp'),
   ],
 }
 

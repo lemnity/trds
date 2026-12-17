@@ -68,7 +68,7 @@ const utc = (iso: string) => new Date(iso).toISOString()
 /** Локальный файл из public/ (путь вида /posters/x.webp, возможно с basePath). */
 const publicFile = (root: string, url: string | undefined) => {
   if (!url || /^https?:\/\//.test(url)) return null
-  const rel = url.replace(/^\/[^/]+(?=\/posters\/)/, '')
+  const rel = url.replace(/^\/[^/]+(?=\/(?:posters|legacy)\/)/, '')
   const file = path.join(root, 'public', rel)
   return existsSync(file) ? file : null
 }
