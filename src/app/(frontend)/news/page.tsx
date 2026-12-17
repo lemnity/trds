@@ -8,8 +8,9 @@ import head from '../page-head.module.css'
 
 export const metadata: Metadata = {
   alternates: { canonical: '/news' },
-  title: 'Архив новостей',
-  description: 'Премьеры и анонсы модного театра TURDUS.',
+  title: 'Новости театра TURDUS',
+  description:
+    'Новости модного театра TURDUS в Екатеринбурге: премьеры, анонсы спектаклей, новые площадки и события театра. Архив всех публикаций.',
 }
 
 /** Архив новостей: все опубликованные анонсы театра (до CMS — из modules/content). */

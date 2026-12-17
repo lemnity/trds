@@ -13,6 +13,7 @@ export type {
   VenueKind,
   ArchivedShow,
 } from './types'
+export { CAST_ROLE, isCastCredit } from './types'
 export {
   THEATRE_TIME_ZONE,
   availabilityLevel,
@@ -42,3 +43,11 @@ export {
   plural,
 } from './labels'
 export { getShowsData } from './source'
+export {
+  isWidgetUrl,
+  utmFromSearch,
+  widgetUrlOf,
+  widgetUrlWithAttribution,
+  UTM_KEYS,
+  type Utm,
+} from './widget'

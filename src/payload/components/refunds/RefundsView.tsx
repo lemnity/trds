@@ -3,6 +3,7 @@ import type { AdminViewServerProps } from 'payload'
 import { hasRole } from '../../access/roles'
 import { AdminPage } from '../AdminPage'
 import { REFUND_POLICY_ROLES, REFUNDS_ROLES } from './endpoints'
+import { RefundClaimsQueue } from './RefundClaimsQueue'
 import { RefundsPanel } from './RefundsPanel'
 
 /** Возвраты /admin/refunds (T-053). Данные и права — REST /api/cms/refunds. */
@@ -11,7 +12,11 @@ export function RefundsView(props: AdminViewServerProps) {
   return (
     <AdminPage props={props} roles={REFUNDS_ROLES} path="/refunds">
       {({ apiUrl }) => (
-        <RefundsPanel apiUrl={`${apiUrl}/cms/refunds`} canEditPolicy={canEditPolicy} />
+        <RefundsPanel
+          apiUrl={`${apiUrl}/cms/refunds`}
+          canEditPolicy={canEditPolicy}
+          claims={<RefundClaimsQueue apiUrl={`${apiUrl}/cms/refund-claims`} />}
+        />
       )}
     </AdminPage>
   )

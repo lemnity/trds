@@ -1,4 +1,12 @@
-import { getSeatingPlan, seatsOf, type PerformanceSeating } from '@/modules/seating'
+import {
+  applySeatLayout,
+  getSeatingPlan,
+  getZonePlan,
+  withZoneColors,
+  type ZonePlan,
+  seatsOf,
+  type PerformanceSeating,
+} from '@/modules/seating'
 
 import type {
   Availability,
@@ -16,6 +24,11 @@ import type {
 // Часовой пояс театра (Екатеринбург). Открытый вопрос memory.md §5 — подтвердить у театра.
 export const THEATRE_TIME_ZONE = 'Asia/Yekaterinburg'
 
+const zonePlanOf = (p: Performance): ZonePlan | null => {
+  const plan = p.zonePlanId ? getZonePlan(p.zonePlanId) : null
+  return plan && withZoneColors(plan, p.zoneColors)
+}
+
 const isPublished = (show: Show | undefined): show is Show => show?.status === 'published'
 
 const resolveSeating = (p: Performance): PerformanceSeating | null => {
@@ -23,7 +36,7 @@ const resolveSeating = (p: Performance): PerformanceSeating | null => {
   const plan = getSeatingPlan(p.seating.planId)
   if (!plan) return null
   return {
-    plan,
+    plan: applySeatLayout(plan, p.seating.layout),
     pricesKopecks: p.seating.pricesKopecks,
     pricesPlaceholder: p.seating.pricesPlaceholder === true,
     unavailableSeatIds: p.seating.unavailableSeatIds,
@@ -35,7 +48,8 @@ export const availabilityLevel = (available: number, capacity: number): Availabi
   available <= 0 ? 'none' : available * 5 <= capacity || available <= 3 ? 'few' : 'many'
 
 const availabilityOf = (p: Performance, salesOpen: boolean): Availability | null => {
-  if (!salesOpen) return null
+  // Виджет продаёт сам: остатка мы не знаем.
+  if (!salesOpen || p.widgetUrl) return null
   const seating = resolveSeating(p)
   if (seating) {
     const capacity = seatsOf(seating.plan).length
@@ -59,7 +73,8 @@ const toView = (data: ShowsData, p: Performance, now: Date): PerformanceView | n
   if (!isPublished(show) || !venue) return null
   const seatPrices = p.seating ? Object.values(p.seating.pricesKopecks) : []
   const prices = [...p.ticketTypes.map((t) => t.priceKopecks), ...seatPrices]
-  const salesOpen = prices.length > 0 && inSalesWindow(p, now)
+  // Виджет: цен на сайте нет, продажа открыта по окну продаж.
+  const salesOpen = (p.widgetUrl !== undefined || prices.length > 0) && inSalesWindow(p, now)
   return {
     id: p.id,
     startsAt: p.startsAt,
@@ -76,7 +91,7 @@ const toView = (data: ShowsData, p: Performance, now: Date): PerformanceView | n
       imageUrl: show.gallery[0] ?? show.previewUrl ?? show.posterUrl,
     },
     venue,
-    minPriceKopecks: prices.length > 0 ? Math.min(...prices) : null,
+    minPriceKopecks: !p.widgetUrl && prices.length > 0 ? Math.min(...prices) : null,
     pricePlaceholder:
       p.ticketTypes.some((t) => t.placeholder === true) || p.seating?.pricesPlaceholder === true,
     salesOpen,
@@ -104,6 +119,10 @@ export type SalePerformance = PerformanceView & {
   ticketTypes: TicketType[]
   venue: Venue
   seating: PerformanceSeating | null
+  /** Зонная схема зала: картинка зон над категориями билетов. */
+  zonePlan: ZonePlan | null
+  /** Продажа через виджет: «Купить билет» открывает его в окне вместо выбора мест и категорий. */
+  widgetUrl: string | null
 }
 
 /** Спектакль и его будущие показы с категориями билетов (пусто — продажи не открыты). */
@@ -118,6 +137,8 @@ export const getShowPage = (data: ShowsData, slug: string, now: Date) => {
         ...view,
         ticketTypes: source?.ticketTypes ?? [],
         seating: source ? resolveSeating(source) : null,
+        zonePlan: source ? zonePlanOf(source) : null,
+        widgetUrl: source?.widgetUrl ?? null,
       }
     })
   return { show, performances }
@@ -126,10 +147,17 @@ export const getShowPage = (data: ShowsData, slug: string, now: Date) => {
 /** Показ, доступный для покупки: будущий, опубликованный, с открытыми продажами (TICKETS-01). */
 export const findPerformance = (data: ShowsData, id: string, now: Date): SalePerformance | null => {
   const p = data.performances.find((x) => x.id === id)
-  if (!p || !isUpcoming(p, now)) return null
+  // Показ с виджетом на сайте не оформляется: продаёт билетная система.
+  if (!p || p.widgetUrl || !isUpcoming(p, now)) return null
   const view = toView(data, p, now)
   if (!view?.salesOpen) return null
-  return { ...view, ticketTypes: p.ticketTypes, seating: resolveSeating(p) }
+  return {
+    ...view,
+    ticketTypes: p.ticketTypes,
+    seating: resolveSeating(p),
+    zonePlan: zonePlanOf(p),
+    widgetUrl: null,
+  }
 }
 
 const partsFormatter = new Intl.DateTimeFormat('ru-RU', {

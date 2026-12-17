@@ -35,11 +35,20 @@ const uniqueCodePerPerformance: CollectionBeforeValidateHook = async ({
     req,
   })
   if (docs.length)
-    throw new ValidationError({
-      collection: TICKET_TYPES_SLUG,
-      errors: [{ path: 'code', message: 'У этого показа уже есть категория с таким ключом' }],
-      req,
-    })
+    throw new ValidationError(
+      {
+        collection: TICKET_TYPES_SLUG,
+        errors: [
+          {
+            path: 'code',
+            label: 'Ключ',
+            message: 'У этого показа уже есть категория с таким ключом',
+          },
+        ],
+        req,
+      },
+      req.t,
+    )
   return data
 }
 
@@ -55,8 +64,7 @@ export const TicketTypes: CollectionConfig = {
     group: 'Продажи',
     useAsTitle: 'title',
     defaultColumns: ['title', 'performance', 'priceKopecks', 'capacity'],
-    description:
-      'Цены в копейках. Вместимость нельзя поставить ниже уже проданного и забронированного.',
+    description: 'Вместимость нельзя поставить ниже уже проданного и забронированного.',
   },
   access: salesAccess,
   defaultSort: 'sortOrder',
@@ -93,11 +101,16 @@ export const TicketTypes: CollectionConfig = {
         {
           name: 'priceKopecks',
           type: 'number',
-          label: 'Цена, коп.',
+          label: 'Цена, ₽',
           required: true,
           min: 0,
-          validate: (v: number | null | undefined) => isCount(v) || 'Целое число копеек',
-          admin: { description: '1 000 ₽ = 100000' },
+          validate: (v: number | null | undefined) => isCount(v) || 'Укажите цену в рублях',
+          admin: {
+            components: {
+              Field: '/payload/components/tickets/PriceRubField#PriceRubField',
+              Cell: '/payload/components/tickets/PriceRubCell#PriceRubCell',
+            },
+          },
         },
         {
           name: 'capacity',
@@ -114,6 +127,16 @@ export const TicketTypes: CollectionConfig = {
       name: 'placeholder',
       type: 'checkbox',
       label: 'Цена не утверждена театром (на сайте — «предварительно»)',
+    },
+    {
+      name: 'promo',
+      type: 'checkbox',
+      label: 'Акционный билет',
+      defaultValue: false,
+      admin: {
+        description:
+          'Акционные билеты не возвращаются, кроме переноса/отмены спектакля, болезни зрителя или смерти близкого (ст. 52.1 Закона о культуре).',
+      },
     },
     { name: 'sortOrder', type: 'number', label: 'Порядок', defaultValue: 0 },
   ],

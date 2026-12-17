@@ -17,6 +17,17 @@ const tz = '+05:00'
 export const publicAsset = (path: string) => `${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}${path}`
 const at = (date: string, time: string) => `${date}T${time}:00${tz}`
 
+/**
+ * Виджет Ticketscloud — тот же адрес, что открывает tcwidget.js на старом сайте по ссылке
+ * `#ticketscloud:event=…&token=…`. Токен публичный (виджетный) — он и так в коде страниц
+ * teatrturdus.ru; partner — из его полезной нагрузки.
+ */
+const TC_TOKEN =
+  'eyJhbGciOiJIUzI1NiIsImlzcyI6InRpY2tldHNjbG91ZC5ydSIsInR5cCI6IkpXVCJ9.eyJwIjoiNjczNTBiZGIxNmYwYWQzNjgxNzhjMTJjIn0.8vU-4B3iJHyC60XgTa76eH5o-c9bSFo55hGC2DLK6eA'
+const TC_PARTNER = '67350bdb16f0ad368178c12c'
+const ticketscloud = (event: string) =>
+  `https://ticketscloud.com/v1/widgets/common?event=${event}&token=${TC_TOKEN}&partner=${TC_PARTNER}&lang=ru`
+
 // ЗАГЛУШКА по просьбе заказчика (15.10.2026): цены категорий не утверждены театром.
 // Заменить на утверждённые до запуска продаж (memory.md).
 const vertinskyNovemberSeating = {
@@ -76,6 +87,22 @@ export const demoShowsData: ShowsData = {
       address: 'ул. Малышева, 74, ресепшен',
       kind: 'city',
     },
+    // С teatrturdus.ru/otherside (01.12.2026). Ниже на той же странице — «ул. Белинского 12,
+    // 3 этаж»; в шапке и у библиотеки — д. 15. Уточнить у театра.
+    // Новогодняя ёлка «Тайна Снежной Королевы» — в самом особняке гостиницы (teatrturdus.ru/
+    // snowqueenmystery, 09.12.2026).
+    {
+      id: 'central-hotel-mansion',
+      title: 'Гостиница «Центральная»',
+      address: 'ул. Малышева, 74',
+      kind: 'stage',
+    },
+    {
+      id: 'belinka',
+      title: 'Библиотека им. В. Г. Белинского, конференц-зал',
+      address: 'ул. Белинского, 15',
+      kind: 'stage',
+    },
   ],
 
   shows: [
@@ -94,7 +121,7 @@ export const demoShowsData: ShowsData = {
       ],
       credits: [],
       gallery: [],
-      posterUrl: 'https://static.tildacdn.com/tild3138-3832-4733-b836-653066323964/19201080.jpg',
+      posterUrl: publicAsset('/legacy/313838324733-19201080.webp'),
       status: 'published',
     },
     {
@@ -134,17 +161,16 @@ export const demoShowsData: ShowsData = {
         },
       ],
       gallery: [
-        'https://static.tildacdn.com/tild3331-6665-4238-b238-323232326463/DSCF0142_1.jpg',
-        'https://static.tildacdn.com/tild3631-6463-4262-b231-373339343131/DSCF0140.jpg',
-        'https://static.tildacdn.com/tild3837-6535-4736-b764-316361636264/DSCF0363.jpg',
-        'https://static.tildacdn.com/tild3334-3033-4665-b463-623932663166/DSCF0375.jpg',
-        'https://static.tildacdn.com/tild6362-6234-4035-b334-373565663665/DSCF0343.jpg',
-        'https://static.tildacdn.com/tild3934-3466-4561-b232-396539386137/DSCF0448.jpg',
-        'https://static.tildacdn.com/tild3739-3863-4334-b737-613030366561/DSCF0382.jpg',
-        'https://static.tildacdn.com/tild3566-3064-4539-b232-306466616432/DSCF0331.jpg',
+        publicAsset('/legacy/333166654238-dscf0142-1.webp'),
+        publicAsset('/legacy/363164634262-dscf0140.webp'),
+        publicAsset('/legacy/383765354736-dscf0363.webp'),
+        publicAsset('/legacy/333430334665-dscf0375.webp'),
+        publicAsset('/legacy/636262344035-dscf0343.webp'),
+        publicAsset('/legacy/393434664561-dscf0448.webp'),
+        publicAsset('/legacy/373938634334-dscf0382.webp'),
+        publicAsset('/legacy/356630644539-dscf0331.webp'),
       ],
-      posterUrl:
-        'https://static.tildacdn.com/tild6364-6263-4232-b337-363031623136/_2026-05-22_21564295.png',
+      posterUrl: publicAsset('/legacy/636462634232-2026-05-22-21564295.webp'),
       status: 'published',
     },
     {
@@ -167,29 +193,28 @@ export const demoShowsData: ShowsData = {
         },
       ],
       gallery: [
-        'https://static.tildacdn.com/tild6231-6239-4632-a265-373364393765/2023_0205-1.jpg',
-        'https://static.tildacdn.com/tild3931-3564-4261-b734-633965326561/2023_0205-2.jpg',
-        'https://static.tildacdn.com/tild6134-6230-4463-a361-336632643335/2023_0205-3.jpg',
-        'https://static.tildacdn.com/tild6334-6666-4238-b964-326630333132/2023_0205-4.jpg',
-        'https://static.tildacdn.com/tild6136-3862-4361-b164-336633333633/2023_0205-6.jpg',
-        'https://static.tildacdn.com/tild6637-6630-4737-b736-626438336538/2023_0205-7.jpg',
-        'https://static.tildacdn.com/tild3965-6632-4361-b739-613238353430/2023_0205-8.jpg',
-        'https://static.tildacdn.com/tild6331-3239-4338-b834-316265623664/2023_0205-11.jpg',
-        'https://static.tildacdn.com/tild3861-3137-4632-b832-396239653766/2023_0205-16.jpg',
-        'https://static.tildacdn.com/tild3133-3134-4430-a434-363732393435/2023_0205-17.jpg',
-        'https://static.tildacdn.com/tild6662-6535-4332-b035-326265643831/2023_0205-19.jpg',
-        'https://static.tildacdn.com/tild3262-6361-4531-a434-636463306363/2023_0205-20.jpg',
-        'https://static.tildacdn.com/tild3435-6663-4738-a138-393437343863/2023_0205-22.jpg',
-        'https://static.tildacdn.com/tild6631-3462-4135-b335-383736346365/2023_0205-24.jpg',
-        'https://static.tildacdn.com/tild3965-3465-4362-a366-313833396530/2023_0205-27.jpg',
-        'https://static.tildacdn.com/tild3830-6538-4837-a162-303763363732/2023_0205-31.jpg',
-        'https://static.tildacdn.com/tild6165-6136-4266-a662-376161343966/2023_0205-33.jpg',
-        'https://static.tildacdn.com/tild3239-6236-4632-a334-613864303334/2023_0205-34.jpg',
-        'https://static.tildacdn.com/tild6333-6633-4535-b737-313432353665/2023_0205-36.jpg',
-        'https://static.tildacdn.com/tild6563-3330-4734-b261-353466646130/2023_0205-41.jpg',
+        publicAsset('/legacy/623162394632-2023-0205-1.webp'),
+        publicAsset('/legacy/393135644261-2023-0205-2.webp'),
+        publicAsset('/legacy/613462304463-2023-0205-3.webp'),
+        publicAsset('/legacy/633466664238-2023-0205-4.webp'),
+        publicAsset('/legacy/613638624361-2023-0205-6.webp'),
+        publicAsset('/legacy/663766304737-2023-0205-7.webp'),
+        publicAsset('/legacy/396566324361-2023-0205-8.webp'),
+        publicAsset('/legacy/633132394338-2023-0205-11.webp'),
+        publicAsset('/legacy/386131374632-2023-0205-16.webp'),
+        publicAsset('/legacy/313331344430-2023-0205-17.webp'),
+        publicAsset('/legacy/666265354332-2023-0205-19.webp'),
+        publicAsset('/legacy/326263614531-2023-0205-20.webp'),
+        publicAsset('/legacy/343566634738-2023-0205-22.webp'),
+        publicAsset('/legacy/663134624135-2023-0205-24.webp'),
+        publicAsset('/legacy/396534654362-2023-0205-27.webp'),
+        publicAsset('/legacy/383065384837-2023-0205-31.webp'),
+        publicAsset('/legacy/616561364266-2023-0205-33.webp'),
+        publicAsset('/legacy/323962364632-2023-0205-34.webp'),
+        publicAsset('/legacy/633366334535-2023-0205-36.webp'),
+        publicAsset('/legacy/656333304734-2023-0205-41.webp'),
       ],
-      posterUrl:
-        'https://static.tildacdn.com/tild6166-3339-4664-a161-383233653663/_2026-06-16_15025051.png',
+      posterUrl: publicAsset('/legacy/616633394664-2026-06-16-15025051.webp'),
       status: 'published',
     },
     {
@@ -229,14 +254,14 @@ export const demoShowsData: ShowsData = {
         },
       ],
       gallery: [
-        'https://static.tildacdn.com/tild3735-3062-4464-b334-653263313861/DSCF0508_1.jpg',
-        'https://static.tildacdn.com/tild3965-6335-4265-b963-373531666633/DSCF0405_1.jpg',
-        'https://static.tildacdn.com/tild3034-3930-4531-a232-323436343738/DSCF0438_1.jpg',
-        'https://static.tildacdn.com/tild3665-3938-4630-b761-666231643936/DSCF0452_1.jpg',
-        'https://static.tildacdn.com/tild6630-6537-4339-a262-613737386562/DSCF0458_1.jpg',
-        'https://static.tildacdn.com/tild3931-6438-4637-b637-383835396664/DSCF0498_1.jpg',
+        publicAsset('/legacy/373530624464-dscf0508-1.webp'),
+        publicAsset('/legacy/396563354265-dscf0405-1.webp'),
+        publicAsset('/legacy/303439304531-dscf0438-1.webp'),
+        publicAsset('/legacy/366539384630-dscf0452-1.webp'),
+        publicAsset('/legacy/663065374339-dscf0458-1.webp'),
+        publicAsset('/legacy/393164384637-dscf0498-1.webp'),
       ],
-      posterUrl: 'https://static.tildacdn.com/tild3665-3932-4631-b034-383534633434/-_____3.JPG',
+      posterUrl: publicAsset('/legacy/366539324631-3.webp'),
       status: 'published',
     },
     {
@@ -274,17 +299,16 @@ export const demoShowsData: ShowsData = {
         },
       ],
       gallery: [
-        'https://static.tildacdn.com/tild6666-3562-4563-b466-613939313134/200523_turdus-8722.jpg',
-        'https://static.tildacdn.com/tild3339-3837-4466-b663-366336363831/200523_turdus-8646.jpg',
-        'https://static.tildacdn.com/tild6237-3332-4461-b366-656531336439/200523_turdus-8689.jpg',
-        'https://static.tildacdn.com/tild3765-3130-4839-a337-383365396666/200523_turdus-8738.jpg',
-        'https://static.tildacdn.com/tild6133-6438-4533-b065-626564303132/200523_turdus-8755.jpg',
-        'https://static.tildacdn.com/tild3633-6131-4339-b366-643036373737/200523_turdus-9032.jpg',
-        'https://static.tildacdn.com/tild3764-3564-4631-a638-376231633236/200523_turdus-8725.jpg',
-        'https://static.tildacdn.com/tild6130-6135-4365-b134-646331346464/200523_turdus-9041.jpg',
+        publicAsset('/legacy/666635624563-200523-turdus-8722.webp'),
+        publicAsset('/legacy/333938374466-200523-turdus-8646.webp'),
+        publicAsset('/legacy/623733324461-200523-turdus-8689.webp'),
+        publicAsset('/legacy/376531304839-200523-turdus-8738.webp'),
+        publicAsset('/legacy/613364384533-200523-turdus-8755.webp'),
+        publicAsset('/legacy/363361314339-200523-turdus-9032.webp'),
+        publicAsset('/legacy/376435644631-200523-turdus-8725.webp'),
+        publicAsset('/legacy/613061354365-200523-turdus-9041.webp'),
       ],
-      posterUrl:
-        'https://static.tildacdn.com/tild3662-6436-4165-b266-313365366535/_2026-04-28_20333470.png',
+      posterUrl: publicAsset('/legacy/366264364165-2026-04-28-20333470.webp'),
       status: 'published',
     },
     {
@@ -309,7 +333,7 @@ export const demoShowsData: ShowsData = {
         },
       ],
       gallery: [],
-      posterUrl: 'https://static.tildacdn.com/tild3434-3333-4438-b632-613965356662/noroot.png',
+      posterUrl: publicAsset('/legacy/343433334438-noroot.webp'),
       status: 'published',
     },
     {
@@ -346,7 +370,7 @@ export const demoShowsData: ShowsData = {
         },
       ],
       gallery: [],
-      posterUrl: 'https://static.tildacdn.com/tild3739-3262-4635-b966-376466623765/__686686.jpg',
+      posterUrl: publicAsset('/legacy/373932624635-686686.webp'),
       status: 'published',
     },
     {
@@ -371,16 +395,15 @@ export const demoShowsData: ShowsData = {
         },
       ],
       gallery: [
-        'https://static.tildacdn.com/tild6661-3666-4363-a138-306139333566/DSCF2054.jpg',
-        'https://static.tildacdn.com/tild6339-3136-4533-b163-316137626662/DSCF1948.jpg',
-        'https://static.tildacdn.com/tild3762-3434-4632-a339-356166366266/DSCF1869.jpg',
-        'https://static.tildacdn.com/tild3237-6230-4031-a361-333132346235/DSCF1804.jpg',
-        'https://static.tildacdn.com/tild3461-3633-4466-b432-623539613331/DSCF1976.jpg',
-        'https://static.tildacdn.com/tild6236-3866-4237-b937-333764626430/DSCF2019.jpg',
-        'https://static.tildacdn.com/tild3936-3161-4630-a338-373938306533/DSCF1957.jpg',
+        publicAsset('/legacy/666136664363-dscf2054.webp'),
+        publicAsset('/legacy/633931364533-dscf1948.webp'),
+        publicAsset('/legacy/376234344632-dscf1869.webp'),
+        publicAsset('/legacy/323762304031-dscf1804.webp'),
+        publicAsset('/legacy/346136334466-dscf1976.webp'),
+        publicAsset('/legacy/623638664237-dscf2019.webp'),
+        publicAsset('/legacy/393631614630-dscf1957.webp'),
       ],
-      posterUrl:
-        'https://static.tildacdn.com/tild6136-3735-4535-a166-306462633161/_2026-06-29_20035340.png',
+      posterUrl: publicAsset('/legacy/613637354535-2026-06-29-20035340.webp'),
       status: 'published',
     },
     {
@@ -421,19 +444,78 @@ export const demoShowsData: ShowsData = {
         },
       ],
       gallery: [
-        'https://static.tildacdn.com/tild3162-3233-4139-b937-396333633832/IMG_8284.jpg',
-        'https://static.tildacdn.com/tild3863-6132-4135-b363-633939663461/_2026-10-15_09404990.png',
-        'https://static.tildacdn.com/tild6530-3465-4430-a235-663865346665/_2026-10-15_09411937.png',
-        'https://static.tildacdn.com/tild6663-6334-4430-a630-396431303731/_2026-10-15_09420491.png',
-        'https://static.tildacdn.com/tild3637-6138-4765-a639-663637333365/_2026-10-15_09422511.png',
-        'https://static.tildacdn.com/tild3936-3962-4461-a135-616461316432/_2026-10-15_09423123.png',
-        'https://static.tildacdn.com/tild3333-3233-4863-b661-356438626236/_2026-10-15_09425592.png',
+        publicAsset('/legacy/316232334139-img-8284.webp'),
+        publicAsset('/legacy/386361324135-2026-10-15-09404990.webp'),
+        publicAsset('/legacy/653034654430-2026-10-15-09411937.webp'),
+        publicAsset('/legacy/666363344430-2026-10-15-09420491.webp'),
+        publicAsset('/legacy/363761384765-2026-10-15-09422511.webp'),
+        publicAsset('/legacy/393639624461-2026-10-15-09423123.webp'),
+        publicAsset('/legacy/333332334863-2026-10-15-09425592.webp'),
       ],
       posterUrl: publicAsset('/posters/crime-punishment.webp'),
       previewUrl: publicAsset('/posters/crime-punishment-card.webp'),
       coverUrl: publicAsset('/posters/crime-punishment-cover.webp'),
       // Фигура внизу кадра — в широкой полосе обложки держим её в поле зрения.
       coverFocus: '50% 85%',
+      status: 'published',
+    },
+    {
+      slug: 'otherside',
+      eventType: 'spectacle',
+      // Дословно с teatrturdus.ru/otherside (01.12.2026): «Премьера» и 12+ — с афиши; дата
+      // перенесена с 12 на 21 декабря. Совместно с театром «ЖиваЯ».
+      premiere: true,
+      announcedAt: '2026-12-01',
+      title: 'ПоТУсторонняя',
+      genre: 'Спектакль-письмо, спектакль-исповедь, спектакль-сон',
+      ageLimit: 12,
+      durationMinutes: null,
+      lead: 'Творческое объединение «модный театр Turdus» и театр «ЖиваЯ» представляют премьеру, которая соткана из музыки, поэзии, пластики и писем — из того, что остаётся после нас и что делает нас бессмертными.',
+      description: [
+        'Что вы знаете о Марине Цветаевой? Поэт Серебряного века, трагическая судьба, строки, которые знают наизусть. Но есть другая Цветаева — та, что жила в письмах. В переписке с Борисом Пастернаком, Райнером Мария Рильке и другими великими личностями — она раскрывается так, как не раскрывалась ни в одной книге: беззащитно, страстно, на пределе. Это не просто письма — это её вторая жизнь, её «голая душа».',
+        'Спектакль «ПоТУсторонняя» — это попытка заглянуть по ту сторону её слов. По ту сторону её судьбы. По ту сторону окна, за которым она провела столько лет.',
+        'Пространство, которое станет соучастником. Вы придёте не в театр. Вы придёте в библиотеку имени Белинского — в место, где книги и письма живут своей тихой жизнью. Стеллажи, читальные лампы и тишина залов — та пауза, в которой слышно дыхание эпохи. Такую Цветаеву вы ещё не видели.',
+        'Синтез, который случается редко. Живая музыка Шопена, Скрябина и Дебюсси в исполнении Елены Вайс. Голос Ксении Сосновских — актрисы и режиссёра, которая читает стихи и письма так, будто это её собственная кровь. И пластика Ксении Медведевой — танцовщицы, чьё тело говорит на языке, который не нуждается в переводе. Это не иллюстрация — это диалог трёх стихий: слова, музыки и движения.',
+        'Интимность, которую не купишь. Всего 80 зрителей. Никаких массовых сцен. Только вы, актёры и пространство, где время замедляется. Это спектакль-свидание, а не спектакль-представление.',
+        '«Я голая душа… В моих жилах течёт не кровь, а душа… Я приучила свою душу жить за окнами… я на неё в окно всю жизнь глядела…» — Марина Цветаева',
+      ],
+      credits: [
+        { role: 'Режиссёр', entries: [{ people: ['Ксения Сосновских'] }] },
+        { role: 'Хореография и пластика', entries: [{ people: ['Ксения Медведева'] }] },
+        { role: 'Фортепиано', entries: [{ people: ['Елена Вайс'] }] },
+        { role: 'Продюсер', entries: [{ people: ['Артём Аксёнов'] }] },
+        {
+          role: 'В ролях',
+          entries: [{ character: 'Главная роль', people: ['Ксения Сосновских'] }],
+        },
+      ],
+      gallery: [],
+      posterUrl: publicAsset('/legacy/313662334534-2026-11-29-22402409.webp'),
+      status: 'published',
+    },
+    {
+      slug: 'snow-queen',
+      eventType: 'immersive',
+      // Дословно с teatrturdus.ru/snowqueenmystery и карточки события в Ticketscloud
+      // (09.12.2026). Цены — из описания события; продаёт виджет Ticketscloud.
+      premiere: true,
+      announcedAt: '2026-12-09',
+      title: 'Тайна Снежной Королевы',
+      genre: 'Новогодняя ёлка с интерактивным спектаклем',
+      ageLimit: 6,
+      durationMinutes: 80,
+      lead: 'Снежная Королева тайно приехала в Екатеринбург, чтобы переманить детей на свою сторону.',
+      description: [
+        'Снежная Королева тайно приехала в Екатеринбург, чтобы переманить детей на свою сторону. Одно из её заколдованных писем получает Кай. В его сердце пробуждается ледяной осколок, и вихрь уносит его к Королеве. Герда отправляется на помощь другу. Вместе с детьми ей предстоит пройти испытания и разобраться: какие поступки помогают сохранить дружбу, а какие её разрушают?',
+        'Театр TURDUS и гостиница «Центральная» приглашают детей и их родителей на новогоднюю ёлку с интерактивным спектаклем. Действие развернётся в историческом особняке — памятнике архитектуры. Здесь зрители окажутся внутри сказки: вместе с героями исследуют старинное здание, ищут подсказки и разгадывают тайны Снежной Королевы. Решения детей и родителей повлияют на ход спектакля и помогут героям выбрать, как поступить.',
+        'Также в программе маленьких гостей — мастер-класс по росписи пряников, сладкие угощения и напитки, а для родителей — кофе или чай. Герои помогут раскрыть тайну Снежной Королевы, а каждого гостя ёлки ждёт подарок — именная новогодняя книга с подписью Деда Мороза.',
+        'Билеты: ребёнок и один взрослый — 5 700 ₽, ребёнок и два взрослых — 7 400 ₽.',
+      ],
+      credits: [],
+      gallery: [],
+      posterUrl: publicAsset('/posters/snow-queen.webp'),
+      previewUrl: publicAsset('/posters/snow-queen-card.webp'),
+      coverUrl: publicAsset('/posters/snow-queen-card.webp'),
       status: 'published',
     },
     {
@@ -456,16 +538,15 @@ export const demoShowsData: ShowsData = {
         },
       ],
       gallery: [
-        'https://static.tildacdn.com/tild6535-3734-4035-b437-626537323832/_2025-12-07_14075159.png',
-        'https://static.tildacdn.com/tild3463-3438-4630-b033-643238373162/_2025-12-07_14080024.png',
-        'https://static.tildacdn.com/tild3064-3534-4739-b662-643339363539/_2025-12-07_14083392.png',
-        'https://static.tildacdn.com/tild3062-3563-4031-a165-313038343939/_2025-12-07_14072830.png',
-        'https://static.tildacdn.com/tild3433-6563-4839-a339-643164323336/_2025-12-07_14073738.png',
-        'https://static.tildacdn.com/tild6365-3331-4836-b965-323934343032/_2025-12-07_14074299.png',
-        'https://static.tildacdn.com/tild6361-3530-4730-a234-326430393937/_2025-12-07_14072078.png',
+        publicAsset('/legacy/653537344035-2025-12-07-14075159.webp'),
+        publicAsset('/legacy/346334384630-2025-12-07-14080024.webp'),
+        publicAsset('/legacy/306435344739-2025-12-07-14083392.webp'),
+        publicAsset('/legacy/306235634031-2025-12-07-14072830.webp'),
+        publicAsset('/legacy/343365634839-2025-12-07-14073738.webp'),
+        publicAsset('/legacy/636533314836-2025-12-07-14074299.webp'),
+        publicAsset('/legacy/636135304730-2025-12-07-14072078.webp'),
       ],
-      posterUrl:
-        'https://static.tildacdn.com/tild3637-6664-4735-b931-653665393233/_2026-10-14_05075963.png',
+      posterUrl: publicAsset('/legacy/363766644735-2026-10-14-05075963.webp'),
       status: 'published',
     },
     {
@@ -501,18 +582,17 @@ export const demoShowsData: ShowsData = {
         },
       ],
       gallery: [
-        'https://static.tildacdn.com/tild3533-6132-4638-a564-323037613063/DSCF0068_1.jpg',
-        'https://static.tildacdn.com/tild3637-6436-4233-a638-353837383136/DSCF0212.jpg',
-        'https://static.tildacdn.com/tild3732-3661-4862-b538-656163313064/DSCF0234.jpg',
-        'https://static.tildacdn.com/tild3061-3663-4266-b861-636437396436/DSCF0264_1.jpg',
-        'https://static.tildacdn.com/tild3931-3030-4834-b631-323939396335/DSCF0268_2.jpg',
-        'https://static.tildacdn.com/tild3332-3363-4838-a132-326232626332/DSCF0301.jpg',
-        'https://static.tildacdn.com/tild3430-3532-4237-a430-303661383064/DSCF0305_1.jpg',
-        'https://static.tildacdn.com/tild3938-6532-4166-b232-393062323538/DSCF0396.jpg',
-        'https://static.tildacdn.com/tild3463-3437-4631-b838-366630363631/DSCF0433.jpg',
+        publicAsset('/legacy/353361324638-dscf0068-1.webp'),
+        publicAsset('/legacy/363764364233-dscf0212.webp'),
+        publicAsset('/legacy/373236614862-dscf0234.webp'),
+        publicAsset('/legacy/306136634266-dscf0264-1.webp'),
+        publicAsset('/legacy/393130304834-dscf0268-2.webp'),
+        publicAsset('/legacy/333233634838-dscf0301.webp'),
+        publicAsset('/legacy/343035324237-dscf0305-1.webp'),
+        publicAsset('/legacy/393865324166-dscf0396.webp'),
+        publicAsset('/legacy/346334374631-dscf0433.webp'),
       ],
-      posterUrl:
-        'https://static.tildacdn.com/tild3561-3331-4431-b434-643434636565/_2025-12-25_20372842.png',
+      posterUrl: publicAsset('/legacy/356133314431-2025-12-25-20372842.webp'),
       status: 'published',
     },
     {
@@ -529,7 +609,7 @@ export const demoShowsData: ShowsData = {
       ],
       credits: [],
       gallery: [],
-      posterUrl: 'https://static.tildacdn.com/tild6361-6161-4661-a338-313465323136/noroot.png',
+      posterUrl: publicAsset('/legacy/636161614661-noroot.webp'),
       status: 'published',
     },
   ],
@@ -544,7 +624,7 @@ export const demoShowsData: ShowsData = {
       slug: 'onegin',
       title: 'Другой Онегин',
       genre: 'Иммерсивный спектакль',
-      posterUrl: 'https://static.tildacdn.com/tild6539-6562-4066-a533-666233623161/photo.png',
+      posterUrl: publicAsset('/legacy/653965624066-photo.webp'),
       credits: [
         {
           role: 'Режиссёры',
@@ -567,7 +647,7 @@ export const demoShowsData: ShowsData = {
       slug: 'dogville',
       title: 'Догвилль',
       genre: 'Кино-спектакль',
-      posterUrl: 'https://static.tildacdn.com/tild3764-6230-4866-b461-643330303361/1200800__.jpg',
+      posterUrl: publicAsset('/legacy/376462304866-1200800.webp'),
       credits: [
         { role: 'Режиссер', entries: [{ people: ['Александр Вахов'] }] },
         { role: 'В ролях', entries: [{ character: 'Главная роль', people: ['Анастасия Нохова'] }] },
@@ -577,7 +657,7 @@ export const demoShowsData: ShowsData = {
       slug: 'historyhome',
       title: 'История одного дома',
       genre: null,
-      posterUrl: 'https://static.tildacdn.com/tild6233-3434-4239-b665-633064333030/19201080_5.jpg',
+      posterUrl: publicAsset('/legacy/623334344239-19201080-5.webp'),
       credits: [
         { role: 'Режиссер', entries: [{ people: ['Артём Аксёнов'] }] },
         { role: 'В ролях', entries: [{ people: ['Ксения Сосновских'] }] },
@@ -591,31 +671,28 @@ export const demoShowsData: ShowsData = {
       slug: 'onehistory',
       title: 'История одного рассказа',
       genre: 'Иммерсивный спектакль',
-      posterUrl:
-        'https://static.tildacdn.com/tild3531-6266-4762-b836-666435346133/History_1_rasskaz.jpg',
+      posterUrl: publicAsset('/legacy/353162664762-history-1-rasskaz.webp'),
       credits: [{ role: 'Режиссер', entries: [{ people: ['Артём Аксёнов'] }] }],
     },
     {
       slug: 'guestssochi',
       title: 'Гости (Сочи)',
       genre: 'Спектакль-перформанс',
-      posterUrl: 'https://static.tildacdn.com/tild6266-3031-4461-a262-386632346563/IMG_9326.JPG',
+      posterUrl: publicAsset('/legacy/626630314461-img-9326.webp'),
       credits: [{ role: 'Хозяин вечера', entries: [{ people: ['Артём Аксёнов'] }] }],
     },
     {
       slug: 'kkvartirnik',
       title: 'Театральный квартирник в караоке-баре',
       genre: 'Творческий вечер',
-      posterUrl:
-        'https://static.tildacdn.com/tild3264-6266-4537-b865-613434613530/19201080_01_8.jpg',
+      posterUrl: publicAsset('/legacy/326462664537-19201080-01-8.webp'),
       credits: [{ role: 'Хозяин вечера', entries: [{ people: ['Артём Аксёнов'] }] }],
     },
     {
       slug: 'ogonek',
       title: 'Секс в большом баре',
       genre: null,
-      posterUrl:
-        'https://static.tildacdn.com/tild6465-3461-4939-a439-623130613939/19201080____1.jpg',
+      posterUrl: publicAsset('/legacy/646534614939-19201080-1.webp'),
       credits: [
         {
           role: 'Авторы сценария',
@@ -627,8 +704,7 @@ export const demoShowsData: ShowsData = {
       slug: 'letsswitch',
       title: 'Ирония судьбы, или Давайте поменяемся',
       genre: null,
-      posterUrl:
-        'https://static.tildacdn.com/tild3366-3331-4234-b165-626264373666/1920_1080_18_.JPG',
+      posterUrl: publicAsset('/legacy/336633314234-1920-1080-18.webp'),
       credits: [{ role: 'Автор сценария', entries: [{ people: ['Саша Цариков'] }] }],
     },
     // Постановки из архива сайта без указанного состава: название, жанр и афиша.
@@ -636,44 +712,42 @@ export const demoShowsData: ShowsData = {
       slug: 'onroof',
       title: 'Театральный квартирник на крыше',
       genre: 'Творческий вечер',
-      posterUrl:
-        'https://static.tildacdn.com/tild6163-3732-4135-b566-303762336563/19201080_01_6.jpg',
+      posterUrl: publicAsset('/legacy/616337324135-19201080-01-6.webp'),
       credits: [],
     },
     {
       slug: 'eatpray',
       title: 'Музыкальная терраса. Ешь. Пой. Люби.',
       genre: 'Творческий вечер',
-      posterUrl: 'https://static.tildacdn.com/tild3330-3234-4537-b066-623161346339/eat.jpg',
+      posterUrl: publicAsset('/legacy/333032344537-eat.webp'),
       credits: [],
     },
     {
       slug: 'singapore',
       title: 'Рейс до Сингапура',
       genre: 'Иммерсивный ужин-спектакль',
-      posterUrl: 'https://static.tildacdn.com/tild3562-3836-4437-b561-623530663836/1920x1080.jpg',
+      posterUrl: publicAsset('/legacy/356238364437-1920x1080.webp'),
       credits: [],
     },
     {
       slug: 'mandrink',
       title: 'О чём пьют мужчины',
       genre: 'Иммерсивный спектакль',
-      posterUrl: 'https://static.tildacdn.com/tild3237-3665-4730-b663-396265636534/19201080_8.jpg',
+      posterUrl: publicAsset('/legacy/323736654730-19201080-8.webp'),
       credits: [],
     },
     {
       slug: 'mandrink2',
       title: 'О чём пьют мужчины 2',
       genre: 'Иммерсивный спектакль',
-      posterUrl: 'https://static.tildacdn.com/tild3035-3263-4037-b133-383365626162/19201080_11.jpg',
+      posterUrl: publicAsset('/legacy/303532634037-19201080-11.webp'),
       credits: [],
     },
     {
       slug: 'ozhogin',
       title: 'Иван Ожогин. В ожидании Рождества',
       genre: 'Концерт',
-      posterUrl:
-        'https://static.tildacdn.com/tild6465-3130-4639-b566-633265636563/2022-11-22_16-21-33.png',
+      posterUrl: publicAsset('/legacy/646531304639-2022-11-22-16-21-33.webp'),
       credits: [],
     },
   ],
@@ -840,5 +914,106 @@ export const demoShowsData: ShowsData = {
       startsAt: at('2026-11-10', '19:00'),
       ticketTypes: threePoetsTickets(0),
     },
+    // Афиша декабря — с teatrturdus.ru (01.12.2026). Билеты продаёт виджет Ticketscloud: у
+    // показов с событием в Ticketscloud (09.12.2026) — `widgetUrl`, «Купить билет» открывает его.
+    // 3.12 19:00 «Секс в большом баре 2.0» в рабочей CMS — показ vbare2-1015, перенесённый
+    // редактором; отдельный показ здесь дал бы дубль при `cms:seed only-new`.
+    {
+      id: 'shakespeare-1206',
+      showSlug: 'shakespeare',
+      venueId: 'baton',
+      startsAt: at('2026-12-06', '18:00'),
+      ticketTypes: [],
+    },
+    // Сменилась площадка: Дом актёра → лофт «Батон» (сбор гостей в 18:00).
+    {
+      id: '8women-1207',
+      showSlug: '8women',
+      venueId: 'baton',
+      startsAt: at('2026-12-07', '19:00'),
+      ticketTypes: [],
+    },
+    {
+      id: 'playapt-1210',
+      showSlug: 'playapt',
+      venueId: 'flat',
+      startsAt: at('2026-12-10', '19:30'),
+      ticketTypes: [],
+      widgetUrl: ticketscloud('6ad8d5393fc6bd47a532726f'),
+    },
+    {
+      id: 'guests-1213',
+      showSlug: 'guests',
+      venueId: 'vysota',
+      // Ticketscloud (09.12.2026): начало 19:00.
+      startsAt: at('2026-12-13', '19:00'),
+      ticketTypes: [],
+      widgetUrl: ticketscloud('6af6f3eb1a599ecdb0331450'),
+    },
+    {
+      id: 'crime-punishment-1214',
+      showSlug: 'crime-punishment',
+      venueId: 'baton',
+      startsAt: at('2026-12-14', '19:00'),
+      ticketTypes: [],
+      widgetUrl: ticketscloud('6af36f2bd389a248644246a1'),
+    },
+    // Перенесено с 5 декабря.
+    {
+      id: 'playapt-1220',
+      showSlug: 'playapt',
+      venueId: 'flat',
+      startsAt: at('2026-12-20', '18:00'),
+      ticketTypes: [],
+      widgetUrl: ticketscloud('6ad8d4fb8f9fd287343a47e7'),
+    },
+    // Перенесено с 12, затем с 21 декабря на 5 января (teatrturdus.ru/otherside и Ticketscloud,
+    // 09.12.2026).
+    {
+      id: 'otherside-0105',
+      showSlug: 'otherside',
+      venueId: 'belinka',
+      startsAt: at('2027-01-05', '17:00'),
+      ticketTypes: [],
+      widgetUrl: ticketscloud('6af3788ec2899ff4dd605864'),
+    },
+    // Музыкальная мистерия «Таро», 4 января 18:00 — teatrturdus.ru/taro и событие Ticketscloud
+    // (12.12.2026).
+    {
+      id: 'taro-0104',
+      showSlug: 'taro',
+      venueId: 'dk',
+      startsAt: at('2027-01-04', '18:00'),
+      ticketTypes: [],
+      widgetUrl: ticketscloud('6b1afed42512d5c531c4f536'),
+    },
+    // «Тайна Снежной Королевы»: 2–9 января, 11:00 и 13:00 — события Ticketscloud (09.12.2026).
+    ...(
+      [
+        ['0102', '11:00', '6b16caeb0bcb7f02c185c111'],
+        ['0102', '13:00', '6b16cb2682c17d7cfc81570a'],
+        ['0103', '11:00', '6b16cb42faab08502c8350b0'],
+        ['0103', '13:00', '6b16cb5b341025df9a2b6f87'],
+        ['0104', '11:00', '6b16cb74e9eae7a3a8c73a53'],
+        ['0104', '13:00', '6b16cb905ea5cdc8e8f85113'],
+        ['0105', '11:00', '6b16cbacd9c9129a4a3ae4f2'],
+        ['0105', '13:00', '6b16cbc3cb83ca73fcf63a09'],
+        ['0106', '11:00', '6b16cbdf452338175e494992'],
+        ['0106', '13:00', '6b16cc04e9eae7a3a8c73a79'],
+        ['0107', '11:00', '6b16cc26cb83ca73fcf63a1f'],
+        ['0107', '13:00', '6b16cc3ece114c378db0ed79'],
+        ['0108', '11:00', '6b16cc64452338175e4949a2'],
+        ['0108', '13:00', '6b16cc7e82c17d7cfc815724'],
+        ['0109', '11:00', '6b16ccb1faab08502c8350d4'],
+        ['0109', '13:00', '6b16ccd8e9eae7a3a8c73aa2'],
+      ] as const
+    ).map(([day, time, event]) => ({
+      id: `snow-queen-${day}-${time.slice(0, 2)}`,
+      showSlug: 'snow-queen',
+      venueId: 'central-hotel-mansion',
+      startsAt: at(`2027-${day.slice(0, 2)}-${day.slice(2)}`, time),
+      ticketTypes: [],
+      widgetUrl: ticketscloud(event),
+    })),
   ],
 }

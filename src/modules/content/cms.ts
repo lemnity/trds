@@ -9,10 +9,13 @@ import type {
   SiteSetting as CmsSettings,
 } from '@/payload-types'
 
-import { imageOf, mediaUrl, paragraphs } from '../shows/cms'
+import { personSlug } from '../people'
+import { hasRichText } from './richText'
+import { galleryOf, imageOf, mediaUrl, paragraphs } from '../shows/cms'
 
 import type {
   AboutPage,
+  BioWork,
   Contacts,
   CorporatePage,
   Leader,
@@ -45,25 +48,54 @@ export type CmsContentDocs = {
 export const newsFromCms = (doc: CmsNews): NewsItem | null => {
   const imageUrl = imageOf(doc.cover, doc.coverUrl)
   if (!doc.slug || !imageUrl) return null
+  // Есть текст — у новости своя страница; нет — карточка ведёт по ссылке из CMS.
+  const body = hasRichText(doc.body) ? doc.body : undefined
+  const href = body ? `/news/${doc.slug}` : doc.href
+  if (!href) return null
   return {
     id: doc.slug,
     tag: doc.tag,
     title: doc.title,
     summary: doc.summary,
-    href: doc.href,
+    href,
     imageUrl,
+    ...(body && { body }),
+    ...(doc.publishedAt && { publishedAt: doc.publishedAt.slice(0, 10) }),
   }
 }
 
-export const reviewFromCms = (doc: CmsReview): Review => ({
-  id: doc.slug ?? String(doc.id),
-  quote: doc.quote,
-  lead: doc.lead,
-  author: doc.author,
-  role: doc.role,
-})
+export const reviewFromCms = (doc: CmsReview): Review => {
+  // Связи приходят раскрытыми (depth 1); неопубликованный спектакль или человек — только id.
+  const show = doc.show && typeof doc.show === 'object' ? doc.show.slug : null
+  const people = (doc.people ?? []).flatMap((p) =>
+    p && typeof p === 'object' ? [p.slug || personSlug(p.name)] : [],
+  )
+  return {
+    id: doc.slug ?? String(doc.id),
+    quote: doc.quote,
+    lead: doc.lead,
+    author: doc.author,
+    role: doc.role,
+    ...(show && { showSlug: show }),
+    ...(people.length > 0 && { personSlugs: people }),
+  }
+}
 
-export const partnerFromCms = (doc: CmsPartner): Partner => ({ name: doc.name, role: doc.role })
+/**
+ * Логотип — из поля «Логотип» в админке; пока его не загрузили, берётся логотип из демо-набора
+ * для партнёра с тем же названием (`fallback`). Оттуда же — сайт (если в админке пусто).
+ */
+export const partnerFromCms = (doc: CmsPartner, fallback: Partner[] = []): Partner => {
+  const known = fallback.find((p) => p.name === doc.name)
+  const logoUrl = mediaUrl(doc.logo) ?? known?.logoUrl
+  const url = doc.url || known?.url
+  return {
+    name: doc.name,
+    role: doc.role,
+    ...(logoUrl && { logoUrl }),
+    ...(url && { url }),
+  }
+}
 
 export const documentFromCms = (doc: CmsDocument): LegalDocument | null => {
   if (!doc.slug) return null
@@ -76,10 +108,24 @@ export const portraitOf = (media: number | CmsMedia | null | undefined): Portrai
   return m?.url && m.width && m.height ? { src: m.url, width: m.width, height: m.height } : null
 }
 
+/**
+ * Работа из CMS: спектакль из каталога даёт название (и ссылку, если он в афише), иначе —
+ * название вручную. Неопубликованный спектакль приходит без данных (только id) — тогда тоже
+ * ручное название; без него строка не показывается.
+ */
+const workFromCms = (work: NonNullable<CmsPerson['works']>[number]): BioWork[] => {
+  const ref = work.show && typeof work.show.value === 'object' ? work.show : null
+  const title = ref ? (ref.value as { title: string }).title : work.title?.trim()
+  if (!title) return []
+  const slug = ref?.relationTo === 'shows' ? (ref.value as { slug?: string | null }).slug : null
+  const character = work.character?.trim()
+  return [{ title, ...(slug && { href: `/shows/${slug}` }), ...(character && { character }) }]
+}
+
 export const bioFromCms = (doc: CmsPerson): PersonBio | null => {
   const body = paragraphs(doc.bio)
   if (!body.length) return null
-  const works = (doc.works ?? []).map((w) => w.title)
+  const works = (doc.works ?? []).flatMap(workFromCms)
   return {
     title: doc.bioTitle || doc.position || '',
     paragraphs: body,
@@ -100,8 +146,7 @@ const sorted = <T extends { sortOrder?: number | null }>(docs: T[]) =>
 
 const pageBy = (pages: CmsPage[], slug: string) => pages.find((p) => p.slug === slug)
 
-const photosOf = (page: CmsPage) =>
-  (page.photos ?? []).map((p) => imageOf(p.image, p.imageUrl)).filter((u): u is string => !!u)
+const photosOf = (page: CmsPage) => galleryOf(page.photosFiles, page.photos)
 
 export const aboutFromCms = (page: CmsPage | undefined, fallback: AboutPage): AboutPage =>
   page
@@ -168,8 +213,9 @@ export const siteContentFromCms = (docs: CmsContentDocs, fallback: SiteContent):
       .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))
       .map(newsFromCms)
       .filter((n): n is NewsItem => n !== null),
-    reviews: sorted(docs.reviews).map(reviewFromCms),
-    partners: sorted(docs.partners).map(partnerFromCms),
+    // Порядок задаёт запрос: от новых к старым.
+    reviews: docs.reviews.map(reviewFromCms),
+    partners: sorted(docs.partners).map((p) => partnerFromCms(p, fallback.partners)),
     legalDocuments: sorted(docs.documents)
       .map(documentFromCms)
       .filter((d): d is LegalDocument => d !== null),
@@ -177,7 +223,7 @@ export const siteContentFromCms = (docs: CmsContentDocs, fallback: SiteContent):
     aboutTheatre: aboutFromCms(pageBy(docs.pages, 'about'), fallback.aboutTheatre),
     corporate: corporateFromCms(pageBy(docs.pages, 'corporate'), fallback.corporate),
     personBios,
-    leadership: sorted(people.filter((p) => p.leadership)).map(leaderFromCms),
+    leadership: sorted(people.filter((p) => p.groups?.includes('leadership'))).map(leaderFromCms),
     portraits,
     seo: seoFromCms(docs.settings),
   }

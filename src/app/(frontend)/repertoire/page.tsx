@@ -13,8 +13,9 @@ import styles from '../theatre.module.css'
 
 export const metadata: Metadata = {
   alternates: { canonical: '/repertoire' },
-  title: 'Репертуар',
-  description: 'Спектакли модного театра TURDUS — идущие сейчас и архив прошедших постановок.',
+  title: 'Репертуар — спектакли в Екатеринбурге',
+  description:
+    'Репертуар модного театра TURDUS в Екатеринбурге: иммерсивные, камерные и комедийные спектакли, которые идут сейчас, ближайшие даты и архив прошедших постановок.',
 }
 
 /**

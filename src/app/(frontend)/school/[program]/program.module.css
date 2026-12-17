@@ -1,0 +1,206 @@
+/* Программа школы: поверх стилей /school — крошки, текст «о курсе», списки, группы, тарифы, педагог. */
+.crumbs {
+  flex-wrap: wrap;
+  row-gap: 0.25rem;
+  padding-top: 1.5rem;
+}
+
+/* Название программы длинное: на телефоне крошки переносятся, а не уводят страницу вбок. */
+:global(.breadcrumbs).crumbs :global(.breadcrumbs__item) {
+  flex-shrink: 1;
+  min-width: 0;
+}
+
+.about {
+  display: grid;
+  gap: 1rem;
+  max-width: 46rem;
+  font-size: var(--step-1);
+  line-height: 1.55;
+}
+
+/* Списки — до трёх колонок, по числу списков. */
+.lists {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
+  gap: clamp(1.5rem, 4vw, 3.5rem);
+  align-items: start;
+}
+
+.lists[data-count='1'] {
+  --cols: 1;
+}
+
+.lists[data-count='3'] {
+  --cols: 3;
+}
+
+/* Группы — карточки расписания, четыре в ряд. */
+.groups {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-top: 1px solid var(--color-ink);
+}
+
+.group {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 1rem;
+  padding: clamp(1rem, 2vw, 1.5rem);
+  border-bottom: 1px solid var(--color-hairline);
+}
+
+.group + .group {
+  border-left: 1px solid var(--color-hairline);
+}
+
+.groupTitle {
+  display: grid;
+  gap: 0.2rem;
+  font-weight: 700;
+  font-size: var(--step-2);
+  letter-spacing: -0.02em;
+}
+
+.groupTitle span {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+.sessions {
+  display: grid;
+  align-content: start;
+  gap: 0.9rem;
+}
+
+.sessions dt {
+  font-weight: 600;
+}
+
+.sessions dd {
+  margin: 0;
+  font-size: var(--step--1);
+  line-height: 1.5;
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.groupPrice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.3rem 0.5rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--color-hairline);
+  font-weight: 700;
+  font-size: var(--step-2);
+}
+
+.groupPrice span,
+.groupPrice small {
+  font-size: var(--step--1);
+  font-weight: 600;
+  color: var(--color-muted);
+}
+
+.groupPrice small {
+  margin-left: auto;
+}
+
+.note {
+  display: grid;
+  gap: 0.4rem;
+  max-width: 46rem;
+  margin-top: 1.25rem;
+  padding-left: 1rem;
+  border-left: 3px solid var(--color-ink);
+  line-height: 1.5;
+}
+
+/* Тарифы и условия: тёмные карточки слева, условия справа; без тарифов — только условия. */
+.pricing {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: clamp(1.5rem, 4vw, 3.5rem);
+  align-items: start;
+}
+
+.termsOnly {
+  max-width: 46rem;
+}
+
+.tariffs {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr));
+  gap: clamp(1rem, 2vw, 1.5rem);
+}
+
+.tariffs[data-count='2'] {
+  --cols: 2;
+}
+
+.tariffSchedule {
+  color: #c9cedb;
+  line-height: 1.45;
+}
+
+/* Один педагог — портрет слева, текст справа. */
+.teacher {
+  grid-template-columns: minmax(10rem, 16rem) minmax(0, 1fr);
+  column-gap: clamp(1.5rem, 4vw, 3rem);
+  max-width: 60rem;
+}
+
+.teacher > * {
+  grid-column: 2;
+}
+
+.teacher > :first-child {
+  grid-column: 1;
+  grid-row: 1 / span 8;
+}
+
+@media (max-width: 70rem) {
+  .groups {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .group:nth-child(3) {
+    border-left: 0;
+  }
+}
+
+@media (max-width: 60rem) {
+  .lists,
+  .pricing {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 40rem) {
+  .groups,
+  .tariffs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .group + .group {
+    border-left: 0;
+  }
+
+  .teacher {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .teacher > *,
+  .teacher > :first-child {
+    grid-column: 1;
+    grid-row: auto;
+  }
+
+  .teacher > :first-child {
+    max-width: 14rem;
+  }
+}

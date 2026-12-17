@@ -1,0 +1,190 @@
+.banner {
+  --fade: 1.4s;
+
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-items: center;
+  min-height: clamp(26rem, 38vw, 34rem);
+  overflow: hidden;
+  border-radius: var(--radius-hero);
+  background: var(--color-night);
+  color: #ffffff;
+}
+
+/* --- Слайд-шоу ------------------------------------------------------------ */
+
+.slides {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+
+.slide {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity var(--fade) ease-in-out;
+}
+
+.slide[data-active] {
+  opacity: 1;
+}
+
+/* Медленный наезд на активный кадр; уходящий кадр гаснет, не дёргаясь, и сбрасывается после. */
+.slide img {
+  object-fit: cover;
+  object-position: center 30%;
+  transform: scale(1);
+  transition: transform 0s var(--fade);
+}
+
+.slide[data-active] img {
+  transform: scale(1.09);
+  transition: transform calc(var(--slide-ms) + var(--fade)) linear;
+}
+
+/* Затемнение: текст слева читается на любом кадре, справа фото видно почти целиком. */
+.slides::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      90deg,
+      rgb(15 20 38 / 0.94) 0%,
+      rgb(15 20 38 / 0.82) 32%,
+      rgb(15 20 38 / 0.35) 62%,
+      rgb(15 20 38 / 0.1) 100%
+    ),
+    linear-gradient(0deg, rgb(15 20 38 / 0.55) 0%, rgb(15 20 38 / 0) 35%);
+}
+
+/* --- Текст ---------------------------------------------------------------- */
+
+.content {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1.1rem;
+  max-width: 40rem;
+  padding: clamp(1.75rem, 5vw, 4rem);
+}
+
+.title {
+  font-weight: 600;
+  font-size: clamp(2.1rem, 1.3rem + 3vw, 3.75rem);
+  line-height: 1.02;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.lead {
+  max-width: 34ch;
+  font-size: var(--step-1, 1.125rem);
+  line-height: 1.5;
+  color: #e4e7f0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.actions .primary {
+  border-color: #ffffff;
+  background: #ffffff;
+  color: var(--color-ink);
+}
+
+.actions .primary:hover,
+.actions .primary[data-hovered='true'] {
+  background: rgb(255 255 255 / 0.86);
+  color: var(--color-ink);
+}
+
+.actions .secondary {
+  border-color: rgb(255 255 255 / 0.6);
+  color: #ffffff;
+}
+
+.actions .secondary:hover,
+.actions .secondary[data-hovered='true'] {
+  border-color: #ffffff;
+  background: rgb(255 255 255 / 0.14);
+  color: #ffffff;
+}
+
+/* --- Индикатор кадров --------------------------------------------------- */
+
+.progress {
+  position: absolute;
+  right: clamp(1.75rem, 5vw, 4rem);
+  bottom: clamp(1.25rem, 3vw, 2rem);
+  display: flex;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.progress li {
+  position: relative;
+  width: 2rem;
+  height: 2px;
+  overflow: hidden;
+  background: rgb(255 255 255 / 0.3);
+}
+
+.progress li::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #ffffff;
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.progress li[data-active]::after {
+  transform: scaleX(1);
+  transition: transform var(--slide-ms) linear;
+}
+
+/* На телефоне текст внизу, затемнение снизу вверх. */
+@media (max-width: 40rem) {
+  .banner {
+    align-items: end;
+    min-height: 34rem;
+  }
+
+  .slides::after {
+    background: linear-gradient(
+      0deg,
+      rgb(15 20 38 / 0.96) 0%,
+      rgb(15 20 38 / 0.82) 45%,
+      rgb(15 20 38 / 0.2) 80%,
+      rgb(15 20 38 / 0.1) 100%
+    );
+  }
+
+  .content {
+    padding-bottom: 3.5rem;
+  }
+
+  .progress {
+    left: clamp(1.75rem, 5vw, 4rem);
+    right: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slide,
+  .slide img,
+  .slide[data-active] img,
+  .progress li[data-active]::after {
+    transition: none;
+    transform: none;
+  }
+}

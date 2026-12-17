@@ -20,9 +20,8 @@ describe('home content', () => {
 
   it('has about text and photos for the about page', () => {
     expect(aboutTheatre.paragraphs.length).toBeGreaterThan(0)
-    expect(aboutTheatre.photos.every((u) => u.startsWith('https://static.tildacdn.com/'))).toBe(
-      true,
-    )
+    // Фото перенесены с Тильды в public/legacy: сайт не зависит от CDN старого сайта.
+    expect(aboutTheatre.photos.every((u) => u.startsWith('/legacy/'))).toBe(true)
   })
 })
 

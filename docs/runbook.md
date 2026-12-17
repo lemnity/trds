@@ -236,3 +236,92 @@ docker compose run --rm --no-deps --entrypoint tar backup -C /backups -cf - . > 
 - [ ] Восстановление на отдельной машине/VM по §7 «На новом сервере», включая сборку образа.
 - [ ] Сверка числа заказов/билетов и медиа (когда появятся таблицы commerce и медиа в S3).
 - [ ] Фактические RTO/RPO — в таблицу выше; согласовать с театром.
+
+## 9. Выкладка
+
+Образы собирает GitHub Actions (`.github/workflows/image.yml`) при пуше в `main` (и сейчас —
+в `feat/admin-russian`) или вручную (Actions → Image → Run workflow). Сервер их только скачивает:
+сборка на нём (3 ГБ памяти) занимает ~15 минут и забирает почти все ресурсы рядом с сайтом.
+
+**Один раз на сервере** — в `.env`:
+
+```
+TRDS_APP_IMAGE=ghcr.io/lemnity/trds-app
+TRDS_MIGRATE_IMAGE=ghcr.io/lemnity/trds-migrate
+```
+
+Если пакеты в GitHub приватные — вход в реестр токеном только на чтение (GitHub → Settings →
+Developer settings → Personal access tokens → classic, право `read:packages`):
+`echo <токен> | docker login ghcr.io -u <логин GitHub> --password-stdin`.
+
+**Адрес сайта, Метрика, коды Вебмастера** встраиваются в образ при сборке — они в переменных
+репозитория (Settings → Secrets and variables → Actions → Variables: `SITE_DOMAIN`,
+`NEXT_PUBLIC_YM_ID`, `NEXT_PUBLIC_YANDEX_VERIFICATION`, `NEXT_PUBLIC_GOOGLE_VERIFICATION`), а не
+в `.env` сервера. После их смены — перезапустить Image и выложить новый тег.
+
+**Выкладка версии:**
+
+1. Дождаться зелёного запуска Image для нужного коммита; тег (`sha-1a2b3c4`) — в его сводке.
+2. Если менялись `docker-compose.yml`, `Caddyfile*` или `scripts/` — обновить их на сервере
+   (`git archive <коммит> | ssh root@<сервер> 'cd /opt/trds && tar -x'`).
+3. `ssh root@<сервер> 'cd /opt/trds && scripts/deploy.sh sha-1a2b3c4'` — скачает образы, сделает
+   бэкап базы (`/root/manual-backups/before-deploy-*`), применит миграции и дождётся healthy.
+   Если SSH обрывается — запускать отдельной службой:
+   `systemd-run --unit=trds-deploy --working-directory=/opt/trds /opt/trds/scripts/deploy.sh sha-…`
+   (путь к скрипту — полный: относительный systemd не найдёт),
+   ход — `journalctl -u trds-deploy -f`.
+
+**Откат:** `scripts/deploy.sh <прежний тег>` (скрипт печатает его в начале). Миграции назад не
+откатываются: если новая версия изменила схему, откат кода — только вместе с восстановлением
+базы из бэкапа перед выкладкой (раздел 7).
+
+**Запасной путь** (реестр недоступен): убрать `TRDS_*` из `.env` и собрать на сервере —
+`docker compose build && docker compose up -d`.
+
+## 10. Почта
+
+Письма (коды входа, билеты, уведомления театру) отправляет свой релей — сервис `mailrelay`
+(Postfix + DKIM-подпись rspamd, только отправка, входящей почты нет, порты наружу не открыты). Приложение и
+worker шлют на `mailrelay:587` по внутренней сети без пароля; релей доставляет письма сам через
+исходящий 25-й порт.
+
+**1. Запустить релей** (DKIM-ключ создаётся при первом старте и хранится в томе `mail-dkim`):
+
+```
+docker compose up -d mailrelay
+docker compose exec mailrelay sh -c 'cat /var/lib/rspamd/dkim/*.txt'
+```
+
+**2. DNS-записи домена** `teatrturdus.ru` (REG.RU → домен → DNS-серверы и управление зоной):
+
+| Тип | Имя | Значение |
+| --- | --- | --- |
+| A | `mail` | `129.101.95.94` |
+| TXT | `@` | `v=spf1 ip4:129.101.95.94 ~all` (если будет ещё и почтовый ящик, например Яндекс 360, — `v=spf1 ip4:129.101.95.94 include:_spf.yandex.net ~all`; SPF-запись должна быть одна) |
+| TXT | `mail._domainkey` | `v=DKIM1; k=rsa; p=…` — из вывода шага 1, кавычки и переносы склеить в одну строку |
+| TXT | `_dmarc` | `v=DMARC1; p=none; adkim=r; aspf=r` (через месяц без проблем — `p=quarantine`) |
+
+**3. Обратная запись (PTR)** `129.101.95.94 → mail.teatrturdus.ru` — в панели REG.RU (VPS →
+Сеть / IP-адреса) или запросом в поддержку. Без PTR Gmail и Mail.ru отклоняют или прячут письма.
+
+**4. Включить отправку** — в `.env` сервера:
+
+```
+EMAIL_PROVIDER=smtp
+SMTP_HOST=mailrelay
+SMTP_PORT=587
+EMAIL_FROM="ТЕАТР TURDUS <no-reply@teatrturdus.ru>"
+EMAIL_REPLY_TO=<ящик театра для ответов>
+```
+
+затем `docker compose up -d app worker`.
+
+**Проверка:** запросить код входа на свой ящик; в заголовках письма — `spf=pass`, `dkim=pass`.
+Онлайн-проверка: отправить код на адрес с mail-tester.com. Журнал релея —
+`docker compose logs -f mailrelay` (`status=sent` — доставлено, `deferred` — повтор позже,
+`bounced` — отказ с причиной).
+
+**Подводные камни.** Новый IP первые дни-недели может попадать в спам — помогает ровный небольшой
+поток писем и отсутствие жалоб. Отправитель — только домен из `MAIL_SENDER_DOMAIN`
+(по умолчанию `teatrturdus.ru`); письма с других доменов релей отклоняет. Том `mail-dkim` не
+удалять: новый ключ потребует новой DKIM-записи в DNS.

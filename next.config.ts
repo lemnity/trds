@@ -3,6 +3,8 @@ import type { NextConfig } from 'next'
 import path from 'path'
 import { fileURLToPath } from 'url'
 
+import { LEGACY_REDIRECTS } from './src/lib/legacy-redirects'
+
 const dirname = path.dirname(fileURLToPath(import.meta.url))
 
 // Статический превью публичных страниц для GitHub Pages (scripts/build-pages.sh).
@@ -34,6 +36,16 @@ const nextConfig: NextConfig = {
     remotePatterns: [{ protocol: 'https', hostname: 'static.tildacdn.com' }],
   },
   poweredByHeader: false,
+  // Старые адреса сайта на Tilda → новые страницы, 301 (src/lib/legacy-redirects.ts).
+  // В статической сборке редиректов нет (output: 'export' их не поддерживает).
+  ...(!pagesExport && {
+    redirects: async () =>
+      LEGACY_REDIRECTS.map(([source, destination]) => ({
+        source,
+        destination,
+        statusCode: 301 as const,
+      })),
+  }),
   webpack: (webpackConfig) => {
     webpackConfig.resolve.extensionAlias = {
       '.cjs': ['.cts', '.cjs'],

@@ -14,8 +14,35 @@ next-env.d.ts
 !.env.example
 .DS_Store
 media/
+# Документы заявок на возврат (медицинские ПД) в dev
+private-files/
 dist/
 out/
 
 # Локальные скриншоты проверки вёрстки
 .preview/
+
+# Данные: фото и файлы от театра в корне, дампы базы, бэкапы, секреты
+/*.jpg
+/*.jpeg
+/*.png
+/*.webp
+/*.heic
+/*.pdf
+/*.xlsx
+/*.docx
+*.sql
+!scripts/**/*.sql
+*.dump
+*.sql.gz
+backups/
+*.pem
+*.key
+
+# Локальные рабочие файлы инструментов разработки
+.superpowers/
+# Служебные файлы редакторов и помощников разработчика — локальные
+CLAUDE.md
+AGENTS.md
+.claude/
+docs/superpowers/

@@ -4,7 +4,7 @@
  *
  * EMAIL_PROVIDER=smtp:
  *   SMTP_HOST, SMTP_PORT (по умолчанию 587), SMTP_SECURE (true — TLS сразу, порт 465;
- *   иначе STARTTLS обязателен, кроме localhost), SMTP_USER, SMTP_PASSWORD, EMAIL_FROM,
+ *   иначе STARTTLS обязателен, кроме localhost и релея mailrelay), SMTP_USER, SMTP_PASSWORD, EMAIL_FROM,
  *   EMAIL_REPLY_TO (необязательно).
  * EMAIL_PROVIDER=dev — локальный ящик /api/dev/outbox (только разработка); без переменной в
  * разработке — тоже он. Иначе — 'none': отправка недоступна.
@@ -29,7 +29,9 @@ export type EmailConfig =
   /** `missing` — каких переменных не хватает (имена, без значений). */
   | { provider: 'none'; missing: string[] }
 
-const LOCAL_HOST = /^(localhost|127\.\d+\.\d+\.\d+|::1|mailpit|mailhog)$/i
+/** Свой сервер без TLS: localhost, почтовые ловушки разработки и релей во внутренней сети Docker
+ * (сервис mailrelay в docker-compose.yml — сеть backend без выхода наружу). */
+const LOCAL_HOST = /^(localhost|127\.\d+\.\d+\.\d+|::1|mailpit|mailhog|mailrelay)$/i
 
 export function emailConfigFromEnv(
   env: Record<string, string | undefined>,

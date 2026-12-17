@@ -4,17 +4,12 @@
   z-index: 1000;
   display: grid;
   place-items: center;
-  background: #000;
-  transition:
-    opacity var(--motion-slow) var(--ease-standard),
-    visibility 0s linear var(--motion-slow);
+  overflow: hidden;
   /* Страховка без JS или при сбое гидрации: заставка не должна закрывать сайт навсегда. */
   animation: give-up 0s 10s forwards;
 }
 
 .overlay[data-leaving] {
-  opacity: 0;
-  visibility: hidden;
   pointer-events: none;
 }
 
@@ -26,8 +21,39 @@
   }
 }
 
+/*
+ * Кулисы — SVG со складками (PageLoader.tsx), их двигает физика ткани (curtainPhysics.ts).
+ * Правая — зеркальная копия левой. Чуть шире половины, чтобы в стыке не было щели.
+ */
+.curtain {
+  position: absolute;
+  top: 0;
+  width: 50.5%;
+  height: 100%;
+  overflow: visible;
+}
+
+.left {
+  left: 0;
+}
+
+.right {
+  right: 0;
+  transform: scaleX(-1);
+}
+
+.overlay[data-leaving] .stage {
+  opacity: 0;
+  transform: scale(0.96);
+}
+
 .stage {
+  position: relative;
+  z-index: 2;
   display: grid;
+  transition:
+    opacity 0.5s ease,
+    transform 0.6s ease;
   justify-items: center;
   gap: 2.25rem;
 }
@@ -80,8 +106,16 @@
   }
 }
 
-/* Без движения: «TURDUS» с цельной обводкой, подпись не мигает. */
+/* Без движения: занавес просто гаснет, «TURDUS» с цельной обводкой, подпись не мигает. */
 @media (prefers-reduced-motion: reduce) {
+  .curtain {
+    transition: opacity 0.6s ease 0.3s;
+  }
+
+  .overlay[data-leaving] .curtain {
+    opacity: 0;
+  }
+
   .trace path {
     animation: none;
     stroke-dasharray: none;

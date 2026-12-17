@@ -25,11 +25,6 @@ const passwordLoginSchema = z.object({
 /** Правило нового пароля (при регистрации). Пробелы — часть пароля, не тримим. */
 export const PASSWORD_MIN = 8
 
-const newPassword = z
-  .string()
-  .min(PASSWORD_MIN, { error: `Пароль — не короче ${PASSWORD_MIN} символов` })
-  .max(128, { error: 'Слишком длинный пароль' })
-
 const registrationSchema = z.object({
   name: z
     .string()
@@ -37,7 +32,6 @@ const registrationSchema = z.object({
     .min(1, { error: 'Укажите имя' })
     .max(100, { error: 'Слишком длинное имя' }),
   email,
-  password: newPassword,
   consent: z.literal(true, { error: 'Нужно согласие на обработку персональных данных' }),
 })
 
@@ -54,7 +48,7 @@ const collect = <F extends string>(issues: z.core.$ZodIssue[]) => {
 }
 
 export type LoginErrors = Partial<Record<'email', string>>
-export type RegistrationErrors = Partial<Record<'name' | 'email' | 'password' | 'consent', string>>
+export type RegistrationErrors = Partial<Record<'name' | 'email' | 'consent', string>>
 
 export const parseLogin = (input: unknown): Result<{ email: string }, 'email'> => {
   const r = loginSchema.safeParse(input)
@@ -73,15 +67,16 @@ export const parsePasswordLogin = (
   return r.success ? { ok: true, value: r.data } : { ok: false, errors: collect(r.error.issues) }
 }
 
+/**
+ * Регистрация без пароля: вход — по коду из письма; пароль, если нужен, задают потом в кабинете
+ * («Пароль и сеансы»).
+ */
 export const parseRegistration = (
   input: unknown,
-): Result<
-  { name: string; email: string; password: string },
-  'name' | 'email' | 'password' | 'consent'
-> => {
+): Result<{ name: string; email: string }, 'name' | 'email' | 'consent'> => {
   const r = registrationSchema.safeParse(input)
   return r.success
-    ? { ok: true, value: { name: r.data.name, email: r.data.email, password: r.data.password } }
+    ? { ok: true, value: { name: r.data.name, email: r.data.email } }
     : { ok: false, errors: collect(r.error.issues) }
 }
 

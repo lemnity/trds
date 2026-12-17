@@ -1,18 +1,17 @@
 import type { CollectionBeforeValidateHook, CollectionConfig } from 'payload'
 
-import { domAkteraPlan, domKulturyPlan } from '@/modules/seating'
-import { THEATRE_TIME_ZONE } from '@/modules/shows'
+import { HALL_PLAN_OPTIONS, validateSeatPricing } from '@/modules/seating'
+import { THEATRE_TIME_ZONE, isWidgetUrl } from '@/modules/shows'
 
 import { contentAccess, fieldTheatreAdmins, theatreAdmins } from '../access/roles'
-import { codeField } from '../fields'
+import { RU_DATE_FIELD, RU_DATE_TIME, codeField } from '../fields'
 import {
   PERFORMANCES_SLUG,
   TICKET_TYPES_SLUG,
   guardPerformanceDelete,
   syncPerformanceSeating,
 } from '../hooks/inventorySync'
-
-const PLANS = [domAkteraPlan, domKulturyPlan]
+import { setPerformanceTitle } from '../hooks/performanceTitle'
 
 const dayTime = new Intl.DateTimeFormat('ru-RU', {
   timeZone: THEATRE_TIME_ZONE,
@@ -53,18 +52,37 @@ export const Performances: CollectionConfig = {
   labels: { singular: 'Показ', plural: 'Показы' },
   admin: {
     group: 'Афиша',
-    useAsTitle: 'code',
-    defaultColumns: ['code', 'show', 'startsAt', 'venue', '_status'],
+    useAsTitle: 'title',
+    defaultColumns: ['title', 'startsAt', 'venue', '_status'],
   },
   access: { ...contentAccess, delete: theatreAdmins },
   versions: { drafts: true, maxPerDoc: 30 },
   defaultSort: 'startsAt',
   hooks: {
     beforeValidate: [defaultCode],
+    beforeChange: [setPerformanceTitle],
     afterChange: [syncPerformanceSeating()],
-    beforeDelete: [guardPerformanceDelete],
+    beforeDelete: [guardPerformanceDelete()],
   },
   fields: [
+    {
+      name: 'title',
+      type: 'text',
+      label: 'Название',
+      admin: {
+        position: 'sidebar',
+        readOnly: true,
+        description: 'Собирается само: спектакль · дата и время · площадка.',
+      },
+    },
+    {
+      name: 'readiness',
+      type: 'ui',
+      admin: {
+        position: 'sidebar',
+        components: { Field: '/payload/components/performances/ReadinessPanel#ReadinessPanel' },
+      },
+    },
     codeField('Не меняется: на него ссылаются заказы и билеты. Пусто — заполнится сам.', {
       required: false,
       immutable: true,
@@ -84,8 +102,138 @@ export const Performances: CollectionConfig = {
       required: true,
       index: true,
       admin: {
-        date: { pickerAppearance: 'dayAndTime', timeFormat: 'HH:mm', timeIntervals: 15 },
+        date: RU_DATE_TIME,
+        components: RU_DATE_FIELD,
         description: 'Время — екатеринбургское (часовой пояс браузера должен совпадать).',
+      },
+    },
+    {
+      name: 'saleMode',
+      type: 'radio',
+      label: 'Как продаём билеты',
+      defaultValue: 'site',
+      options: [
+        { label: 'Продажа на сайте', value: 'site' },
+        { label: 'Виджет по ссылке', value: 'widget' },
+      ],
+      admin: {
+        layout: 'horizontal',
+        description:
+          '«Виджет по ссылке» — кнопка «Купить билет» на сайте откроет окно с виджетом билетной системы; схема зала и категории не нужны.',
+      },
+    },
+    {
+      name: 'widgetUrl',
+      type: 'text',
+      label: 'Ссылка на виджет',
+      validate: (
+        value: string | null | undefined,
+        { siblingData }: { siblingData?: { saleMode?: string | null } },
+      ) => {
+        if (siblingData?.saleMode !== 'widget') return true
+        if (!value?.trim()) return 'Вставьте ссылку на виджет'
+        return isWidgetUrl(value) || 'Нужна ссылка, начинающаяся с https://'
+      },
+      admin: {
+        condition: (_, siblingData) => siblingData?.saleMode === 'widget',
+        placeholder: 'https://…',
+        description: 'Адрес виджета продажи билетов на этот показ (из билетной системы).',
+      },
+    },
+    {
+      name: 'seating',
+      type: 'group',
+      label: 'Схема зала и цены мест',
+      access: { create: fieldTheatreAdmins, update: fieldTheatreAdmins },
+      admin: {
+        condition: (data) => data?.saleMode !== 'widget',
+        description:
+          'Выберите площадку — появится её зал. Выделите места и назначьте им ценовую зону. Только администратор театра.',
+      },
+      fields: [
+        {
+          name: 'planId',
+          type: 'select',
+          label: 'Схема',
+          options: HALL_PLAN_OPTIONS,
+          admin: {
+            description: 'Подставляется из площадки. Пусто — продажа по категориям без мест.',
+          },
+        },
+        {
+          name: 'pricesPlaceholder',
+          type: 'checkbox',
+          label: 'Цены не утверждены театром (на сайте — «предварительно»)',
+        },
+        {
+          name: 'pricing',
+          type: 'json',
+          label: 'Цены по схеме зала',
+          validate: (
+            value: unknown,
+            { siblingData }: { siblingData?: { planId?: string | null } },
+          ) => validateSeatPricing(value, siblingData?.planId),
+          admin: {
+            components: {
+              Field: {
+                path: '/payload/components/seating/SeatPricingField#SeatPricingField',
+                clientProps: {
+                  planPath: 'seating.planId',
+                  venuePath: 'venue',
+                  closedPath: 'seating.unavailableSeatIds',
+                  templates: true,
+                },
+              },
+            },
+          },
+        },
+        {
+          name: 'unavailableSeatIds',
+          type: 'text',
+          hasMany: true,
+          label: 'Закрытые места',
+          admin: {
+            hidden: true,
+            description: 'Отмечаются на схеме: «Закрыть с продажи».',
+          },
+        },
+      ],
+    },
+    {
+      // Вместимость показа без схемы зала (раньше — у спектакля: зависит от площадки, а не от
+      // спектакля). Даёт кнопку «Добавить входной билет на N мест» (CategoriesHint).
+      name: 'entrySeats',
+      type: 'number',
+      label: 'Мест на показ (без схемы зала)',
+      min: 1,
+      access: { create: fieldTheatreAdmins, update: fieldTheatreAdmins },
+      validate: (value: number | null | undefined) =>
+        value == null || Number.isInteger(value) || 'Укажите целое число',
+      admin: {
+        step: 1,
+        condition: (data) => data?.saleMode !== 'widget' && !data?.seating?.planId,
+        description:
+          'Сколько зрителей вмещает площадка на этом показе. Ниже появится кнопка «Добавить входной билет» на это число мест; цену задаёте в билете.',
+      },
+    },
+    {
+      name: 'ticketTypesHint',
+      type: 'ui',
+      admin: {
+        condition: (data) => data?.saleMode !== 'widget',
+        components: { Field: '/payload/components/tickets/CategoriesHint#CategoriesHint' },
+      },
+    },
+    {
+      name: 'ticketTypes',
+      type: 'join',
+      collection: TICKET_TYPES_SLUG,
+      on: 'performance',
+      label: 'Билеты (категории)',
+      admin: {
+        allowCreate: true,
+        defaultColumns: ['title', 'priceKopecks', 'capacity'],
+        condition: (data) => data?.saleMode !== 'widget',
       },
     },
     {
@@ -104,7 +252,7 @@ export const Performances: CollectionConfig = {
               type: 'date',
               label: 'Продажи с',
               access: { create: fieldTheatreAdmins, update: fieldTheatreAdmins },
-              admin: { date: { pickerAppearance: 'dayAndTime', timeFormat: 'HH:mm' } },
+              admin: { date: RU_DATE_TIME, components: RU_DATE_FIELD },
             },
             {
               name: 'salesEndAt',
@@ -112,69 +260,20 @@ export const Performances: CollectionConfig = {
               label: 'Продажи до',
               access: { create: fieldTheatreAdmins, update: fieldTheatreAdmins },
               admin: {
-                date: { pickerAppearance: 'dayAndTime', timeFormat: 'HH:mm' },
+                date: RU_DATE_TIME,
+                components: RU_DATE_FIELD,
                 description: 'Пусто — до начала показа.',
               },
             },
           ],
         },
-        {
-          name: 'seating',
-          type: 'group',
-          label: 'Схема зала',
-          access: { create: fieldTheatreAdmins, update: fieldTheatreAdmins },
-          fields: [
-            {
-              name: 'planId',
-              type: 'select',
-              label: 'Схема',
-              options: PLANS.map((p) => ({ value: p.id, label: p.title })),
-              admin: { description: 'Пусто — продажа по категориям без мест.' },
-            },
-            {
-              name: 'prices',
-              type: 'array',
-              label: 'Цены категорий мест',
-              admin: {
-                description: 'В копейках: 1 000 ₽ = 100000. Категория без цены не продаётся.',
-              },
-              fields: [
-                { name: 'categoryId', type: 'text', label: 'Категория', required: true },
-                {
-                  name: 'priceKopecks',
-                  type: 'number',
-                  label: 'Цена, коп.',
-                  required: true,
-                  min: 0,
-                  validate: (v: number | null | undefined) =>
-                    (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0) ||
-                    'Целое число копеек',
-                },
-              ],
-            },
-            {
-              name: 'pricesPlaceholder',
-              type: 'checkbox',
-              label: 'Цены не утверждены театром (на сайте — «предварительно»)',
-            },
-            {
-              name: 'unavailableSeatIds',
-              type: 'text',
-              hasMany: true,
-              label: 'Закрытые места',
-              admin: { description: 'Технические и снятые с продажи места, например «p-1-5».' },
-            },
-          ],
-        },
       ],
     },
+    // Другие даты этого спектакля: по строке «дата и время + площадка» → показы-черновики.
     {
-      name: 'ticketTypes',
-      type: 'join',
-      collection: TICKET_TYPES_SLUG,
-      on: 'performance',
-      label: 'Категории билетов',
-      admin: { defaultColumns: ['title', 'priceKopecks', 'capacity'] },
+      name: 'moreDates',
+      type: 'ui',
+      admin: { components: { Field: '/payload/components/performances/MoreDates#MoreDates' } },
     },
   ],
 }

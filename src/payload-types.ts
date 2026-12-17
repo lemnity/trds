@@ -69,8 +69,9 @@ export interface Config {
   collections: {
     shows: Show;
     performances: Performance;
-    venues: Venue;
     archive: Archive;
+    venues: Venue;
+    'seat-price-templates': SeatPriceTemplate;
     'ticket-types': TicketType;
     people: Person;
     news: News;
@@ -88,9 +89,6 @@ export interface Config {
     'payload-migrations': PayloadMigration;
   };
   collectionsJoins: {
-    shows: {
-      performances: 'performances';
-    };
     performances: {
       ticketTypes: 'ticket-types';
     };
@@ -98,8 +96,9 @@ export interface Config {
   collectionsSelect: {
     shows: ShowsSelect<false> | ShowsSelect<true>;
     performances: PerformancesSelect<false> | PerformancesSelect<true>;
-    venues: VenuesSelect<false> | VenuesSelect<true>;
     archive: ArchiveSelect<false> | ArchiveSelect<true>;
+    venues: VenuesSelect<false> | VenuesSelect<true>;
+    'seat-price-templates': SeatPriceTemplatesSelect<false> | SeatPriceTemplatesSelect<true>;
     'ticket-types': TicketTypesSelect<false> | TicketTypesSelect<true>;
     people: PeopleSelect<false> | PeopleSelect<true>;
     news: NewsSelect<false> | NewsSelect<true>;
@@ -172,28 +171,53 @@ export interface Show {
   premiere?: boolean | null;
   pushkinCard?: boolean | null;
   studentOffer?: boolean | null;
+  lead: string;
   /**
    * Новее — раньше в слайдере главной. Пусто — дата создания записи.
    */
   announcedAt?: string | null;
-  lead: string;
   /**
    * Новый абзац — через пустую строку.
    */
   description?: string | null;
+  /**
+   * Режиссёр, автор, художники, хореограф — на сайте идут первым блоком.
+   */
   credits?:
     | {
+        /**
+         * Так подпись будет выглядеть на странице спектакля.
+         */
         role: string;
         entries?:
           | {
+              /**
+               * Устарело: персонажей заводите в «Действующие лица и исполнители».
+               */
               character?: string | null;
               /**
-               * Несколько человек — состав в очередь.
+               * Можно выбрать нескольких.
                */
               people: (number | Person)[];
               id?: string | null;
             }[]
           | null;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * На сайте идут после создателей, карточками с фото.
+   */
+  cast?:
+    | {
+        /**
+         * Пусто — актёр без указания роли.
+         */
+        character?: string | null;
+        /**
+         * Несколько человек — играют в очередь.
+         */
+        people: (number | Person)[];
         id?: string | null;
       }[]
     | null;
@@ -210,9 +234,6 @@ export interface Show {
    * Только до загрузки файла в «Медиа»: https://static.tildacdn.com/… или /posters/…
    */
   coverUrl?: string | null;
-  /**
-   * Например «50% 85%». Пусто — точка фокуса из «Медиа».
-   */
   coverFocus?: string | null;
   /**
    * Нет — карточка берёт афишу.
@@ -222,6 +243,7 @@ export interface Show {
    * Только до загрузки файла в «Медиа»: https://static.tildacdn.com/… или /posters/…
    */
   previewUrl?: string | null;
+  galleryFiles?: (number | Media)[] | null;
   gallery?:
     | {
         image?: (number | null) | Media;
@@ -232,11 +254,6 @@ export interface Show {
         id?: string | null;
       }[]
     | null;
-  performances?: {
-    docs?: (number | Performance)[];
-    hasNextPage?: boolean;
-    totalDocs?: number;
-  };
   seo?: {
     title?: string | null;
     description?: string | null;
@@ -272,7 +289,23 @@ export interface Person {
   bio?: string | null;
   works?:
     | {
-        title: string;
+        /**
+         * Из афиши или архива. Нет в каталоге — заполните «Название» ниже.
+         */
+        show?:
+          | ({
+              relationTo: 'shows';
+              value: number | Show;
+            } | null)
+          | ({
+              relationTo: 'archive';
+              value: number | Archive;
+            } | null);
+        title?: string | null;
+        /**
+         * Например: «Тартюф». Пусто — если работа не актёрская.
+         */
+        character?: string | null;
         id?: string | null;
       }[]
     | null;
@@ -286,9 +319,9 @@ export interface Person {
    */
   slideUrl?: string | null;
   /**
-   * Показывать на странице «Руководство».
+   * В каком списке человек в админке. «Руководство» — ещё и на странице «Руководство» сайта. Можно несколько.
    */
-  leadership?: boolean | null;
+  groups?: ('actors' | 'creators' | 'leadership')[] | null;
   /**
    * Меньше — выше в списке.
    */
@@ -349,10 +382,80 @@ export interface Media {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "archive".
+ */
+export interface Archive {
+  id: number;
+  title: string;
+  /**
+   * Часть адреса: /shows/<адрес>. Пусто — заполнится из названия.
+   */
+  slug?: string | null;
+  genre?: string | null;
+  poster?: (number | null) | Media;
+  /**
+   * Только до загрузки файла в «Медиа»: https://static.tildacdn.com/… или /posters/…
+   */
+  posterUrl?: string | null;
+  /**
+   * Режиссёр, автор, художники, хореограф — на сайте идут первым блоком.
+   */
+  credits?:
+    | {
+        /**
+         * Так подпись будет выглядеть на странице спектакля.
+         */
+        role: string;
+        entries?:
+          | {
+              /**
+               * Устарело: персонажей заводите в «Действующие лица и исполнители».
+               */
+              character?: string | null;
+              /**
+               * Можно выбрать нескольких.
+               */
+              people: (number | Person)[];
+              id?: string | null;
+            }[]
+          | null;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * На сайте идут после создателей, карточками с фото.
+   */
+  cast?:
+    | {
+        /**
+         * Пусто — актёр без указания роли.
+         */
+        character?: string | null;
+        /**
+         * Несколько человек — играют в очередь.
+         */
+        people: (number | Person)[];
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * Меньше — выше в списке.
+   */
+  sortOrder?: number | null;
+  updatedAt: string;
+  createdAt: string;
+  _status?: ('draft' | 'published') | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "performances".
  */
 export interface Performance {
   id: number;
+  /**
+   * Собирается само: спектакль · дата и время · площадка.
+   */
+  title?: string | null;
   /**
    * Не меняется: на него ссылаются заказы и билеты. Пусто — заполнится сам.
    */
@@ -363,37 +466,51 @@ export interface Performance {
    * Время — екатеринбургское (часовой пояс браузера должен совпадать).
    */
   startsAt: string;
-  salesStartAt?: string | null;
   /**
-   * Пусто — до начала показа.
+   * «Виджет по ссылке» — кнопка «Купить билет» на сайте откроет окно с виджетом билетной системы; схема зала и категории не нужны.
    */
-  salesEndAt?: string | null;
+  saleMode?: ('site' | 'widget') | null;
+  /**
+   * Адрес виджета продажи билетов на этот показ (из билетной системы).
+   */
+  widgetUrl?: string | null;
+  /**
+   * Выберите площадку — появится её зал. Выделите места и назначьте им ценовую зону. Только администратор театра.
+   */
   seating?: {
     /**
-     * Пусто — продажа по категориям без мест.
+     * Подставляется из площадки. Пусто — продажа по категориям без мест.
      */
-    planId?: ('dom-aktera' | 'dom-kultury') | null;
-    /**
-     * В копейках: 1 000 ₽ = 100000. Категория без цены не продаётся.
-     */
-    prices?:
-      | {
-          categoryId: string;
-          priceKopecks: number;
-          id?: string | null;
-        }[]
-      | null;
+    planId?: ('dom-aktera' | 'dom-kultury' | 'belinskogo' | 'khlebozavod') | null;
     pricesPlaceholder?: boolean | null;
+    pricing?:
+      | {
+          [k: string]: unknown;
+        }
+      | unknown[]
+      | string
+      | number
+      | boolean
+      | null;
     /**
-     * Технические и снятые с продажи места, например «p-1-5».
+     * Отмечаются на схеме: «Закрыть с продажи».
      */
     unavailableSeatIds?: string[] | null;
   };
+  /**
+   * Сколько зрителей вмещает площадка на этом показе. Ниже появится кнопка «Добавить входной билет» на это число мест; цену задаёте в билете.
+   */
+  entrySeats?: number | null;
   ticketTypes?: {
     docs?: (number | TicketType)[];
     hasNextPage?: boolean;
     totalDocs?: number;
   };
+  salesStartAt?: string | null;
+  /**
+   * Пусто — до начала показа.
+   */
+  salesEndAt?: string | null;
   updatedAt: string;
   createdAt: string;
   _status?: ('draft' | 'published') | null;
@@ -413,6 +530,10 @@ export interface Venue {
   address: string;
   lat?: number | null;
   lon?: number | null;
+  /**
+   * Пусто — продажа по категориям без мест. Новые показы на площадке берут эту схему.
+   */
+  seatingPlanId?: ('dom-aktera' | 'dom-kultury' | 'belinskogo' | 'khlebozavod') | null;
   directions?: string | null;
   accessibilityNotes?: string | null;
   /**
@@ -429,7 +550,7 @@ export interface Venue {
   _status?: ('draft' | 'published') | null;
 }
 /**
- * Цены в копейках. Вместимость нельзя поставить ниже уже проданного и забронированного.
+ * Вместимость нельзя поставить ниже уже проданного и забронированного.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "ticket-types".
@@ -442,59 +563,45 @@ export interface TicketType {
    */
   code: string;
   title: string;
-  /**
-   * 1 000 ₽ = 100000
-   */
   priceKopecks: number;
   /**
    * Не ниже проданного и забронированного.
    */
   capacity: number;
   placeholder?: boolean | null;
+  /**
+   * Акционные билеты не возвращаются, кроме переноса/отмены спектакля, болезни зрителя или смерти близкого (ст. 52.1 Закона о культуре).
+   */
+  promo?: boolean | null;
   sortOrder?: number | null;
   updatedAt: string;
   createdAt: string;
 }
 /**
+ * Удобнее править в карточке площадки: «Схема зала и шаблоны цен».
+ *
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "archive".
+ * via the `definition` "seat-price-templates".
  */
-export interface Archive {
+export interface SeatPriceTemplate {
   id: number;
   title: string;
+  venue: number | Venue;
   /**
-   * Часть адреса: /shows/<адрес>. Пусто — заполнится из названия.
+   * Пусто — схема площадки.
    */
-  slug?: string | null;
-  genre?: string | null;
-  poster?: (number | null) | Media;
-  /**
-   * Только до загрузки файла в «Медиа»: https://static.tildacdn.com/… или /posters/…
-   */
-  posterUrl?: string | null;
-  credits?:
+  planId: 'dom-aktera' | 'dom-kultury' | 'belinskogo' | 'khlebozavod';
+  pricing?:
     | {
-        role: string;
-        entries?:
-          | {
-              character?: string | null;
-              /**
-               * Несколько человек — состав в очередь.
-               */
-              people: (number | Person)[];
-              id?: string | null;
-            }[]
-          | null;
-        id?: string | null;
-      }[]
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
     | null;
-  /**
-   * Меньше — выше в списке.
-   */
-  sortOrder?: number | null;
   updatedAt: string;
   createdAt: string;
-  _status?: ('draft' | 'published') | null;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -504,30 +611,50 @@ export interface News {
   id: number;
   title: string;
   /**
-   * Часть адреса: /shows/<адрес>. Пусто — заполнится из названия.
+   * Текст под заголовком в карточке.
    */
-  slug?: string | null;
-  tag: 'Премьера' | 'Анонс';
   summary: string;
+  tag: 'Премьера' | 'Анонс';
   /**
-   * Новый абзац — через пустую строку.
+   * Картинка карточки и шапка страницы новости. Горизонтальная, 16:9.
    */
-  body?: string | null;
   cover?: (number | null) | Media;
   /**
    * Только до загрузки файла в «Медиа»: https://static.tildacdn.com/… или /posters/…
    */
   coverUrl?: string | null;
   /**
-   * Куда ведёт карточка: «/shows/guests», «/afisha?kind=bar».
+   * Заголовки, жирный, списки, цитаты, ссылки — на панели сверху. В «＋»: фото и видео с компьютера, видео по ссылке (YouTube, VK, Rutube), кнопка-ссылка, линия. Файл можно и перетащить в текст.
    */
-  href: string;
-  publishedAt: string;
+  body?: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  } | null;
+  /**
+   * Страница спектакля или раздела: «/shows/guests», «/afisha». Если текст выше написан — не нужно.
+   */
+  href?: string | null;
   seo?: {
     title?: string | null;
     description?: string | null;
     image?: (number | null) | Media;
   };
+  publishedAt: string;
+  /**
+   * Часть адреса: /news/<адрес>. Пусто — заполнится из названия.
+   */
+  slug?: string | null;
   updatedAt: string;
   createdAt: string;
   _status?: ('draft' | 'published') | null;
@@ -539,20 +666,24 @@ export interface News {
 export interface Review {
   id: number;
   author: string;
-  /**
-   * Часть адреса: /shows/<адрес>. Пусто — заполнится из названия.
-   */
-  slug?: string | null;
   role: string;
   /**
-   * Дословная часть полного текста.
+   * Дословно, как прислал автор.
    */
-  lead: string;
   quote: string;
   /**
-   * Меньше — выше в списке.
+   * Одна яркая фраза из текста отзыва — крупным шрифтом на сайте. Скопируйте её из текста выше слово в слово.
    */
-  sortOrder?: number | null;
+  lead: string;
+  /**
+   * Отзыв появится и на странице этого спектакля. Пусто — отзыв о театре.
+   */
+  show?: (number | null) | Show;
+  /**
+   * Отзыв появится и на страницах этих людей. Можно выбрать нескольких.
+   */
+  people?: (number | Person)[] | null;
+  slug?: string | null;
   updatedAt: string;
   createdAt: string;
   _status?: ('draft' | 'published') | null;
@@ -591,6 +722,7 @@ export interface Page {
    * Новый абзац — через пустую строку.
    */
   body?: string | null;
+  photosFiles?: (number | Media)[] | null;
   photos?:
     | {
         image?: (number | null) | Media;
@@ -731,12 +863,16 @@ export interface PayloadLockedDocument {
         value: number | Performance;
       } | null)
     | ({
+        relationTo: 'archive';
+        value: number | Archive;
+      } | null)
+    | ({
         relationTo: 'venues';
         value: number | Venue;
       } | null)
     | ({
-        relationTo: 'archive';
-        value: number | Archive;
+        relationTo: 'seat-price-templates';
+        value: number | SeatPriceTemplate;
       } | null)
     | ({
         relationTo: 'ticket-types';
@@ -838,8 +974,8 @@ export interface ShowsSelect<T extends boolean = true> {
   premiere?: T;
   pushkinCard?: T;
   studentOffer?: T;
-  announcedAt?: T;
   lead?: T;
+  announcedAt?: T;
   description?: T;
   credits?:
     | T
@@ -854,6 +990,13 @@ export interface ShowsSelect<T extends boolean = true> {
             };
         id?: T;
       };
+  cast?:
+    | T
+    | {
+        character?: T;
+        people?: T;
+        id?: T;
+      };
   poster?: T;
   posterUrl?: T;
   cover?: T;
@@ -861,6 +1004,7 @@ export interface ShowsSelect<T extends boolean = true> {
   coverFocus?: T;
   preview?: T;
   previewUrl?: T;
+  galleryFiles?: T;
   gallery?:
     | T
     | {
@@ -868,7 +1012,6 @@ export interface ShowsSelect<T extends boolean = true> {
         imageUrl?: T;
         id?: T;
       };
-  performances?: T;
   seo?:
     | T
     | {
@@ -885,52 +1028,25 @@ export interface ShowsSelect<T extends boolean = true> {
  * via the `definition` "performances_select".
  */
 export interface PerformancesSelect<T extends boolean = true> {
+  title?: T;
   code?: T;
   show?: T;
   venue?: T;
   startsAt?: T;
-  salesStartAt?: T;
-  salesEndAt?: T;
+  saleMode?: T;
+  widgetUrl?: T;
   seating?:
     | T
     | {
         planId?: T;
-        prices?:
-          | T
-          | {
-              categoryId?: T;
-              priceKopecks?: T;
-              id?: T;
-            };
         pricesPlaceholder?: T;
+        pricing?: T;
         unavailableSeatIds?: T;
       };
+  entrySeats?: T;
   ticketTypes?: T;
-  updatedAt?: T;
-  createdAt?: T;
-  _status?: T;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "venues_select".
- */
-export interface VenuesSelect<T extends boolean = true> {
-  code?: T;
-  title?: T;
-  kind?: T;
-  address?: T;
-  lat?: T;
-  lon?: T;
-  directions?: T;
-  accessibilityNotes?: T;
-  sortOrder?: T;
-  seo?:
-    | T
-    | {
-        title?: T;
-        description?: T;
-        image?: T;
-      };
+  salesStartAt?: T;
+  salesEndAt?: T;
   updatedAt?: T;
   createdAt?: T;
   _status?: T;
@@ -958,10 +1074,55 @@ export interface ArchiveSelect<T extends boolean = true> {
             };
         id?: T;
       };
+  cast?:
+    | T
+    | {
+        character?: T;
+        people?: T;
+        id?: T;
+      };
   sortOrder?: T;
   updatedAt?: T;
   createdAt?: T;
   _status?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "venues_select".
+ */
+export interface VenuesSelect<T extends boolean = true> {
+  code?: T;
+  title?: T;
+  kind?: T;
+  address?: T;
+  lat?: T;
+  lon?: T;
+  seatingPlanId?: T;
+  directions?: T;
+  accessibilityNotes?: T;
+  sortOrder?: T;
+  seo?:
+    | T
+    | {
+        title?: T;
+        description?: T;
+        image?: T;
+      };
+  updatedAt?: T;
+  createdAt?: T;
+  _status?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "seat-price-templates_select".
+ */
+export interface SeatPriceTemplatesSelect<T extends boolean = true> {
+  title?: T;
+  venue?: T;
+  planId?: T;
+  pricing?: T;
+  updatedAt?: T;
+  createdAt?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -974,6 +1135,7 @@ export interface TicketTypesSelect<T extends boolean = true> {
   priceKopecks?: T;
   capacity?: T;
   placeholder?: T;
+  promo?: T;
   sortOrder?: T;
   updatedAt?: T;
   createdAt?: T;
@@ -992,7 +1154,9 @@ export interface PeopleSelect<T extends boolean = true> {
   works?:
     | T
     | {
+        show?: T;
         title?: T;
+        character?: T;
         id?: T;
       };
   quote?:
@@ -1003,7 +1167,7 @@ export interface PeopleSelect<T extends boolean = true> {
       };
   slide?: T;
   slideUrl?: T;
-  leadership?: T;
+  groups?: T;
   sortOrder?: T;
   source?: T;
   seo?:
@@ -1023,14 +1187,12 @@ export interface PeopleSelect<T extends boolean = true> {
  */
 export interface NewsSelect<T extends boolean = true> {
   title?: T;
-  slug?: T;
-  tag?: T;
   summary?: T;
-  body?: T;
+  tag?: T;
   cover?: T;
   coverUrl?: T;
+  body?: T;
   href?: T;
-  publishedAt?: T;
   seo?:
     | T
     | {
@@ -1038,6 +1200,8 @@ export interface NewsSelect<T extends boolean = true> {
         description?: T;
         image?: T;
       };
+  publishedAt?: T;
+  slug?: T;
   updatedAt?: T;
   createdAt?: T;
   _status?: T;
@@ -1048,11 +1212,12 @@ export interface NewsSelect<T extends boolean = true> {
  */
 export interface ReviewsSelect<T extends boolean = true> {
   author?: T;
-  slug?: T;
   role?: T;
-  lead?: T;
   quote?: T;
-  sortOrder?: T;
+  lead?: T;
+  show?: T;
+  people?: T;
+  slug?: T;
   updatedAt?: T;
   createdAt?: T;
   _status?: T;
@@ -1080,6 +1245,7 @@ export interface PagesSelect<T extends boolean = true> {
   slug?: T;
   lead?: T;
   body?: T;
+  photosFiles?: T;
   photos?:
     | T
     | {
@@ -1325,6 +1491,31 @@ export interface CollectionsWidget {
     [k: string]: unknown;
   };
   width: 'full';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "NewsVideoEmbedBlock".
+ */
+export interface NewsVideoEmbedBlock {
+  /**
+   * Скопируйте адрес страницы с видео из браузера.
+   */
+  url: string;
+  caption?: string | null;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'videoEmbed';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "NewsButtonBlock".
+ */
+export interface NewsButtonBlock {
+  label: string;
+  href: string;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'button';
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

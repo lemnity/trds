@@ -11,7 +11,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const { contacts } = await getSiteContent()
   return {
     alternates: { canonical: '/contacts' },
-    title: 'Контакты',
+    title: 'Контакты и адрес театра',
     description: `Модный театр TURDUS: ${contacts.phone.display}, ${contacts.email}, ${contacts.office.short}.`,
   }
 }

@@ -28,6 +28,7 @@ import {
 import { quoteSeats } from '@/modules/seating'
 import { formatRub } from '@/lib/money'
 import { applyBonus } from '@/modules/loyalty'
+import { ticketsTelegram } from '@/modules/content'
 import type { SalePerformance } from '@/modules/shows'
 
 import { IS_STATIC_PREVIEW } from '../auth/session'
@@ -40,7 +41,6 @@ import { newCheckoutKey, submitCheckout } from './checkout-api'
 type Props = {
   performance: SalePerformance
   backHref: string
-  fallbackUrl: string
 }
 
 const noopSubscribe = () => () => {}
@@ -97,7 +97,7 @@ type Submission =
  * Оформление: выбор приходит из адреса, но суммы и доступность пересчитываются заново
  * по данным показа — параметрам ссылки не доверяем (rules.md §3).
  */
-export function CheckoutView({ performance, backHref, fallbackUrl }: Props) {
+export function CheckoutView({ performance, backHref }: Props) {
   const params = useSearchParams()
   const pathname = usePathname()
   const nameRef = useRef<HTMLInputElement>(null)
@@ -378,10 +378,10 @@ export function CheckoutView({ performance, backHref, fallbackUrl }: Props) {
                   : 'Оплата на сайте ещё не подключена'}
               </p>
               <p>
-                Мы подключаем банк театра. Места не забронированы, деньги не списаны. Купить билет
-                сейчас можно на{' '}
-                <a href={fallbackUrl} rel="noopener">
-                  текущем сайте театра
+                Мы подключаем банк театра. Места не забронированы, деньги не списаны. Билет без
+                комиссии забронируют в Telegram театра:{' '}
+                <a href={ticketsTelegram.href} target="_blank" rel="noopener noreferrer">
+                  {ticketsTelegram.handle}
                 </a>
                 .
               </p>
