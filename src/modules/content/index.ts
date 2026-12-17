@@ -1,3 +1,15 @@
+import type { RichTextState } from './richText'
+import { schoolPrograms } from './school-programs'
+
+/**
+ * Файл из `public/` (фото школы, перенесённые с Тильды 09.12.2026): на GitHub Pages нужен префикс
+ * basePath — next/image сам его к локальному адресу не добавляет (как publicAsset в demo-data).
+ */
+const asset = (path: string) => `${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}${path}`
+
+export { videoEmbedUrl } from './embed'
+export * from './school-programs'
+
 /**
  * Редакционный контент главной до подключения CMS (T-022). Источник — публичный сайт
  * театра teatrturdus.ru (14–15.10.2026): тексты раздела «Команда», анонсы спектаклей.
@@ -9,11 +21,23 @@ export type NewsItem = {
   tag: 'Премьера' | 'Анонс'
   title: string
   summary: string
+  /** Куда ведёт карточка: страница новости (если есть текст) или ссылка из CMS. */
   href: string
   imageUrl: string
+  /** Текст страницы новости из визуального редактора; нет — у новости нет своей страницы. */
+  body?: RichTextState
+  /** Дата публикации (YYYY-MM-DD). */
+  publishedAt?: string
 }
 
-export type Partner = { name: string; role: string }
+export type Partner = {
+  name: string
+  role: string
+  /** Логотип: файл из «Медиа» в админке, иначе — из public/partners. Нет — выводится название. */
+  logoUrl?: string
+  /** Официальный сайт партнёра. */
+  url?: string
+}
 
 export const aboutTheatre = {
   title: 'О театре',
@@ -25,9 +49,9 @@ export const aboutTheatre = {
     'У нас нет границ и условностей. Мы готовы создавать постановки и адаптировать пьесы, художественные литературные произведения, отвечающие нашим идеям, и соответствовать современным веяниям.',
   ],
   photos: [
-    'https://static.tildacdn.com/tild6230-3061-4034-a235-633063333137/025_20210911_Toli_Br.jpg',
-    'https://static.tildacdn.com/tild6439-6532-4331-b264-306333396266/ph_190125-10.jpg',
-    'https://static.tildacdn.com/tild6561-3461-4937-b538-313039316465/ph_190125-26.jpg',
+    asset('/legacy/623030614034-025-20210911-toli-br.webp'),
+    asset('/legacy/643965324331-ph-190125-10.webp'),
+    asset('/legacy/656134614937-ph-190125-26.webp'),
   ],
 }
 
@@ -48,7 +72,7 @@ export const news: NewsItem[] = [
     summary:
       'Столкновение великих пьес Уильяма Шекспира с сегодняшним днем — карнавал, площадной буфф и бешеная энергия в лофте «Батон» на Хлебозаводе №6.',
     href: '/shows/shakespeare',
-    imageUrl: 'https://static.tildacdn.com/tild6131-6230-4138-b262-343166333939/__1242800.jpg',
+    imageUrl: asset('/legacy/613162304138-1242800.webp'),
   },
   {
     id: 'playapt-premiere',
@@ -57,8 +81,7 @@ export const news: NewsItem[] = [
     summary:
       'Впервые в Екатеринбурге спектакль пройдет не в театральном зале, а в реальной квартире: «История одной девочки» по пьесе Елены Руссу.',
     href: '/shows/playapt',
-    imageUrl:
-      'https://static.tildacdn.com/tild3961-3634-4164-a434-643435313665/_2026-08-04_15131423.png',
+    imageUrl: asset('/legacy/396136344164-2026-08-04-15131423.webp'),
   },
   {
     id: 'bar-thursdays',
@@ -67,8 +90,7 @@ export const news: NewsItem[] = [
     summary:
       'Рассадка за столиками, сцена — везде: «Секс в большом баре 2.0», «Полёт нормальный» и кабаре Вертинского в баре «Дом Культуры».',
     href: '/afisha?kind=bar',
-    imageUrl:
-      'https://static.tildacdn.com/tild3637-6664-4735-b931-653665393233/_2026-10-14_05075963.png',
+    imageUrl: asset('/legacy/363766644735-2026-10-14-05075963.webp'),
   },
   {
     id: 'facetoface',
@@ -77,8 +99,7 @@ export const news: NewsItem[] = [
     summary:
       'Пара конвертов, несколько вопросов и немного смелости — всё, что нужно, чтобы увидеть человека по-настоящему.',
     href: '/shows/facetoface',
-    imageUrl:
-      'https://static.tildacdn.com/tild3736-6163-4331-b561-383632393531/_2026-01-04_16544228.png',
+    imageUrl: asset('/legacy/373661634331-2026-01-04-16544228.webp'),
   },
 ]
 
@@ -101,6 +122,16 @@ export const contacts = {
     { name: 'ВКонтакте', handle: 'turdustheater', href: 'https://vk.com/turdustheater' },
     { name: 'MAX', handle: 'Театр TURDUS', href: 'https://max.ru/id660402643447_biz' },
   ],
+}
+
+/**
+ * Билеты без комиссии — через Telegram театра, как кнопка «Купить билеты без комиссии» на
+ * teatrturdus.ru (12.12.2026): запасной путь, когда на показ нет виджета или продажа не открыта.
+ */
+export const ticketsTelegram = {
+  label: 'Купить без комиссии в Telegram',
+  handle: '@artyom_aksen',
+  href: 'https://t.me/artyom_aksen',
 }
 
 /** Письмо в театр с готовой темой. */
@@ -127,27 +158,63 @@ export const corporate = {
     href: 'https://telegram.me/artyom_aksen',
   },
   photos: [
-    'https://static.tildacdn.com/tild3336-3435-4138-a439-656331626435/WhatsApp_Image_2024-.jpeg',
-    'https://static.tildacdn.com/tild3635-3634-4739-b866-633638303366/WhatsApp_Image_2024-.jpeg',
-    'https://static.tildacdn.com/tild6135-3530-4135-a363-643430363164/WhatsApp_Image_2024-.jpeg',
-    'https://static.tildacdn.com/tild3332-6262-4935-b134-326530353633/WhatsApp_Image_2024-.jpeg',
-    'https://static.tildacdn.com/tild6366-3963-4665-b936-366232643663/WhatsApp_Image_2024-.jpeg',
-    'https://static.tildacdn.com/tild6130-3230-4332-b934-646437326538/WhatsApp_Image_2024-.jpeg',
-    'https://static.tildacdn.com/tild3166-3630-4531-a364-343538393466/IMG_153_Varzegov_23_.jpg',
-    'https://static.tildacdn.com/tild3637-3936-4136-a165-316239393638/IMG_079_Varzegov_23_.jpg',
+    asset('/legacy/333634354138-whatsapp-image-2024.webp'),
+    asset('/legacy/363536344739-whatsapp-image-2024.webp'),
+    asset('/legacy/613535304135-whatsapp-image-2024.webp'),
+    asset('/legacy/333262624935-whatsapp-image-2024.webp'),
+    asset('/legacy/636639634665-whatsapp-image-2024.webp'),
+    asset('/legacy/613032304332-whatsapp-image-2024.webp'),
+    asset('/legacy/316636304531-img-153-varzegov-23.webp'),
+    asset('/legacy/363739364136-img-079-varzegov-23.webp'),
   ],
 }
 
 /** Партнёры и площадки, упомянутые на сайте театра. Список и логотипы подтверждает театр. */
 export const partners: Partner[] = [
+  {
+    name: 'О’СМЫСЛЕ.ЕКБ',
+    role: 'Медиапартнёр',
+    // Логотип из подвала teatrturdus.ru (белый — здесь перекрашен в тёмный), 09.12.2026.
+    logoUrl: '/partners/o-smysle-ekb.png',
+  },
   { name: 'Бар «Дом Культуры»', role: 'Площадка' },
-  { name: 'Лофт «Батон», Хлебозавод №6', role: 'Площадка' },
-  { name: 'Ресторан «Высота 5642»', role: 'Площадка' },
+  {
+    name: 'Лофт «Батон», Хлебозавод №6',
+    role: 'Площадка',
+    // Лофт «БатонБетон» — площадка креативного кластера; логотип кластера с xlebozavod6.ru (09.12.2026).
+    logoUrl: '/partners/khlebozavod-6.png',
+    url: 'https://xlebozavod6.ru/',
+  },
+  {
+    name: 'Ресторан «Высота 5642»',
+    role: 'Площадка',
+    // Логотип с официального сайта vysota-5642.ru (09.12.2026).
+    logoUrl: '/partners/vysota-5642.svg',
+    url: 'https://vysota-5642.ru/',
+  },
   { name: 'Ресторан «Ле Бург»', role: 'Площадка' },
-  { name: 'Отель «Центральный»', role: 'Площадка' },
-  { name: 'Дом актёра', role: 'Площадка' },
+  {
+    name: 'Отель «Центральный»',
+    role: 'Площадка',
+    // Отель сети USTA Hotels: своего логотипа нет, в шапке hotelcentr.ru — логотип сети (09.12.2026).
+    logoUrl: '/partners/usta-hotels.png',
+    url: 'https://hotelcentr.ru/',
+  },
+  {
+    name: 'Дом актёра',
+    role: 'Площадка',
+    // Логотип с domaktera.ru (Свердловское отделение СТД РФ); там он белый — здесь перекрашен в тёмный.
+    logoUrl: '/partners/dom-aktera.png',
+    url: 'https://www.domaktera.ru/',
+  },
   { name: 'No?So', role: 'Костюмы' },
-  { name: 'Фонд «Искусство, наука и спорт»', role: 'Программа «Особый взгляд»' },
+  {
+    name: 'Фонд «Искусство, наука и спорт»',
+    role: 'Программа «Особый взгляд»',
+    // Логотип с официального сайта фонда (шапка artscienceandsport.com, 09.12.2026).
+    logoUrl: '/partners/iskusstvo-nauka-sport.png',
+    url: 'https://www.artscienceandsport.com/',
+  },
   { name: 'АНО «Ген Гуманизма»', role: 'Организационная поддержка' },
   { name: 'Студия Fontanta Lanta', role: 'Творческий партнёр' },
 ]
@@ -174,12 +241,16 @@ export const leadership: Leader[] = [
   },
 ]
 
+/** Работа в биографии: спектакль из каталога (со ссылкой, если идёт в афише) или чужая постановка. */
+export type BioWork = { title: string; href?: string; character?: string }
+export type PersonBio = { title: string; paragraphs: string[]; works?: BioWork[]; source: string }
+
+const titles = (list: string[]): BioWork[] => list.map((title) => ({ title }))
+
 /**
  * Биографии людей театра — дословно со страницы teatrturdus.ru/theatre-school (16.10.2026),
  * где они представлены как педагоги «Актёрской школы». Ключ — адрес страницы человека.
  */
-export type PersonBio = { title: string; paragraphs: string[]; works?: string[]; source: string }
-
 export const personBios: Record<string, PersonBio> = {
   'artem-aksenov': {
     title: 'Художественный руководитель и режиссёр курса «Актёрской школы»',
@@ -187,7 +258,7 @@ export const personBios: Record<string, PersonBio> = {
       'Выпускник ЕГТИ.',
       'Член Союза театральных деятелей Российской Федерации. Актёр Свердловской государственной детской филармонии. Режиссёр. Продюсер.',
     ],
-    works: [
+    works: titles([
       '«Ромео и Джульетта» (на языке оригинала), У. Шекспир',
       '«Сон в летнюю ночь» (на языке оригинала), У. Шекспир',
       '«Женитьба», Н. Гоголь',
@@ -201,7 +272,7 @@ export const personBios: Record<string, PersonBio> = {
       'Иммерсивный спектакль «Не ходите в гости...» по рассказам Чехова',
       'Спектакль-автофикшн «В бананово-лимонном Сингапуре»',
       '«Муж для Памелы», Д. Патрик',
-    ],
+    ]),
     source: 'teatrturdus.ru/theatre-school',
   },
   'marina-shuranova': {
@@ -296,7 +367,7 @@ export const school = {
         'Выпускник ЕГТИ.',
         'Член Союза театральных деятелей Российской Федерации. Актёр Свердловской государственной детской филармонии. Режиссёр. Продюсер.',
       ],
-      works: personBios['artem-aksenov']!.works,
+      works: personBios['artem-aksenov']!.works?.map((work) => work.title),
     },
     {
       slug: 'larisa-vavilova',
@@ -338,174 +409,153 @@ export const school = {
     {
       title: 'Ромео и Джульетта',
       photos: [
-        'https://static.tildacdn.com/tild6564-3239-4436-b663-396532343464/2019-08-19_213355_2_.jpg',
-        'https://static.tildacdn.com/tild6466-6663-4462-b738-343162313633/2019-08-192021335520.JPG',
-        'https://static.tildacdn.com/tild3064-3961-4763-a339-643762336532/2019-08-1920213355.JPG',
-        'https://static.tildacdn.com/tild3939-3535-4234-b334-313036323238/003_2017-01-08_15-24.jpg',
+        asset('/school/8bcb5d-2019-08-19_213355_2_.webp'),
+        asset('/school/59c8a1-2019-08-192021335520.webp'),
+        asset('/school/e1158a-2019-08-1920213355.webp'),
+        asset('/school/bac92b-003_2017-01-08_15-24.webp'),
       ],
     },
     {
       title: 'Сон в летнюю ночь',
       photos: [
-        'https://static.tildacdn.com/tild3765-3966-4331-a662-333732633538/2020-03-1820233108.JPG',
-        'https://static.tildacdn.com/tild6136-3137-4539-b232-373666626331/2020-03-1820233110.JPG',
-        'https://static.tildacdn.com/tild3934-3032-4764-a265-333133376661/2020-03-182023311420.JPG',
-        'https://static.tildacdn.com/tild3964-3533-4363-a461-383962333031/2020-03-1920000327.JPG',
+        asset('/school/6e03a1-2020-03-1820233108.webp'),
+        asset('/school/9cc432-2020-03-1820233110.webp'),
+        asset('/school/6e0d3e-2020-03-182023311420.webp'),
+        asset('/school/1587b7-2020-03-1920000327.webp'),
       ],
     },
     {
       title: 'Женитьба',
       photos: [
-        'https://static.tildacdn.com/tild3334-6265-4463-a631-303561313263/2018-05-20_185754_1.jpg',
-        'https://static.tildacdn.com/tild3166-3236-4764-b262-336365663937/2018-04-1820004120.JPG',
-        'https://static.tildacdn.com/tild3766-6563-4331-a366-663637336237/2018-01-162001234520.JPG',
-        'https://static.tildacdn.com/tild3836-3961-4565-a130-316466346332/FNoh_G-WBkQr9AE4FGT6.jpg',
+        asset('/school/dd7cbc-2018-05-20_185754_1.webp'),
+        asset('/school/ee58dd-2018-04-1820004120.webp'),
+        asset('/school/e84d5f-2018-01-162001234520.webp'),
+        asset('/school/822d05-fnoh_g-wbkqr9ae4fgt6.webp'),
       ],
     },
     {
       title: 'Загадочные письма',
       photos: [
-        'https://static.tildacdn.com/tild3536-3163-4564-a633-373036613461/2019-08-19_211722_1.jpg',
-        'https://static.tildacdn.com/tild6466-3563-4866-b334-366633646337/WhatsApp_Image_2022-.jpg',
-        'https://static.tildacdn.com/tild3166-3933-4834-a632-303138383232/WhatsApp_Image_2022-.jpeg',
-        'https://static.tildacdn.com/tild3333-3337-4962-b339-333133333565/WhatsApp_Image_2022-.jpg',
+        asset('/school/f5ab89-2019-08-19_211722_1.webp'),
+        asset('/school/c3cc09-whatsapp_image_2022.webp'),
+        asset('/school/aea35a-whatsapp_image_2022.webp'),
+        asset('/school/266ce2-whatsapp_image_2022.webp'),
       ],
     },
     {
       title: 'Кровать, леди и джентльмены',
       photos: [
-        'https://static.tildacdn.com/tild6266-3034-4739-b063-316533313236/2020-01-05_224611.JPG',
-        'https://static.tildacdn.com/tild6434-3963-4237-b864-346363393238/2018-10-31_210724.JPG',
-        'https://static.tildacdn.com/tild6434-6532-4662-b739-306534363463/2020-01-05_224614.JPG',
-        'https://static.tildacdn.com/tild6636-3835-4361-b534-396466383635/2018-10-31_174346.JPG',
+        asset('/school/7f9496-2020-01-05_224611.webp'),
+        asset('/school/2dcb98-2018-10-31_210724.webp'),
+        asset('/school/32dff3-2020-01-05_224614.webp'),
+        asset('/school/bf1d7f-2018-10-31_174346.webp'),
       ],
     },
     {
       title: 'Федра',
       photos: [
-        'https://static.tildacdn.com/tild3461-6564-4663-b937-333430366436/ph_200225_AksenovThe.jpg',
-        'https://static.tildacdn.com/tild6531-6631-4637-b164-386466623939/ph_200225_AksenovThe.jpg',
-        'https://static.tildacdn.com/tild6139-3632-4665-b735-633031653265/ph_200225_AksenovThe.jpg',
-        'https://static.tildacdn.com/tild6437-6235-4462-b334-613066383332/ph_200225_AksenovThe.jpg',
+        asset('/school/67a3bb-ph_200225_aksenovthe.webp'),
+        asset('/school/72f438-ph_200225_aksenovthe.webp'),
+        asset('/school/5a48ba-ph_200225_aksenovthe.webp'),
+        asset('/school/d5078f-ph_200225_aksenovthe.webp'),
       ],
     },
     {
       title: '8 любящих женщин',
       photos: [
-        'https://static.tildacdn.com/tild6238-3233-4437-a439-646536373739/ph_190125-131.jpg',
-        'https://static.tildacdn.com/tild3536-6237-4439-b663-663632386534/prW7AAw24dq0isAPNCCP.jpg',
-        'https://static.tildacdn.com/tild6363-3438-4039-b363-313735323239/iDPad7Bfb2882S000Wiq.jpg',
-        'https://static.tildacdn.com/tild3466-3431-4363-a461-373839393435/2020-01-2420184915.JPG',
+        asset('/school/777903-ph_190125-131.webp'),
+        asset('/school/e775b1-prw7aaw24dq0isapnccp.webp'),
+        asset('/school/827ef6-idpad7bfb2882s000wiq.webp'),
+        asset('/school/07e5c5-2020-01-2420184915.webp'),
       ],
     },
     {
       title: 'Тартюф',
       photos: [
-        'https://static.tildacdn.com/tild3439-6235-4430-b461-646665363961/2019-07-2820032654.JPG',
-        'https://static.tildacdn.com/tild3038-3761-4061-b339-653737333938/2019-06-12_012212_1_.jpg',
-        'https://static.tildacdn.com/tild6462-6534-4737-a435-393130386263/2019-09-30_200230.jpeg',
-        'https://static.tildacdn.com/tild3861-3734-4833-b431-343035616332/2019-09-29_145148_1_.jpg',
+        asset('/school/f2607f-2019-07-2820032654.webp'),
+        asset('/school/1723fa-2019-06-12_012212_1_.webp'),
+        asset('/school/2df532-2019-09-30_200230.webp'),
+        asset('/school/aec814-2019-09-29_145148_1_.webp'),
       ],
     },
     {
       title: 'Обыкновенное чудо',
       photos: [
-        'https://static.tildacdn.com/tild3331-6535-4463-a531-336365343835/BeregFILM_01-11_-169.jpg',
-        'https://static.tildacdn.com/tild6338-6362-4332-b030-383337323765/2019-11-0120221239.JPG',
-        'https://static.tildacdn.com/tild6566-3836-4864-a234-363836616366/BeregFILM_01-11_-195.jpg',
-        'https://static.tildacdn.com/tild6265-3766-4638-b930-666166366130/BeregFILM_01-11_-305.jpg',
+        asset('/school/1e54dc-beregfilm_01-11_-169.webp'),
+        asset('/school/1e4978-2019-11-0120221239.webp'),
+        asset('/school/9e6cdf-beregfilm_01-11_-195.webp'),
+        asset('/school/901aae-beregfilm_01-11_-305.webp'),
       ],
     },
     {
       title: 'Невстреча',
       photos: [
-        'https://static.tildacdn.com/tild3134-3261-4365-b962-386666386561/2020-12-1420122903.JPG',
-        'https://static.tildacdn.com/tild3463-3066-4135-b832-666133376465/2020-12-1420154829.JPG',
-        'https://static.tildacdn.com/tild6266-3536-4339-a266-323161336132/2020-10-09_142822_1.jpeg',
-        'https://static.tildacdn.com/tild3232-3165-4338-b561-313466646234/2020-12-1420154830.JPG',
+        asset('/school/9deea1-2020-12-1420122903.webp'),
+        asset('/school/c84708-2020-12-1420154829.webp'),
+        asset('/school/ee3004-2020-10-09_142822_1.webp'),
+        asset('/school/6ca9da-2020-12-1420154830.webp'),
       ],
     },
     {
       title: 'Не ходите в гости к незнакомцам',
       photos: [
-        'https://static.tildacdn.com/tild3265-3566-4361-b438-316464346434/iIDfugXQnMY-ZZZRHqlJ.jpg',
-        'https://static.tildacdn.com/tild6135-3931-4365-b434-383661303835/9d3bTuWbWebkNwduYNhV.jpg',
-        'https://static.tildacdn.com/tild3863-3737-4037-b833-613034613962/ofTNtMsLsJK6g9o2VnjA.jpg',
-        'https://static.tildacdn.com/tild6366-3938-4837-b030-373531376164/FdsjZZnEK516LlgihV74.jpg',
+        asset('/school/7a1ba4-iidfugxqnmy-zzzrhqlj.webp'),
+        asset('/school/cede35-9d3btuwbwebknwduynhv.webp'),
+        asset('/school/3b22e9-oftntmslsjk6g9o2vnja.webp'),
+        asset('/school/13e1a9-fdsjzznek516llgihv74.webp'),
       ],
     },
     {
       title: 'В бананово-лимонном Сингапуре',
       photos: [
-        'https://static.tildacdn.com/tild3030-6631-4364-a565-613031646361/PRVL1790.JPG',
-        'https://static.tildacdn.com/tild6262-3564-4364-b033-663861326365/PRVL1758.JPG',
-        'https://static.tildacdn.com/tild6131-3939-4635-b335-336164323739/PRVL1767.JPG',
-        'https://static.tildacdn.com/tild3630-6436-4537-b836-313836356232/PRVL1782.JPG',
+        asset('/school/f439f5-prvl1790.webp'),
+        asset('/school/f58c5b-prvl1758.webp'),
+        asset('/school/2e1629-prvl1767.webp'),
+        asset('/school/9eadcd-prvl1782.webp'),
       ],
     },
     {
       title: 'Муж для Памелы',
       photos: [
-        'https://static.tildacdn.com/tild3566-3638-4363-b464-333734373464/WhatsApp_Image_2022-.jpg',
-        'https://static.tildacdn.com/tild6561-3563-4338-b366-363939656263/WhatsApp_Image_2022-.jpg',
-        'https://static.tildacdn.com/tild6133-3633-4661-b866-616437343864/WhatsApp_Image_2022-.jpeg',
-        'https://static.tildacdn.com/tild6665-3263-4230-b736-346632353562/WhatsApp_Image_2022-.jpg',
+        asset('/school/4876a8-whatsapp_image_2022.webp'),
+        asset('/school/82c40f-whatsapp_image_2022.webp'),
+        asset('/school/06d2cb-whatsapp_image_2022.webp'),
+        asset('/school/26eb12-whatsapp_image_2022.webp'),
       ],
     },
     {
       title: 'Пока она умирала',
       photos: [
-        'https://static.tildacdn.com/tild3234-3535-4565-a639-333037363731/H56A5425_.jpg',
-        'https://static.tildacdn.com/tild6330-3337-4339-a637-646336383335/H56A5518_.jpg',
-        'https://static.tildacdn.com/tild6437-6435-4330-a566-383533646162/H56A5374_.jpg',
-        'https://static.tildacdn.com/tild6232-3330-4063-b664-623731323164/H56A5339_.jpg',
+        asset('/school/8b336c-h56a5425_.webp'),
+        asset('/school/352dfa-h56a5518_.webp'),
+        asset('/school/407da1-h56a5374_.webp'),
+        asset('/school/2df45f-h56a5339_.webp'),
       ],
     },
   ],
   /** «Фотографии с прогонов и репетиций». */
   rehearsalPhotos: [
-    'https://static.tildacdn.com/tild6638-3863-4238-a135-653263393231/2019-09-20_140753.JPG',
-    'https://static.tildacdn.com/tild6531-6438-4265-a330-616230386636/2019-10-11_214124.JPG',
-    'https://static.tildacdn.com/tild6163-3365-4265-b633-666261643837/2019-10-14_212343.JPG',
-    'https://static.tildacdn.com/tild3263-3831-4638-b666-386538666537/2019-10-21_170655.JPG',
-    'https://static.tildacdn.com/tild3961-6136-4532-b134-333538646666/2019-10-29_040631.JPG',
-    'https://static.tildacdn.com/tild3937-3466-4736-b839-346632303939/2019-11-20_185415.JPG',
-    'https://static.tildacdn.com/tild3633-3665-4763-a565-356638653436/2019-12-20_131433.JPG',
-    'https://static.tildacdn.com/tild3834-3935-4863-a439-333034613835/2020-01-05_202605.JPG',
-    'https://static.tildacdn.com/tild3338-3833-4361-b330-373562306462/2020-02-25_194052.JPG',
-    'https://static.tildacdn.com/tild6566-3937-4534-b738-653636306331/2021-02-21_165627.JPG',
-    'https://static.tildacdn.com/tild3734-3263-4431-a231-303064383537/2021-02-21_171811.JPG',
-    'https://static.tildacdn.com/tild3463-6131-4536-b865-386539323461/BeregFILM_01-11_-11.jpg',
+    asset('/school/3c7b07-2019-09-20_140753.webp'),
+    asset('/school/7508f8-2019-10-11_214124.webp'),
+    asset('/school/2a9668-2019-10-14_212343.webp'),
+    asset('/school/cc61ac-2019-10-21_170655.webp'),
+    asset('/school/786de6-2019-10-29_040631.webp'),
+    asset('/school/a0ead0-2019-11-20_185415.webp'),
+    asset('/school/e7bd94-2019-12-20_131433.webp'),
+    asset('/school/77b49a-2020-01-05_202605.webp'),
+    asset('/school/36a10d-2020-02-25_194052.webp'),
+    asset('/school/ca755a-2021-02-21_165627.webp'),
+    asset('/school/f55ad9-2021-02-21_171811.webp'),
+    asset('/school/b60d59-beregfilm_01-11_-11.webp'),
   ],
-  heroPhoto:
-    'https://static.tildacdn.com/tild6266-6535-4363-b831-366332323033/2020-02-25_205642.JPG',
-  /** Другие программы театра (teatrturdus.ru/school) — пока на старом сайте. */
-  otherPrograms: [
-    {
-      audience: 'Детям',
-      title: 'Актёрская школа от 5 лет',
-      text: 'Участие в московских кастингах, портфолио, визитка, занесение в Московскую и Екатеринбургскую базу актеров. Два раза в год участие в профессиональных спектаклях.',
-      href: 'https://teatrturdus.ru/acting-school',
-    },
-    {
-      audience: 'Детям',
-      title: 'Курсы актёрского мастерства и речи от 3 лет',
-      text: 'Актерское мастерство поможет стать ребёнку уверенней и более свободным в общении с любой аудиторией.',
-      href: 'https://teatrturdus.ru/kurs-kids',
-    },
-    {
-      audience: 'Взрослым',
-      title: 'Техника речи. Публичное выступление. Коммуникация',
-      text: 'Научитесь владеть своим голосом. Говорить много, долго и не уставать. А самое главное — вы полюбите выступать и будете это делать на высшем уровне.',
-      href: 'https://teatrturdus.ru/kurs1',
-    },
-    {
-      audience: 'Студентам',
-      title: 'Студенческий театр «Имени и Отчества»',
-      text: 'Для студентов учебных заведений. Коллектив единомышленников студентов УрГАХУ.',
-      href: 'https://teatrturdus.ru/imenistud',
-    },
-  ],
+  heroPhoto: asset('/school/6a0fe5-2020-02-25_205642.webp'),
+  /** Другие программы театра — свои страницы /school/<slug> (`schoolPrograms`). */
+  otherPrograms: schoolPrograms.map((p) => ({
+    audience: p.audience,
+    title: p.title,
+    text: p.cardText,
+    href: `/school/${p.slug}`,
+  })),
   reviews: [
     {
       author: 'Валерий Богинский',
@@ -613,10 +663,30 @@ export const legalDocuments: LegalDocument[] = [
  * Отзыв о театре: текст дословно, автор и его роль — как в материалах заказчика.
  * `lead` — выдержка для крупного набора, дословная часть `quote` (проверяет тест).
  */
-export type Review = { id: string; quote: string; lead: string; author: string; role: string }
+export type Review = {
+  id: string
+  quote: string
+  lead: string
+  author: string
+  role: string
+  /** Спектакль, о котором отзыв: отзыв выводится и на его странице. */
+  showSlug?: string
+  /** Люди, о которых отзыв: отзыв выводится и на их страницах. */
+  personSlugs?: string[]
+}
 
 // Отзывы переданы заказчиком изображениями 15.10.2026; текст перенесён дословно.
 export const reviews: Review[] = [
+  // Прислан заказчиком текстом 09.12.2026, дословно.
+  {
+    id: 'sapon',
+    lead: 'это тот случай, когда искусство очищает душу!',
+    quote:
+      'Спектакль получился очень цельным и очень актуальным. Хореография и пластика раскрывают и добавляют глубины образам. При чем хотелось бы отметить, что сложно выделить одного актера, по моим ощущениям они все взаимодействуют в унисон  на общий результат. Раскольников -красавчик! Психологически держал зрителя весь спектакль. Классный замысел режиссера, это не банальный  пересказ классики, а современное прочтение после которого на многие вещи хочется взглянуть под новым углом. Смотрится на одном дыхании! Благодарю за приглашение! Я получила удовольствие, это тот случай, когда искусство очищает душу! 🎉🎉🎉🙌🙌🙌❤️❤️❤️',
+    author: 'Яна Сапон',
+    role: 'зритель',
+    showSlug: 'crime-punishment',
+  },
   {
     id: 'tsarikov',
     lead: 'Для этой театральной компании нет невозможного',

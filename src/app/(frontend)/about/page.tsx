@@ -10,7 +10,8 @@ import styles from './about.module.css'
 export const metadata: Metadata = {
   alternates: { canonical: '/about' },
   title: 'О театре',
-  description: 'Модный театр TURDUS: спектакли на неординарных площадках Екатеринбурга.',
+  description:
+    'Модный театр TURDUS в Екатеринбурге: спектакли на неординарных площадках города, в барах, ресторанах, лофтах и квартирах. История и партнёры.',
 }
 
 export default async function AboutPage() {

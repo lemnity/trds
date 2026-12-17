@@ -22,7 +22,7 @@ test('регистрация по ссылке друга (?ref=) и вход п
   await expect(page.getByText('Вас пригласил друг')).toBeVisible()
   await page.getByLabel('Имя').fill('Борис Приглашённый')
   await page.getByLabel('E-mail').fill(email)
-  await page.getByRole('textbox', { name: /^Пароль/ }).fill('e2e-password-123')
+  // Регистрация без пароля (3927bd3): имя, почта, согласие и код из письма.
   await page.getByText('Согласен на обработку персональных данных').click()
   let since = new Date(Date.now() - 1000)
   await page.getByRole('button', { name: 'Получить код' }).click()

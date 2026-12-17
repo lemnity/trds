@@ -13,10 +13,21 @@ x-app-env: &app-env
   NEXT_PUBLIC_SITE_URL: https://${SITE_DOMAIN:?задайте SITE_DOMAIN в .env}
   PUBLIC_SITE_URL: https://${SITE_DOMAIN:?задайте SITE_DOMAIN в .env}
   CMS_SYSTEM_ADMIN_EMAILS: ${CMS_SYSTEM_ADMIN_EMAILS:-}
+  # Супер-админ: почта + код из приложения-аутентификатора (src/payload/auth/superAdmin.ts).
+  SUPERADMIN_EMAIL: ${SUPERADMIN_EMAIL:-}
+  SUPERADMIN_TOTP_SECRET: ${SUPERADMIN_TOTP_SECRET:-}
+  SUPERADMIN_CODE: ${SUPERADMIN_CODE:-}
+  SUPERADMIN_PASSWORD: ${SUPERADMIN_PASSWORD:-}
   # Медиа админки — на томе media (входит в бэкап).
   MEDIA_DIR: /app/media
+  # Документы заявок на возврат (медицинские ПД) — отдельный закрытый том, не публичные медиа.
+  PRIVATE_FILES_DIR: /app/private
   # Необязательные интеграции: пустое значение = выключено (оплата, почта, Яндекс ID).
   PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-}
+  # Т-Банк (PAYMENT_PROVIDER=tbank): терминал и пароль из личного кабинета интернет-эквайринга.
+  TBANK_TERMINAL_KEY: ${TBANK_TERMINAL_KEY:-}
+  TBANK_PASSWORD: ${TBANK_PASSWORD:-}
+  TBANK_API_URL: ${TBANK_API_URL:-}
   EMAIL_PROVIDER: ${EMAIL_PROVIDER:-}
   SMTP_HOST: ${SMTP_HOST:-}
   SMTP_PORT: ${SMTP_PORT:-587}
@@ -30,12 +41,17 @@ x-app-env: &app-env
   YANDEX_CLIENT_SECRET: ${YANDEX_CLIENT_SECRET:-}
   YANDEX_REDIRECT_URI: ${YANDEX_REDIRECT_URI:-}
 
+# Образы: по умолчанию собираются на сервере (trds-app:local). Готовые из GitHub Actions
+# (.github/workflows/image.yml) — через .env: TRDS_APP_IMAGE / TRDS_MIGRATE_IMAGE / TRDS_TAG,
+# выкладка — scripts/deploy.sh (docs/runbook.md, «Выкладка»).
 # NEXT_PUBLIC_* попадают в клиентский код при сборке образа, а не при запуске.
 x-app-build: &app-build
   context: .
   args:
     NEXT_PUBLIC_SITE_URL: https://${SITE_DOMAIN:?задайте SITE_DOMAIN в .env}
     NEXT_PUBLIC_YM_ID: ${NEXT_PUBLIC_YM_ID:-}
+    NEXT_PUBLIC_YANDEX_VERIFICATION: ${NEXT_PUBLIC_YANDEX_VERIFICATION:-}
+    NEXT_PUBLIC_GOOGLE_VERIFICATION: ${NEXT_PUBLIC_GOOGLE_VERIFICATION:-}
 
 services:
   postgres:
@@ -57,7 +73,7 @@ services:
 
   # Миграции БД перед запуском app и worker: одноразовый контейнер со стадии migrator Dockerfile.
   migrate:
-    image: trds-migrate:local
+    image: ${TRDS_MIGRATE_IMAGE:-trds-migrate}:${TRDS_TAG:-local}
     build:
       <<: *app-build
       target: migrator
@@ -71,7 +87,7 @@ services:
       - backend
 
   app:
-    image: trds-app:local
+    image: ${TRDS_APP_IMAGE:-trds-app}:${TRDS_TAG:-local}
     build: *app-build
     restart: unless-stopped
     environment:
@@ -84,6 +100,7 @@ services:
     volumes:
       - ops-state:/app/state:ro
       - media:/app/media
+      - private-files:/app/private
     # edge — исходящий доступ к API банка/почты и вход от caddy.
     networks:
       - backend
@@ -100,13 +117,14 @@ services:
       start_period: 30s
 
   worker:
-    image: trds-app:local
+    image: ${TRDS_APP_IMAGE:-trds-app}:${TRDS_TAG:-local}
     build: *app-build
     restart: unless-stopped
     command: ['node', 'worker.mjs']
     environment:
       <<: *app-env
-      WORKER_TICK_MS: ${WORKER_TICK_MS:-300000}
+      # Такт worker: письма с билетами и сверка оплат идут не чаще такта — держать коротким.
+      WORKER_TICK_MS: ${WORKER_TICK_MS:-20000}
     depends_on:
       postgres:
         condition: service_healthy
@@ -136,11 +154,14 @@ services:
       BACKUP_STATUS_FILE: /app/state/backup-status.json
       BACKUP_OFFSITE_TARGET: ${BACKUP_OFFSITE_TARGET:-}
       MEDIA_DIR: /media
+      # Документы заявок на возврат — в ту же копию отдельным архивом (права 600).
+      PRIVATE_FILES_DIR: /private
     volumes:
       - ./scripts:/scripts:ro
       - backups:/backups
       - ops-state:/app/state
       - media:/media:ro
+      - private-files:/private:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -149,6 +170,32 @@ services:
         condition: service_started
     networks:
       - backend
+
+  # Свой почтовый релей (только отправка): коды входа, билеты, уведомления театру. Приложение
+  # шлёт на mailrelay:587 по внутренней сети без пароля (принимаются только частные сети Docker),
+  # релей доставляет получателям сам (исходящий 25 открыт). Порты наружу не публикуются — входящей
+  # почты нет. DKIM-ключ создаётся при первом запуске (том mail-dkim); DNS-записи SPF/DKIM/DMARC
+  # и PTR — docs/runbook.md, «Почта». Включается в .env: EMAIL_PROVIDER=smtp, SMTP_HOST=mailrelay.
+  mailrelay:
+    # boky/postfix (github.com/bokysan/docker-postfix), закреплён по дайджесту 11.12.2026.
+    image: boky/postfix:latest@sha256:0632783c64183446c4edeae9092a2e015fdc0c4e8a3976bdf8878a7fc2146361
+    restart: unless-stopped
+    hostname: ${MAIL_HOSTNAME:-mail.teatrturdus.ru}
+    environment:
+      ALLOWED_SENDER_DOMAINS: ${MAIL_SENDER_DOMAIN:-teatrturdus.ru}
+      POSTFIX_myhostname: ${MAIL_HOSTNAME:-mail.teatrturdus.ru}
+      DKIM_AUTOGENERATE: 'true'
+      DKIM_SELECTOR: ${MAIL_DKIM_SELECTOR:-mail}
+      # Внутри сети — без STARTTLS: образ предложил бы самоподписанный сертификат, и клиент
+      # (nodemailer) оборвал бы отправку. До получателей (smtp_tls_security_level) TLS остаётся.
+      POSTFIX_smtpd_tls_security_level: none
+    volumes:
+      # Ключ подписи: образ подписывает через rspamd и хранит ключи здесь.
+      - mail-dkim:/var/lib/rspamd/dkim
+      - mail-spool:/var/spool/postfix
+    networks:
+      - backend
+      - edge
 
   caddy:
     image: caddy:2.11.4-alpine@sha256:6aeddd44c3078b0f9a35206472a11420648a79c184603ef95957d0a20044cb2b
@@ -184,3 +231,8 @@ volumes:
   ops-state:
   # Загрузки админки (обложки, портреты) до подключения S3 (src/payload/storage.ts).
   media:
+  # Документы заявок на возврат (больничные, свидетельства): только для сотрудников.
+  private-files:
+  # Почтовый релей: DKIM-ключ домена (терять нельзя — сменится запись в DNS) и очередь писем.
+  mail-dkim:
+  mail-spool:

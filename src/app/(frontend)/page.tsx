@@ -1,19 +1,19 @@
 import type { Metadata } from 'next'
-import Image from 'next/image'
 import Link from 'next/link'
 
 import { AboutTeaser } from '@/components/home/AboutTeaser'
+import { BetaNotice } from '@/components/site/BetaNotice'
+import { CorporateBanner } from '@/components/home/CorporateBanner'
 import { HeroSlider } from '@/components/home/HeroSlider'
 import { NewsList } from '@/components/home/NewsCard'
+import { PartnerList } from '@/components/home/PartnerList'
 import { ReviewsShowcase } from '@/components/home/ReviewsShowcase'
 import { UpcomingRail } from '@/components/home/UpcomingRail'
 import { getSiteContent, getSiteShows } from '@/app/(frontend)/site-data'
 import { heroSlides, listUpcoming } from '@/modules/shows'
 
 import styles from './home.module.css'
-import { buttonVariants } from '@heroui/styles'
 import { ButtonLink } from '@/components/ui/ButtonLink'
-import { cardClass } from '@/components/ui/card'
 
 export const metadata: Metadata = { alternates: { canonical: '/' } }
 
@@ -22,7 +22,10 @@ const HERO_NEAREST = 4
 const HOME_NEWS = 4
 
 export default async function HomePage() {
-  const [data, { news, partners, reviews }] = await Promise.all([getSiteShows(), getSiteContent()])
+  const [data, { news, partners, reviews, corporate, contacts }] = await Promise.all([
+    getSiteShows(),
+    getSiteContent(),
+  ])
   const upcoming = listUpcoming(data, new Date())
   const posters = new Map(data.shows.map((s) => [s.slug, s.previewUrl ?? s.posterUrl]))
   // Слайд — превью спектакля (368×250, если театр его передал), иначе обложка.
@@ -31,10 +34,10 @@ export default async function HomePage() {
     performance,
     imageUrl: covers.get(performance.show.slug)!,
   }))
-  const bannerPoster = posters.get('guests')
 
   return (
     <>
+      <BetaNotice />
       <section className={`container ${styles.heroWrap}`} aria-labelledby="hero-title">
         <h1 id="hero-title" className="visually-hidden">
           Модный театр TURDUS — повод выйти в свет
@@ -80,27 +83,7 @@ export default async function HomePage() {
       </section>
 
       <section className={`container ${styles.section}`} aria-labelledby="corporate-title">
-        <div className={styles.banner}>
-          <div className={styles.bannerContent}>
-            <h2 id="corporate-title" className={styles.bannerTitle}>
-              Корпоративы с театром
-            </h2>
-            <p className={styles.bannerLead}>
-              Спектакль или перформанс для вашей компании и частных гостей.
-            </p>
-            <Link
-              href="/corporate"
-              className={buttonVariants({ variant: 'outline', className: styles.onDark })}
-            >
-              Оставить заявку
-            </Link>
-          </div>
-          {bannerPoster && (
-            <div className={styles.bannerMedia}>
-              <Image src={bannerPoster} alt="" fill sizes="(min-width: 60rem) 50vw, 100vw" />
-            </div>
-          )}
-        </div>
+        <CorporateBanner photos={corporate.photos} />
       </section>
 
       <section
@@ -111,15 +94,10 @@ export default async function HomePage() {
         <h2 id="partners-title" className={styles.sectionTitle}>
           Партнёры и площадки
         </h2>
-        {/* Логотипы партнёров театр ещё не передал — пока названия. */}
-        <ul className={styles.partners}>
-          {partners.map((p) => (
-            <li key={p.name} className={cardClass(styles.partner)}>
-              <span className={styles.partnerName}>{p.name}</span>
-              <span className={styles.partnerRole}>{p.role}</span>
-            </li>
-          ))}
-        </ul>
+        <PartnerList
+          partners={partners}
+          invite={{ telegramHref: corporate.manager.href, email: contacts.email }}
+        />
       </section>
 
       {/* Пустая CMS (ещё нет опубликованных отзывов) — блок не показываем. */}

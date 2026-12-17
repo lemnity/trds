@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 
 import { PageCrumbs } from '@/components/ui/PageCrumbs'
+import { schoolPrograms } from '@/modules/content'
 import { getSiteContent, getSiteShows } from '@/app/(frontend)/site-data'
 
 import head from '../page-head.module.css'
@@ -23,6 +24,7 @@ const MAIN = [
   { href: '/news', title: 'Архив новостей' },
   { href: '/corporate', title: 'Корпоративы' },
   { href: '/school', title: 'Актёрская школа' },
+  ...schoolPrograms.map((p) => ({ href: `/school/${p.slug}`, title: p.title })),
   { href: '/contacts', title: 'Контакты' },
   { href: '/login', title: 'Вход в личный кабинет' },
   { href: '/register', title: 'Регистрация' },

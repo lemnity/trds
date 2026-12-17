@@ -30,6 +30,57 @@ describe('demo shows data', () => {
   })
 })
 
+describe('December 2026 afisha from teatrturdus.ru', () => {
+  it('moves the premiere «ПоТУсторонняя» at the Belinsky library to 5 January', () => {
+    const show = shows.find((s) => s.slug === 'otherside')
+    expect(show?.premiere).toBe(true)
+    expect(show?.ageLimit).toBe(12)
+    const p = performances.find((x) => x.id === 'otherside-0105')
+    expect(p?.venueId).toBe('belinka')
+    expect(p?.startsAt).toBe('2027-01-05T17:00:00+05:00')
+  })
+
+  it('has every December date from the theatre afisha, without own ticket categories', () => {
+    const december = performances.filter((p) => p.startsAt.startsWith('2026-12'))
+    expect(december.map((p) => p.id)).toEqual([
+      'shakespeare-1206',
+      '8women-1207',
+      'playapt-1210',
+      'guests-1213',
+      'crime-punishment-1214',
+      'playapt-1220',
+    ])
+    for (const p of december) expect(p.ticketTypes, p.id).toEqual([])
+  })
+})
+
+describe('Ticketscloud widget links', () => {
+  const upcoming = performances.filter((p) => p.startsAt >= '2026-12-10')
+
+  it('sells every upcoming performance through the Ticketscloud widget', () => {
+    expect(upcoming.length).toBeGreaterThan(0)
+    for (const p of upcoming) {
+      const url = new URL(p.widgetUrl ?? '', 'invalid:/')
+      expect(url.origin, p.id).toBe('https://ticketscloud.com')
+      expect(url.pathname, p.id).toBe('/v1/widgets/common')
+      expect(url.searchParams.get('event'), p.id).toMatch(/^[0-9a-f]{24}$/)
+      expect(url.searchParams.get('token'), p.id).toBeTruthy()
+    }
+  })
+
+  it('uses a separate Ticketscloud event for every performance', () => {
+    const events = upcoming.map((p) => new URL(p.widgetUrl!).searchParams.get('event'))
+    expect(new Set(events).size).toBe(upcoming.length)
+  })
+
+  it('lists «Тайна Снежной Королевы» twice a day on 2–9 January', () => {
+    const snow = performances.filter((p) => p.showSlug === 'snow-queen')
+    expect(snow).toHaveLength(16)
+    expect(snow[0]?.startsAt).toBe('2027-01-02T11:00:00+05:00')
+    expect(snow.at(-1)?.startsAt).toBe('2027-01-09T13:00:00+05:00')
+  })
+})
+
 describe('placeholder prices', () => {
   it('opens November seat sales of «В бананово-лимонном Сингапуре» with flagged placeholder prices', () => {
     const november = performances.filter(
@@ -45,7 +96,8 @@ describe('placeholder prices', () => {
   })
 
   it('puts every show at the bar «Дом Культуры» on its seating plan', () => {
-    for (const p of performances.filter((x) => x.venueId === 'dk')) {
+    // Показ с продажей через виджет билетной системы схемы зала не имеет: места — в виджете.
+    for (const p of performances.filter((x) => x.venueId === 'dk' && !x.widgetUrl)) {
       expect(p.seating?.planId, p.id).toBe('dom-kultury')
     }
   })

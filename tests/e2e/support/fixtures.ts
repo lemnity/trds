@@ -16,7 +16,8 @@ import { baseUrl } from './env'
  *   и тесты не должны съедать попытки друг друга (за Caddy адрес клиента берётся из этого
  *   заголовка, так что это и есть «разные зрители»);
  * - баннер cookie по умолчанию уже решён («только необходимые»): он не перекрывает формы.
- *   Сам баннер проверяет cookie-consent.spec.ts с `consent: 'none'`.
+ *   Сам баннер проверяет cookie-consent.spec.ts с `consent: 'none'`;
+ * - окно «Бета-версия» (BetaNotice) уже показано в этой сессии: его оверлей перехватывает клики.
  */
 
 type Options = { consent: 'none' | 'necessary' }
@@ -30,6 +31,8 @@ export const test = base.extend<Options>({
   baseURL: async ({}, provide) => provide(baseUrl()),
   extraHTTPHeaders: async ({}, provide) => provide({ 'x-forwarded-for': randomIp() }),
   context: async ({ context, consent }, provide) => {
+    // Ключ — SEEN_KEY в src/components/site/BetaNotice.tsx (окно раз за сессию вкладки).
+    await context.addInitScript(() => sessionStorage.setItem('turdus:beta-notice-seen', '1'))
     if (consent === 'necessary') {
       // Формат и версия — из модуля согласий сайта, как пишет баннер.
       const value = serializeCookieConsent({

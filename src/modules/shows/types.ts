@@ -1,3 +1,5 @@
+import type { SeatLayout } from '@/modules/seating'
+
 export type VenueKind = 'bar' | 'restaurant' | 'loft' | 'apartment' | 'stage' | 'city'
 
 export type Venue = {
@@ -14,6 +16,8 @@ export type TicketType = {
   capacity: number
   /** Цена-заглушка до утверждения театром: в интерфейсе помечается как предварительная. */
   placeholder?: boolean
+  /** Акционный билет: по правилам возврата не возвращается (кроме уважительных причин). */
+  promo?: boolean
   /**
    * Занято (продано + в брони). На сервере с базой — из ядра продаж (`applyStock`), в демо-наборе
    * и на статическом превью — демо-значение для показа индикаторов.
@@ -32,6 +36,9 @@ export type Credit = {
   role: string
   entries: CreditEntry[]
 }
+
+/** Заголовок актёрского состава на сайте; в CMS — отдельный блок `cast`. */
+export const CAST_ROLE = 'Действующие лица и исполнители'
 
 export type EventType = 'spectacle' | 'immersive' | 'performance' | 'concert' | 'promenade'
 
@@ -85,10 +92,21 @@ export type Performance = {
     /** Цены-заглушки до утверждения театром. */
     pricesPlaceholder?: boolean
     unavailableSeatIds: string[]
+    /** Ценовые зоны показа поверх схемы (админка «Схема зала»); нет — категории схемы. */
+    layout?: SeatLayout
   }
+  /** Зонная схема зала (Хлебозавод): зоны продаются как категории `ticketTypes`. */
+  zonePlanId?: string
+  /** Цвета зон этого показа (админка «Зоны и цены»), поверх цветов схемы. */
+  zoneColors?: Record<string, string>
   /** Окно продаж (CMS): до начала окна и после конца — продажи на сайте закрыты. */
   salesStartsAt?: string
   salesEndsAt?: string
+  /**
+   * Продажа через виджет билетной системы (CMS «Виджет по ссылке»): кнопка «Купить билет»
+   * открывает этот адрес в окне; категории и схема зала не используются.
+   */
+  widgetUrl?: string
 }
 
 /** Прошедшая постановка (архив сайта театра): без показов и продаж, только состав. */
@@ -134,3 +152,7 @@ export type PerformanceView = {
   /** null — продажа на сайте не открыта, остаток неизвестен. */
   availability: Availability | null
 }
+
+/** Актёрская строка старого «Состава»: «В ролях» / «Действующие лица» или с персонажами. */
+export const isCastCredit = (c: Credit) =>
+  /в ролях|действующие лица|исполнители/i.test(c.role) || c.entries.some((e) => e.character)

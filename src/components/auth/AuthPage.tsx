@@ -3,7 +3,7 @@ import Link from 'next/link'
 import type { ReactNode } from 'react'
 
 import logo from '@/assets/logo.webp'
-import { getShowsData } from '@/modules/shows'
+import { getSiteShows } from '@/app/(frontend)/site-data'
 
 import { AuthForm } from './AuthForm'
 import { AuthSlideshow } from './AuthSlideshow'
@@ -57,7 +57,7 @@ const PERKS = [
  * справа — «Войти с Яндекс ID» (если включён) и форма по одноразовому коду (AuthForm).
  * `children` заменяет форму (подтверждение регистрации через Яндекс). Страницы не индексируются.
  */
-export function AuthPage({
+export async function AuthPage({
   mode,
   children,
 }: {
@@ -65,7 +65,8 @@ export function AuthPage({
   children?: ReactNode
 }) {
   const copy = COPY[mode]
-  const shows = new Map(getShowsData().shows.map((s) => [s.slug, s]))
+  // Кадры — из CMS (файлы «Медиа»), как на страницах спектаклей.
+  const shows = new Map((await getSiteShows()).shows.map((s) => [s.slug, s]))
   const photos = STAGE_SHOTS.flatMap(({ slug, index }) => {
     const show = shows.get(slug)
     const src = show?.status === 'published' ? show.gallery[index] : undefined

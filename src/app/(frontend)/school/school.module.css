@@ -417,7 +417,7 @@
 }
 
 .more::after {
-  content: ' ↗';
+  content: ' →';
 }
 
 .final {

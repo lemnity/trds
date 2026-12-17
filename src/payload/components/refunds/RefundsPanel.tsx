@@ -1,9 +1,12 @@
 'use client'
 
 import { Button } from '@payloadcms/ui'
-import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 
 import { formatRub } from '@/lib/money'
+import { useAdminDialog } from '../AdminDialog'
+import { CLAIMS_COUNT_EVENT } from './RefundClaimsQueue'
+import s from './refunds.module.css'
 
 /**
  * Возвраты в админке (T-053): поиск заказа, полный/частичный возврат с обязательной причиной,
@@ -40,6 +43,8 @@ type Policy = {
   allowPartial: boolean
   refundServiceFee: boolean
   returnToSale: boolean
+  halfPercent: number
+  lowPercent: number
 }
 
 type OrderInfo = {
@@ -89,32 +94,41 @@ const ERRORS: Record<string, string> = {
   unauthorized: 'Сессия истекла — войдите снова.',
 }
 
-const box: CSSProperties = {
-  padding: '1rem',
-  border: '1px solid var(--theme-elevation-150)',
-  marginBottom: '1.5rem',
-}
-const input: CSSProperties = { display: 'block', width: '100%', padding: '0.4rem 0.5rem' }
-const table: CSSProperties = { width: '100%', borderCollapse: 'collapse' }
-const cell: CSSProperties = {
-  padding: '0.35rem 0.5rem',
-  borderBottom: '1px solid var(--theme-elevation-100)',
-  textAlign: 'left',
-  verticalAlign: 'top',
-}
 const time = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString('ru-RU', { timeZone: 'Asia/Yekaterinburg' }) : '—'
 const newKey = () => crypto.randomUUID()
 
-export function RefundsPanel({
-  apiUrl,
-  canEditPolicy,
-}: {
+type RefundsPanelProps = {
   apiUrl: string
   canEditPolicy: boolean
-}) {
+  /** Очередь заявок зрителей — первая вкладка. */
+  claims?: ReactNode
+}
+
+const TABS = [
+  { id: 'claims', label: 'Заявки' },
+  { id: 'new', label: 'Новый возврат' },
+  { id: 'recent', label: 'Последние возвраты' },
+  { id: 'policy', label: 'Политика' },
+] as const
+type Tab = (typeof TABS)[number]['id']
+
+function RefundsPanelView({
+  apiUrl,
+  canEditPolicy,
+  claims,
+  dialog,
+}: RefundsPanelProps & { dialog: AdminDialog }) {
   const [recent, setRecent] = useState<Refund[]>([])
   const [policy, setPolicy] = useState<Policy | null>(null)
+  const [tab, setTab] = useState<Tab>(claims ? 'claims' : 'new')
+  // Счётчик открытых заявок на вкладке — его сообщает очередь после загрузки.
+  const [openClaims, setOpenClaims] = useState(0)
+  useEffect(() => {
+    const onCount = (e: Event) => setOpenClaims(Number((e as CustomEvent<number>).detail) || 0)
+    window.addEventListener(CLAIMS_COUNT_EVENT, onCount)
+    return () => window.removeEventListener(CLAIMS_COUNT_EVENT, onCount)
+  }, [])
   const [available, setAvailable] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -230,8 +244,14 @@ export function RefundsPanel({
   }
 
   const retry = async (id: string) => {
-    const why = window.prompt('Причина повтора запроса в банк')
-    if (!why || why.trim().length < 3) return
+    const why = await dialog.prompt({
+      title: 'Повторить запрос в банк?',
+      label: 'Причина повтора',
+      placeholder: 'Например: банк не ответил',
+      minLength: 3,
+      confirmLabel: 'Повторить',
+    })
+    if (!why) return
     setBusy(true)
     try {
       const data = await call(`/${id}/retry`, {
@@ -262,7 +282,7 @@ export function RefundsPanel({
   }
 
   return (
-    <div style={{ marginTop: '2rem', marginBottom: '3rem' }}>
+    <div className={s.root}>
       <h1>Возвраты</h1>
       {!available && (
         <p role="alert">
@@ -270,19 +290,72 @@ export function RefundsPanel({
         </p>
       )}
       {error && (
-        <p role="alert" style={{ color: 'var(--theme-error-500)' }}>
+        <p role="alert" className={s.alert}>
           {error}
         </p>
       )}
-      {notice && <p role="status">{notice}</p>}
+      {notice && (
+        <p role="status" className={s.notice}>
+          {notice}
+        </p>
+      )}
 
-      <section style={box} aria-label="Новый возврат">
-        <h2>Новый возврат</h2>
-        <form onSubmit={findOrder} style={{ display: 'flex', gap: '0.5rem', alignItems: 'end' }}>
-          <label style={{ flex: 1 }}>
+      <div
+        role="tablist"
+        aria-label="Разделы возвратов"
+        className={s.tabs}
+        onKeyDown={(e) => {
+          // Стрелки переключают вкладки (паттерн WAI-ARIA Tabs).
+          if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
+          const i = TABS.findIndex((t) => t.id === tab)
+          const next = TABS[(i + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length]!
+          setTab(next.id)
+          document.getElementById(`refunds-tab-${next.id}`)?.focus()
+        }}
+      >
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            id={`refunds-tab-${t.id}`}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            aria-controls={`refunds-panel-${t.id}`}
+            tabIndex={tab === t.id ? 0 : -1}
+            className={s.tab}
+            onClick={() => setTab(t.id)}
+          >
+            {t.label}
+            {t.id === 'claims' && openClaims > 0 && (
+              <span className={s.count} aria-label={`${openClaims} на рассмотрении`}>
+                {openClaims}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+
+      <div
+        id="refunds-panel-claims"
+        role="tabpanel"
+        aria-labelledby="refunds-tab-claims"
+        hidden={tab !== 'claims'}
+      >
+        {claims}
+      </div>
+
+      <section
+        id="refunds-panel-new"
+        role="tabpanel"
+        aria-labelledby="refunds-tab-new"
+        hidden={tab !== 'new'}
+        className={s.card}
+      >
+        <form onSubmit={findOrder} className={s.row}>
+          <label className={s.grow}>
             Номер заказа
             <input
-              style={input}
+              className={s.input}
               value={orderNumber}
               onChange={(e) => setOrderNumber(e.target.value)}
               placeholder="TRD-XXXXXXXX"
@@ -295,7 +368,7 @@ export function RefundsPanel({
         </form>
 
         {info && (
-          <div style={{ marginTop: '1rem' }}>
+          <div className={s.section}>
             <p>
               Заказ <b>{info.order.number}</b> · {info.order.status}
               {info.order.guest ? ' · гость' : ''} · оплачено деньгами{' '}
@@ -304,21 +377,21 @@ export function RefundsPanel({
               {info.order.reviewReason && ` · причина проверки: ${info.order.reviewReason}`}
             </p>
             {info.tickets.length > 0 && (
-              <table style={table}>
+              <table className={s.table}>
                 <thead>
                   <tr>
-                    <th style={cell}>Вернуть</th>
-                    <th style={cell}>Билет</th>
-                    <th style={cell}>Статус</th>
-                    <th style={cell}>Деньгами</th>
-                    <th style={cell}>Бонусами</th>
-                    <th style={cell}>Сбор</th>
+                    <th>Вернуть</th>
+                    <th>Билет</th>
+                    <th>Статус</th>
+                    <th>Деньгами</th>
+                    <th>Бонусами</th>
+                    <th>Сбор</th>
                   </tr>
                 </thead>
                 <tbody>
                   {info.tickets.map((t) => (
                     <tr key={t.number}>
-                      <td style={cell}>
+                      <td>
                         <input
                           type="checkbox"
                           aria-label={`Вернуть билет ${t.number}`}
@@ -333,18 +406,18 @@ export function RefundsPanel({
                           }}
                         />
                       </td>
-                      <td style={cell}>{t.number}</td>
-                      <td style={cell}>{TICKET_LABEL[t.status]}</td>
-                      <td style={cell}>{formatRub(t.cashKopecks)}</td>
-                      <td style={cell}>{formatRub(t.bonusKopecks)}</td>
-                      <td style={cell}>{formatRub(t.feeKopecks)}</td>
+                      <td>{t.number}</td>
+                      <td>{TICKET_LABEL[t.status]}</td>
+                      <td>{formatRub(t.cashKopecks)}</td>
+                      <td>{formatRub(t.bonusKopecks)}</td>
+                      <td>{formatRub(t.feeKopecks)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             )}
             {(chosen.length > 0 || whole) && (
-              <div style={{ marginTop: '1rem', display: 'grid', gap: '0.75rem' }}>
+              <div className={s.section}>
                 {!whole && (
                   <label>
                     <input
@@ -361,7 +434,7 @@ export function RefundsPanel({
                 <label>
                   Причина (обязательно, попадёт в журнал)
                   <textarea
-                    style={input}
+                    className={s.input}
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}
                     maxLength={500}
@@ -380,7 +453,7 @@ export function RefundsPanel({
                   билеты бонусы будут сторнированы.
                 </p>
                 {confirming ? (
-                  <div style={{ display: 'flex', gap: '0.5rem' }}>
+                  <div className={s.row}>
                     <Button onClick={submit} disabled={busy}>
                       {busy ? 'Оформляем…' : `Подтвердить возврат ${formatRub(total.cash)}`}
                     </Button>
@@ -399,32 +472,37 @@ export function RefundsPanel({
         )}
       </section>
 
-      <section style={box} aria-label="Последние возвраты">
-        <h2>Последние возвраты</h2>
+      <section
+        id="refunds-panel-recent"
+        role="tabpanel"
+        aria-labelledby="refunds-tab-recent"
+        hidden={tab !== 'recent'}
+        className={s.card}
+      >
         {recent.length === 0 ? (
           <p>Возвратов пока нет.</p>
         ) : (
-          <table style={table}>
+          <table className={s.table}>
             <thead>
               <tr>
-                <th style={cell}>Когда</th>
-                <th style={cell}>Заказ / билеты</th>
-                <th style={cell}>Сумма</th>
-                <th style={cell}>Статус</th>
-                <th style={cell}>Кто и почему</th>
-                <th style={cell} />
+                <th>Когда</th>
+                <th>Заказ / билеты</th>
+                <th>Сумма</th>
+                <th>Статус</th>
+                <th>Кто и почему</th>
+                <th />
               </tr>
             </thead>
             <tbody>
               {recent.map((r) => (
                 <tr key={r.id}>
-                  <td style={cell}>{time(r.createdAt)}</td>
-                  <td style={cell}>
+                  <td>{time(r.createdAt)}</td>
+                  <td>
                     {r.orderNumber}
                     <br />
                     <small>{r.ticketNumbers.join(', ') || 'весь платёж'}</small>
                   </td>
-                  <td style={cell}>
+                  <td>
                     {formatRub(r.cashKopecks)}
                     {r.bonusKopecks > 0 && (
                       <>
@@ -439,7 +517,7 @@ export function RefundsPanel({
                       </>
                     )}
                   </td>
-                  <td style={cell}>
+                  <td>
                     {STATUS_LABEL[r.status]}
                     {r.lastError && (
                       <>
@@ -450,12 +528,12 @@ export function RefundsPanel({
                       </>
                     )}
                   </td>
-                  <td style={cell}>
+                  <td>
                     {r.requestedBy}
                     <br />
                     <small>{r.reason}</small>
                   </td>
-                  <td style={cell}>
+                  <td>
                     {(r.status === 'MANUAL_REVIEW' || r.status === 'REQUESTED') && (
                       <Button
                         buttonStyle="secondary"
@@ -475,57 +553,47 @@ export function RefundsPanel({
       </section>
 
       {policy && (
-        <section style={box} aria-label="Политика возвратов">
-          <h2>Политика возвратов</h2>
+        <section
+          id="refunds-panel-policy"
+          role="tabpanel"
+          aria-labelledby="refunds-tab-policy"
+          hidden={tab !== 'policy'}
+          className={s.card}
+        >
           <p>
-            <b>Значения — заглушки:</b> правила возврата театр ещё не утвердил (срок, частичный
-            возврат, сервисный сбор, повторная продажа места). Возврат сотрудником работает всегда и
-            не ограничен сроком.
+            Зритель подаёт заявку в личном кабинете, решение принимает сотрудник (вкладка «Заявки»).
+            Проценты — от номинала билета без сервисного сбора; ниже минимума закона их не опустить.
+            Сбор возвращается только при переносе, отмене или замене спектакля.
           </p>
-          <form onSubmit={savePolicy} style={{ display: 'grid', gap: '0.5rem' }}>
-            <fieldset
-              disabled={!canEditPolicy || busy}
-              style={{ border: 0, padding: 0, display: 'grid', gap: '0.5rem' }}
-            >
+          <form onSubmit={savePolicy} className={s.stack}>
+            <fieldset disabled={!canEditPolicy || busy} className={s.fieldset}>
+              <p className={s.flush}>Больше 10 дней до спектакля — 100% (по закону).</p>
               <label>
+                От 5 до 10 дней, % (не меньше 50)
                 <input
-                  type="checkbox"
-                  checked={policy.customerRefundsEnabled}
-                  onChange={(e) =>
-                    setPolicy({ ...policy, customerRefundsEnabled: e.target.checked })
-                  }
-                />{' '}
-                Возврат в личном кабинете (выключено — «через кассу театра / по почте»)
-              </label>
-              <label>
-                Не позже чем за, часов до начала
-                <input
-                  style={{ ...input, maxWidth: '10rem' }}
+                  className={`${s.input} ${s.inputShort}`}
                   type="number"
-                  min={0}
-                  max={2160}
-                  value={policy.deadlineHoursBeforeStart}
-                  onChange={(e) =>
-                    setPolicy({ ...policy, deadlineHoursBeforeStart: Number(e.target.value) })
-                  }
+                  min={50}
+                  max={100}
+                  value={policy.halfPercent}
+                  onChange={(e) => setPolicy({ ...policy, halfPercent: Number(e.target.value) })}
                 />
               </label>
               <label>
+                От 3 до 5 дней, % (не меньше 30)
                 <input
-                  type="checkbox"
-                  checked={policy.allowPartial}
-                  onChange={(e) => setPolicy({ ...policy, allowPartial: e.target.checked })}
-                />{' '}
-                Зритель может вернуть часть билетов заказа
+                  className={`${s.input} ${s.inputShort}`}
+                  type="number"
+                  min={30}
+                  max={100}
+                  value={policy.lowPercent}
+                  onChange={(e) => setPolicy({ ...policy, lowPercent: Number(e.target.value) })}
+                />
               </label>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={policy.refundServiceFee}
-                  onChange={(e) => setPolicy({ ...policy, refundServiceFee: e.target.checked })}
-                />{' '}
-                Возвращать сервисный сбор зрителю
-              </label>
+              <p className={s.flush}>
+                Меньше 3 дней — только болезнь зрителя или смерть близкого, с документом (до 14 дней
+                после спектакля).
+              </p>
               <label>
                 <input
                   type="checkbox"
@@ -546,5 +614,17 @@ export function RefundsPanel({
         </section>
       )}
     </div>
+  )
+}
+
+type AdminDialog = ReturnType<typeof useAdminDialog>
+
+export function RefundsPanel(props: RefundsPanelProps) {
+  const dialog = useAdminDialog()
+  return (
+    <>
+      {dialog.element}
+      <RefundsPanelView {...props} dialog={dialog} />
+    </>
   )
 }

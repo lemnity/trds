@@ -8,13 +8,27 @@
 		X-Frame-Options "SAMEORIGIN"
 		Referrer-Policy "strict-origin-when-cross-origin"
 		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		# Без script-src: админке Payload и встроенному скрипту темы нужен inline. Здесь — то, что
+		# ничего не ломает: сайт не встраивается в чужие страницы, нет plugin-объектов и подмены <base>,
+		# во фреймах (виджет билетов, видео) — только https.
+		Content-Security-Policy "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; frame-src 'self' https:"
 		-Server
 	}
 
-	# Верхняя граница тела запроса (загрузка медиа в админке). Лимиты API/webhook — в приложении.
-	request_body {
+	# Верхняя граница тела запроса — для всего, кроме загрузки файлов в «Медиа»: видео в новостях
+	# грузят без ограничения размера (решение заказчика 25.11.2026). /api/media пишут только
+	# сотрудники админки: без их сессии запрос отклоняется до чтения тела
+	# (src/payload/uploadGuard.ts), права на запись — в коллекции Media. Лимиты API/webhook — в приложении.
+	@notMediaUpload not path /api/media /api/media/*
+	request_body @notMediaUpload {
 		max_size 25MB
 	}
 
 	reverse_proxy app:3000
+}
+
+# www — на основной домен постоянным редиректом (сертификат для www Caddy выпускает сам).
+# Нужна DNS-запись www → IP сервера, иначе ACME для www не пройдёт (основной домен не задет).
+www.{$SITE_DOMAIN} {
+	redir https://{$SITE_DOMAIN}{uri} permanent
 }

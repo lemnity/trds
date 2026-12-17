@@ -33,8 +33,9 @@ export const EVENT_TYPE_LABELS: Record<EventType, string> = {
 }
 
 /** Подпись индикатора остатка: «Свободно N из M», «Осталось N билетов», «Билетов нет». */
-export const availabilityText = (a: Availability | null): string => {
-  if (!a) return 'Продажа на сайте не открыта'
+export const availabilityText = (a: Availability | null, salesOpen = false): string => {
+  // Остаток неизвестен, а продажа открыта — продаёт виджет билетной системы.
+  if (!a) return salesOpen ? 'Билеты в продаже' : 'Продажа на сайте не открыта'
   if (a.level === 'none') return 'Билетов нет'
   if (a.level === 'few')
     return `${plural(a.available, 'Остался', 'Осталось', 'Осталось')} ${a.available} ${plural(a.available, 'билет', 'билета', 'билетов')}`

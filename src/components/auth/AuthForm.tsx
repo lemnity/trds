@@ -7,7 +7,6 @@ import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } fro
 
 import {
   CODE_LENGTH,
-  PASSWORD_MIN,
   isCodeComplete,
   maskEmail,
   normalizeCode,
@@ -110,7 +109,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
       '/api/auth/email-code/request',
       mode === 'login'
         ? { purpose: 'login', email: address }
-        : { purpose: 'register', email: address, name, password, consent },
+        : { purpose: 'register', email: address, name, consent },
     )
     setBusy(false)
     if (status === 200) {
@@ -130,9 +129,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
     event.preventDefault()
     setNotice('')
     const result =
-      mode === 'login'
-        ? parseLogin({ email })
-        : parseRegistration({ name, email, password, consent })
+      mode === 'login' ? parseLogin({ email }) : parseRegistration({ name, email, consent })
     if (!result.ok) {
       setErrors(result.errors)
       return
@@ -296,18 +293,6 @@ export function AuthForm({ mode }: { mode: Mode }) {
           <Input placeholder="you@theatre.ru" />
           <FieldError>{errors.email}</FieldError>
         </TextField>
-        {mode === 'register' && (
-          <PasswordField
-            value={password}
-            onChange={(v) => {
-              setPassword(v)
-              setErrors((e) => ({ ...e, password: undefined }))
-            }}
-            error={errors.password}
-            autoComplete="new-password"
-            description={`Не короче ${PASSWORD_MIN} символов`}
-          />
-        )}
         {mode === 'register' && (
           <Checkbox
             isSelected={consent}

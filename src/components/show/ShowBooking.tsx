@@ -4,6 +4,7 @@ import { useSearchParams } from 'next/navigation'
 import { useId, useState, useSyncExternalStore } from 'react'
 
 import { formatRub } from '@/lib/money'
+import { ticketsTelegram } from '@/modules/content'
 import { plural } from '@/lib/plural'
 import {
   MAX_TICKETS_PER_ORDER,
@@ -23,6 +24,8 @@ import {
 import { Availability as AvailabilityIndicator } from '../ui/Availability'
 import { VenueTag } from '../ui/VenueTag'
 import { SeatMap } from './SeatMap'
+import { WidgetDialog } from './WidgetDialog'
+import { ZoneMap } from './ZoneMap'
 import styles from './ShowBooking.module.css'
 import { Button, NumberField, ToggleButton } from '@heroui/react'
 import { ButtonLink } from '../ui/ButtonLink'
@@ -30,8 +33,6 @@ import { cardClass } from '../ui/card'
 
 type Props = {
   performances: SalePerformance[]
-  /** Страница спектакля на текущем сайте театра (продажи через Ticketscloud). */
-  fallbackUrl: string
 }
 
 type Day = { key: string; items: SalePerformance[] }
@@ -63,7 +64,7 @@ const initialQuantities = (types: TicketType[]) =>
   // Первая категория с остатком — 1 билет; распроданные — 0.
   Object.fromEntries(types.map((t) => [t.id, t === types.find((x) => remainingOf(x) > 0) ? 1 : 0]))
 
-export function ShowBooking({ performances, fallbackUrl }: Props) {
+export function ShowBooking({ performances }: Props) {
   const ids = useId()
   const params = useSearchParams()
 
@@ -105,11 +106,31 @@ export function ShowBooking({ performances, fallbackUrl }: Props) {
 
   if (!selected) {
     return (
-      <p className={cardClass(styles.empty)} role="status">
-        Ближайших показов нет. Новые даты появятся здесь, как только театр их откроет.
-      </p>
+      <div className={cardClass(styles.empty)} role="status">
+        <p>Ближайших показов нет. Новые даты появятся здесь, как только театр их откроет.</p>
+        <p className={styles.note}>
+          Узнать о ближайшей дате и забронировать билет без комиссии можно в Telegram театра:{' '}
+          <a href={ticketsTelegram.href} target="_blank" rel="noopener noreferrer">
+            {ticketsTelegram.handle}
+          </a>
+          .
+        </p>
+      </div>
     )
   }
+
+  /** Запасной путь, как на teatrturdus.ru: «Купить билеты без комиссии» → Telegram театра. */
+  const telegramButton = (
+    <ButtonLink
+      href={ticketsTelegram.href}
+      target="_blank"
+      rel="noopener noreferrer"
+      variant="secondary"
+      fullWidth
+    >
+      {ticketsTelegram.label}
+    </ButtonLink>
+  )
 
   const date = formatPerformanceDate(selected.startsAt)
   const selectedDay = days.find((d) => d.items.some((p) => p.id === selected.id))
@@ -200,15 +221,12 @@ export function ShowBooking({ performances, fallbackUrl }: Props) {
   const closedNotice = (
     <div className={cardClass(styles.card)}>
       <p className={styles.cardTitle}>Продажа на сайте пока не открыта</p>
+      {telegramButton}
       <p className={styles.note}>
         {seating
           ? 'Схема зала готова, цены категорий театр ещё не утвердил. '
           : 'Театр ещё не открыл продажу этого показа на новом сайте. '}
-        Билеты можно купить на{' '}
-        <a href={fallbackUrl} rel="noopener">
-          текущем сайте театра
-        </a>
-        .
+        Билет без комиссии забронируют в Telegram театра ({ticketsTelegram.handle}).
       </p>
     </div>
   )
@@ -253,6 +271,7 @@ export function ShowBooking({ performances, fallbackUrl }: Props) {
                 <span className={styles.status}>
                   <AvailabilityIndicator
                     availability={dayAvailability(day.items)}
+                    salesOpen={day.items.some((p) => p.salesOpen)}
                     tone={isSelected ? 'dark' : 'light'}
                   />
                 </span>
@@ -304,7 +323,10 @@ export function ShowBooking({ performances, fallbackUrl }: Props) {
         <div className={styles.zone}>
           <dt className={styles.zoneLabel}>Билеты</dt>
           <dd>
-            <AvailabilityIndicator availability={selected.availability} />
+            <AvailabilityIndicator
+              availability={selected.availability}
+              salesOpen={selected.salesOpen}
+            />
           </dd>
         </div>
       </dl>
@@ -312,19 +334,54 @@ export function ShowBooking({ performances, fallbackUrl }: Props) {
       <div className={`${styles.sectionHead} ${styles.second}`}>
         <div>
           <h2 className={styles.title}>
-            {seating ? (seatPricesSet ? 'Выберите места' : 'Схема зала') : 'Сколько билетов?'}
+            {selected.widgetUrl
+              ? 'Билеты'
+              : seating
+                ? seatPricesSet
+                  ? 'Выберите места'
+                  : 'Схема зала'
+                : 'Сколько билетов?'}
           </h2>
         </div>
         <p className={styles.hint}>
-          {!seating
-            ? 'Места по категориям, без схемы зала'
-            : seatPricesSet
-              ? `${seating.plan.title} · нажмите на место на схеме`
-              : seating.plan.title}
+          {selected.widgetUrl
+            ? 'Места и оплата — в окне продажи билетов'
+            : selected.zonePlan
+              ? `${selected.zonePlan.title} · выберите зону`
+              : !seating
+                ? 'Места по категориям, без схемы зала'
+                : seatPricesSet
+                  ? `${seating.plan.title} · нажмите на место на схеме`
+                  : seating.plan.title}
         </p>
       </div>
 
-      {seating ? (
+      {selected.widgetUrl ? (
+        <div className={cardClass(styles.card)}>
+          {selected.salesOpen ? (
+            <>
+              <WidgetDialog url={selected.widgetUrl} title={selected.show.title} />
+              <p className={styles.note}>
+                Откроется окно продажи билетов: выберите места и оплатите заказ там же. Без комиссии
+                — в Telegram театра:{' '}
+                <a href={ticketsTelegram.href} target="_blank" rel="noopener noreferrer">
+                  {ticketsTelegram.handle}
+                </a>
+                .
+              </p>
+            </>
+          ) : (
+            <>
+              <p className={styles.cardTitle}>Продажа пока не открыта</p>
+              {telegramButton}
+              <p className={styles.note}>
+                Онлайн-продажа появится позже, а забронировать билет можно уже сейчас — в Telegram
+                театра.
+              </p>
+            </>
+          )}
+        </div>
+      ) : seating ? (
         <div className={styles.stack}>
           <div className={cardClass(styles.card)}>
             <SeatMap
@@ -346,6 +403,17 @@ export function ShowBooking({ performances, fallbackUrl }: Props) {
         </div>
       ) : selected.salesOpen ? (
         <div className={styles.stack}>
+          {selected.zonePlan && (
+            <div className={cardClass(styles.card)}>
+              <ZoneMap
+                plan={selected.zonePlan}
+                ticketTypes={selected.ticketTypes}
+                quantities={quantities}
+                canAdd={(type) => maxFor(type) > (quantities[type.id] ?? 0)}
+                onPick={(type) => setQuantity(type, (quantities[type.id] ?? 0) + 1)}
+              />
+            </div>
+          )}
           <fieldset className={cardClass(styles.card)}>
             <legend className={styles.cardTitle}>Категории</legend>
             <ul className={styles.types}>

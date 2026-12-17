@@ -15,8 +15,12 @@ FROM base AS builder
 # NEXT_PUBLIC_* встраиваются в клиентский код на этапе сборки (docker-compose.yml, x-app-build).
 ARG NEXT_PUBLIC_SITE_URL=
 ARG NEXT_PUBLIC_YM_ID=
+ARG NEXT_PUBLIC_YANDEX_VERIFICATION=
+ARG NEXT_PUBLIC_GOOGLE_VERIFICATION=
 ENV NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL \
-    NEXT_PUBLIC_YM_ID=$NEXT_PUBLIC_YM_ID
+    NEXT_PUBLIC_YM_ID=$NEXT_PUBLIC_YM_ID \
+    NEXT_PUBLIC_YANDEX_VERIFICATION=$NEXT_PUBLIC_YANDEX_VERIFICATION \
+    NEXT_PUBLIC_GOOGLE_VERIFICATION=$NEXT_PUBLIC_GOOGLE_VERIFICATION
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 # Banner worker: драйвер pg (CommonJS) делает require('events') — в ESM-бандле нужен createRequire.
@@ -42,10 +46,13 @@ WORKDIR /app
 # чтобы Docker при первом монтировании скопировал права в пустой том.
 RUN groupadd --system --gid 1001 nodejs \
  && useradd --system --uid 1001 --gid nodejs nextjs \
- && mkdir -p /app/state /app/media \
- && chown nextjs:nodejs /app/state /app/media
+ && mkdir -p /app/state /app/media /app/private \
+ && chown nextjs:nodejs /app/state /app/media \
+ && chown nextjs:nodejs /app/private && chmod 700 /app/private
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+# Статика из public/ (логотипы партнёров, афиши): standalone-сборка её не включает.
+COPY --from=builder --chown=nextjs:nodejs /app/public ./public
 # Worker: тот же образ, отдельная команда `node worker.mjs` (docker-compose.yml).
 COPY --from=builder --chown=nextjs:nodejs /app/dist/worker.mjs ./worker.mjs
 # App: проверка env до запуска Next.js (src/bin/start-app.ts).

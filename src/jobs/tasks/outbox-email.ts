@@ -7,6 +7,9 @@ import {
   type OutboxProcessor,
 } from '@/modules/email'
 import { pgOutboxQueue } from '@/modules/email/pgOutbox'
+import { pgCommerceStore } from '@/modules/inventory/pgStore'
+import { claimNotificationHandlers } from '@/modules/refund-claims/notifications'
+import { pgClaimStore } from '@/modules/refund-claims/pgStore'
 import { ticketNotificationHandlers } from '@/modules/tickets/notifications'
 import { noPerformanceLookup } from '@/modules/tickets/performances'
 import { pgTicketsStore } from '@/modules/tickets/pgStore'
@@ -71,16 +74,29 @@ export function emailOutboxJobs({
     secret: ticketSecretFrom(env.PAYLOAD_SECRET),
     performances,
   })
+  const provider = createEmailProvider(config)
+  const siteUrl = siteUrlFromEnv(env)
+  const theatreEmail = env.THEATRE_NOTIFY_EMAIL?.trim() || null
   const processor = createOutboxProcessor({
     queue: pgOutboxQueue(db as SqlExecutor),
-    handlers: ticketNotificationHandlers({
-      store,
-      tickets,
-      performances,
-      provider: createEmailProvider(config),
-      siteUrl: siteUrlFromEnv(env),
-      theatreEmail: env.THEATRE_NOTIFY_EMAIL?.trim() || null,
-    }),
+    handlers: {
+      ...ticketNotificationHandlers({
+        store,
+        tickets,
+        performances,
+        provider,
+        siteUrl,
+        theatreEmail,
+      }),
+      // Заявки на возврат: решение — зрителю, новая заявка — театру.
+      ...claimNotificationHandlers({
+        claims: pgClaimStore(db as Parameters<typeof pgClaimStore>[0]),
+        commerce: pgCommerceStore(db as Parameters<typeof pgCommerceStore>[0]),
+        provider,
+        siteUrl,
+        theatreEmail,
+      }),
+    },
     log: log.child({ job: 'outbox.email' }),
   })
   log.info('outbox.email_enabled', { job: 'outbox.email', kinds: processor.kinds })

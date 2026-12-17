@@ -35,66 +35,6 @@
   text-decoration: underline;
 }
 
-.banner {
-  display: grid;
-  overflow: hidden;
-  border-radius: var(--radius-hero);
-  background: var(--color-brand);
-  color: #ffffff;
-}
-
-.bannerContent {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1rem;
-  padding: clamp(1.75rem, 5vw, 3.5rem);
-}
-
-.bannerTitle {
-  font-weight: 600;
-  font-size: var(--step-3);
-  line-height: var(--leading-tight);
-}
-
-.bannerLead {
-  max-width: 30ch;
-  color: #dde3f5;
-}
-
-.bannerMedia {
-  position: relative;
-  min-height: 14rem;
-}
-
-.bannerMedia img {
-  object-fit: cover;
-}
-
-.bannerMedia::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    90deg,
-    var(--color-brand) 0%,
-    rgb(31 58 138 / 0.35) 40%,
-    rgb(31 58 138 / 0.1) 100%
-  );
-}
-
-@media (max-width: 40rem) {
-  .bannerMedia::after {
-    background: linear-gradient(180deg, var(--color-brand) 0%, rgb(31 58 138 / 0) 50%);
-  }
-}
-
-@media (min-width: 60rem) {
-  .banner {
-    grid-template-columns: 1fr 1.1fr;
-  }
-}
-
 @keyframes rise {
   from {
     opacity: 0;
@@ -108,30 +48,6 @@
 
 /* О театре */
 /* Партнёры */
-.partners {
-  margin-top: 1.25rem;
-  display: grid;
-  gap: 0.75rem;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
-}
-
-.partner {
-  display: grid;
-  gap: 0.2rem;
-  align-content: center;
-  min-height: 6rem;
-  padding: 1rem 1.25rem;
-}
-
-.partnerName {
-  font-weight: 600;
-}
-
-.partnerRole {
-  font-size: var(--step--1);
-  color: var(--color-muted);
-}
-
 @media (min-width: 60rem) {
   .about {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -140,15 +56,3 @@
 }
 
 /* Контурная кнопка HeroUI на тёмно-синем баннере. */
-.bannerContent .onDark {
-  border-color: rgb(255 255 255 / 0.6);
-  color: #ffffff;
-}
-
-.bannerContent .onDark:hover,
-.bannerContent .onDark[data-hovered='true'] {
-  /* На тёмном фоне ховер — белая рамка и светлая заливка, текст остаётся белым. */
-  border-color: #ffffff;
-  background: rgb(255 255 255 / 0.16);
-  color: #ffffff;
-}

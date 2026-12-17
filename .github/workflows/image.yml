@@ -1,0 +1,112 @@
+# Образы для production: сборка в GitHub Actions вместо сервера (3 ГБ памяти не хватает на сборку
+# рядом с работающим сайтом). Публикация в GitHub Container Registry, выкладка на сервер — по
+# команде: scripts/deploy.sh <тег> (docs/runbook.md, «Выкладка»). Тег — sha-<коммит> и имя ветки.
+#
+# NEXT_PUBLIC_* встраиваются в клиентский код при сборке, поэтому берутся из переменных
+# репозитория (Settings → Secrets and variables → Actions → Variables), не из .env сервера:
+#   SITE_DOMAIN (обязательно), NEXT_PUBLIC_YM_ID, NEXT_PUBLIC_YANDEX_VERIFICATION,
+#   NEXT_PUBLIC_GOOGLE_VERIFICATION. Это не секреты — они видны в коде страниц.
+name: Image
+
+on:
+  push:
+    # feat/admin-russian — ветка, с которой сейчас выкладывается сайт; убрать после слияния в main.
+    branches: [main, feat/admin-russian]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  APP_IMAGE: ghcr.io/${{ github.repository_owner }}/trds-app
+  MIGRATE_IMAGE: ghcr.io/${{ github.repository_owner }}/trds-migrate
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check build variables
+        env:
+          SITE_DOMAIN: ${{ vars.SITE_DOMAIN }}
+        run: |
+          if [ -z "$SITE_DOMAIN" ]; then
+            echo "::error::Задайте переменную репозитория SITE_DOMAIN (домен сайта без https://)"
+            exit 1
+          fi
+
+      - name: Tags and build args
+        id: meta
+        env:
+          SITE_DOMAIN: ${{ vars.SITE_DOMAIN }}
+          YM_ID: ${{ vars.NEXT_PUBLIC_YM_ID }}
+          YANDEX_VERIFICATION: ${{ vars.NEXT_PUBLIC_YANDEX_VERIFICATION }}
+          GOOGLE_VERIFICATION: ${{ vars.NEXT_PUBLIC_GOOGLE_VERIFICATION }}
+        run: |
+          sha="sha-$(git rev-parse --short=7 HEAD)"
+          branch="$(echo "$GITHUB_REF_NAME" | tr '[:upper:]' '[:lower:]' | sed -E 's#[^a-z0-9._-]+#-#g')"
+          {
+            echo "sha=$sha"
+            echo "app=$APP_IMAGE:$sha,$APP_IMAGE:$branch"
+            echo "migrate=$MIGRATE_IMAGE:$sha,$MIGRATE_IMAGE:$branch"
+            echo "args<<ARGS"
+            echo "NEXT_PUBLIC_SITE_URL=https://$SITE_DOMAIN"
+            echo "NEXT_PUBLIC_YM_ID=$YM_ID"
+            echo "NEXT_PUBLIC_YANDEX_VERIFICATION=$YANDEX_VERIFICATION"
+            echo "NEXT_PUBLIC_GOOGLE_VERIFICATION=$GOOGLE_VERIFICATION"
+            echo "ARGS"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Общие стадии (deps, builder) собираются один раз: вторая цель берёт их из кэша.
+      - name: App image (runner)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: runner
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.app }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          build-args: ${{ steps.meta.outputs.args }}
+          cache-from: type=gha,scope=trds
+          cache-to: type=gha,scope=trds,mode=max
+
+      - name: Migrate image (migrator)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: migrator
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.migrate }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          build-args: ${{ steps.meta.outputs.args }}
+          cache-from: type=gha,scope=trds
+
+      - name: Summary
+        env:
+          SHA_TAG: ${{ steps.meta.outputs.sha }}
+        run: |
+          {
+            echo "### Образы опубликованы"
+            echo ""
+            echo "Выкладка на сервере: \`cd /opt/trds && scripts/deploy.sh $SHA_TAG\`"
+            echo ""
+            echo "- \`$APP_IMAGE:$SHA_TAG\`"
+            echo "- \`$MIGRATE_IMAGE:$SHA_TAG\`"
+          } >> "$GITHUB_STEP_SUMMARY"
