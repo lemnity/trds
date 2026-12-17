@@ -63,11 +63,7 @@ export default async function CheckoutPage({ params }: { params: Promise<Params>
           {performance.venue.title}
         </p>
         <Suspense>
-          <CheckoutView
-            performance={performance}
-            backHref={backHref}
-            fallbackUrl={`https://teatrturdus.ru/${performance.show.slug}`}
-          />
+          <CheckoutView performance={performance} backHref={backHref} />
         </Suspense>
       </section>
     </div>

@@ -123,7 +123,8 @@ services:
     command: ['node', 'worker.mjs']
     environment:
       <<: *app-env
-      WORKER_TICK_MS: ${WORKER_TICK_MS:-300000}
+      # Такт worker: письма с билетами и сверка оплат идут не чаще такта — держать коротким.
+      WORKER_TICK_MS: ${WORKER_TICK_MS:-20000}
     depends_on:
       postgres:
         condition: service_healthy

@@ -33,8 +33,6 @@ import { cardClass } from '../ui/card'
 
 type Props = {
   performances: SalePerformance[]
-  /** Страница спектакля на текущем сайте театра (продажи через Ticketscloud). */
-  fallbackUrl: string
 }
 
 type Day = { key: string; items: SalePerformance[] }
@@ -66,7 +64,7 @@ const initialQuantities = (types: TicketType[]) =>
   // Первая категория с остатком — 1 билет; распроданные — 0.
   Object.fromEntries(types.map((t) => [t.id, t === types.find((x) => remainingOf(x) > 0) ? 1 : 0]))
 
-export function ShowBooking({ performances, fallbackUrl }: Props) {
+export function ShowBooking({ performances }: Props) {
   const ids = useId()
   const params = useSearchParams()
 
@@ -228,12 +226,7 @@ export function ShowBooking({ performances, fallbackUrl }: Props) {
         {seating
           ? 'Схема зала готова, цены категорий театр ещё не утвердил. '
           : 'Театр ещё не открыл продажу этого показа на новом сайте. '}
-        Билет без комиссии забронируют в Telegram театра ({ticketsTelegram.handle}), а также его
-        можно купить на{' '}
-        <a href={fallbackUrl} rel="noopener">
-          текущем сайте театра
-        </a>
-        .
+        Билет без комиссии забронируют в Telegram театра ({ticketsTelegram.handle}).
       </p>
     </div>
   )

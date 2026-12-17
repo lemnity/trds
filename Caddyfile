@@ -26,3 +26,9 @@
 
 	reverse_proxy app:3000
 }
+
+# www — на основной домен постоянным редиректом (сертификат для www Caddy выпускает сам).
+# Нужна DNS-запись www → IP сервера, иначе ACME для www не пройдёт (основной домен не задет).
+www.{$SITE_DOMAIN} {
+	redir https://{$SITE_DOMAIN}{uri} permanent
+}
