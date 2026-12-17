@@ -3,7 +3,7 @@
 Отмечайте пункт `[x]`, когда он выполнен и проверен. Порядок важен: этапы идут сверху вниз.
 Сервер: `129.101.95.94` (REG.RU), код в `/opt/trds`, выкладка — раздел 9 в [runbook](runbook.md).
 
-**Готово: 14 из 80 (18 %)** · этап 0 — 3/5, этап 1 — 11/12 · обновлено 17.12.2026
+**Готово: 28 из 80 (35 %)** · этап 0 — 3/5, этап 1 — 12/12, этап 2 — 4/7, этап 4 — 9/17 · обновлено 17.12.2026
 
 ---
 
@@ -29,17 +29,17 @@
 - [x] **Worker.** В `docker-compose.yml:126` значение по умолчанию `WORKER_TICK_MS` → `20000` (сейчас 5 мин — письма с билетами опаздывают)
 - [x] (по решению этапа 0) убрать окно «Бета-версия» — не нужно, решено оставить
 - [x] `pnpm typecheck && pnpm lint && pnpm test && pnpm build` — всё зелёное (17.12: 861 тест, сборка ок)
-- [ ] PR смержен в `main`
+- [x] PR смержен в `main` (#1, 17.12.2026; CI зелёный: verify, audit, e2e, docker)
 
 ## Этап 2. Подготовка DNS (можно заранее, сайт ещё старый)
 
-- [ ] Снизить TTL записей `@` и `www` до 300 за сутки до переезда
-- [ ] Почтовые записи (раздел 10 runbook):
-  - [ ] `mail` A → `129.101.95.94`
-  - [ ] SPF
-  - [ ] DKIM (`mail._domainkey`)
-  - [ ] DMARC
-  - [ ] PTR (обратная запись — через поддержку REG.RU)
+- [ ] Снизить TTL записей `@` и `www` до 300 за сутки до переезда (17.12: оба 86400, A → 185.215.4.10 — Tilda; DNS в REG.RU, ns1/ns2.reg.ru)
+- [ ] Почтовые записи (раздел 10 runbook) — проверено 17.12 у ns1.reg.ru:
+  - [x] `mail` A → `129.101.95.94`
+  - [x] SPF (`v=spf1 ip4:129.101.95.94 ~all`)
+  - [x] DKIM (`mail._domainkey`) — сверить ключ с rspamd на сервере
+  - [x] DMARC (`p=none`)
+  - [ ] PTR (обратная запись — через поддержку REG.RU): **нет**, `129.101.95.94` → NXDOMAIN; нужно `mail.teatrturdus.ru`
 
 ## Этап 3. Сборка образа под домен
 
@@ -49,23 +49,23 @@
 
 ## Этап 4. Сервер (окно переезда)
 
-- [ ] **Бэкап перед началом:** внеплановая копия (раздел 6 runbook) + `pg_dump` в `/root/manual-backups/`
+- [x] **Бэкап перед началом:** внеплановая копия (раздел 6 runbook) + `pg_dump` в `/root/manual-backups/` — 17.12: `before-deploy-sha-c2e9bce-20261217T155909Z.sql.gz` и архив кода `opt-trds-before-c2e9bce-20261217T155010Z.tgz`; в день переезда повторить
 - [ ] Удалить временные файлы: `/opt/trds/docker-compose.override.yml` и `/opt/trds/Caddyfile.server`
 - [ ] `/opt/trds/.env`:
   - [ ] `SITE_DOMAIN=teatrturdus.ru`
   - [ ] `HSTS_MAX_AGE=300` (через неделю без проблем — убрать, станет год)
   - [ ] `YANDEX_REDIRECT_URI=https://teatrturdus.ru/api/auth/yandex/callback`
-  - [ ] `SUPERADMIN_CODE=` и `SUPERADMIN_PASSWORD=` — пустые
-  - [ ] `WORKER_TICK_MS=20000` (если этап 1 ещё не выкачен)
+  - [x] `SUPERADMIN_CODE=` — пустой; `SUPERADMIN_PASSWORD` — **решено 17.12:** оставить заданным (вход по паролю нужен), почта и `EMAIL_FROM` — как есть
+  - [x] `WORKER_TICK_MS=20000` (если этап 1 ещё не выкачен) — 17.12: в .env нет, работает значение по умолчанию 20000
   - [ ] `EMAIL_PROVIDER=smtp`, `SMTP_*`, `EMAIL_FROM` на `@teatrturdus.ru` (после записей этапа 2)
   - [ ] `PAYMENT_PROVIDER` — не трогать, пока сбор не утверждён (см. этап 7)
 - [ ] oauth.yandex.ru: добавить Callback URL `https://teatrturdus.ru/api/auth/yandex/callback`
-- [ ] Выложить новый образ (`deploy.sh`, раздел 9 runbook)
-- [ ] Права на том медиа: `chown` на пользователя `nextjs` (иначе загрузки падают с EACCES)
-- [ ] **Картинки Tilda → «Медиа» в рабочей CMS** (после бэкапа и выкладки нового образа):
-  - [ ] отчёт: `docker compose run --rm -T -v trds_media:/app/media migrate pnpm -s cms:legacy-images` — сколько записей и адресов
-  - [ ] перенос: то же с `apply`; в конце строка `done` с `"failed":0`
-  - [ ] повторный отчёт пустой (`"docs":0`); снова `chown` тома медиа на `nextjs`
+- [x] Выложить новый образ (`deploy.sh`, раздел 9 runbook) — 17.12: файлы `/opt/trds` из `main`, работает `sha-c2e9bce` (адрес sslip.io); после смены `SITE_DOMAIN` в GitHub — пересобрать и выложить ещё раз
+- [x] Права на том медиа: `chown` на пользователя `nextjs` (иначе загрузки падают с EACCES) — 17.12: владелец уже 1001 (nextjs)
+- [x] **Картинки Tilda → «Медиа» в рабочей CMS** (после бэкапа и выкладки нового образа):
+  - [x] отчёт: `docker compose run --rm -T -v trds_media:/app/media migrate pnpm -s cms:legacy-images` — сколько записей и адресов (17.12: `"docs":0,"urls":0` — в базе ссылок на Tilda уже нет)
+  - [x] перенос: то же с `apply`; в конце строка `done` с `"failed":0` — не понадобился
+  - [x] повторный отчёт пустой (`"docs":0`); снова `chown` тома медиа на `nextjs`
 
 ## Этап 5. Переключение DNS
 
