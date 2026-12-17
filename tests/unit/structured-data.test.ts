@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { aboutTheatre, contacts } from '../../src/modules/content'
+import { aboutTheatre, contacts, schoolPrograms } from '../../src/modules/content'
 import { demoShowsData, getShowPage, listUpcoming } from '../../src/modules/shows'
 import {
   absoluteUrl,
@@ -139,10 +139,13 @@ describe('LEGACY_REDIRECTS', () => {
     expect(new Set(sources).size).toBe(sources.length)
     for (const [from, to] of LEGACY_REDIRECTS) {
       expect(from).not.toBe(to)
-      expect(to).toMatch(/^\/(afisha|repertoire|school|troupe|corporate|shows\/[\w-]+)$/)
+      expect(to).toMatch(/^\/(afisha|repertoire|school(\/[\w-]+)?|troupe|corporate|shows\/[\w-]+)$/)
     }
     const slugs = new Set(demoShowsData.shows.map((s) => s.slug))
     for (const [, to] of LEGACY_REDIRECTS)
       if (to.startsWith('/shows/')) expect(slugs).toContain(to.slice('/shows/'.length))
+    const programs = new Set(schoolPrograms.map((p) => p.slug))
+    for (const [, to] of LEGACY_REDIRECTS)
+      if (to.startsWith('/school/')) expect(programs).toContain(to.slice('/school/'.length))
   })
 })

@@ -1,4 +1,5 @@
 import type { RichTextState } from './richText'
+import { schoolPrograms } from './school-programs'
 
 /**
  * Файл из `public/` (фото школы, перенесённые с Тильды 09.12.2026): на GitHub Pages нужен префикс
@@ -7,6 +8,7 @@ import type { RichTextState } from './richText'
 const asset = (path: string) => `${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}${path}`
 
 export { videoEmbedUrl } from './embed'
+export * from './school-programs'
 
 /**
  * Редакционный контент главной до подключения CMS (T-022). Источник — публичный сайт
@@ -550,33 +552,13 @@ export const school = {
     asset('/school/b60d59-beregfilm_01-11_-11.webp'),
   ],
   heroPhoto: asset('/school/6a0fe5-2020-02-25_205642.webp'),
-  /** Другие программы театра (teatrturdus.ru/school) — пока на старом сайте. */
-  otherPrograms: [
-    {
-      audience: 'Детям',
-      title: 'Актёрская школа от 5 лет',
-      text: 'Участие в московских кастингах, портфолио, визитка, занесение в Московскую и Екатеринбургскую базу актеров. Два раза в год участие в профессиональных спектаклях.',
-      href: 'https://teatrturdus.ru/acting-school',
-    },
-    {
-      audience: 'Детям',
-      title: 'Курсы актёрского мастерства и речи от 3 лет',
-      text: 'Актерское мастерство поможет стать ребёнку уверенней и более свободным в общении с любой аудиторией.',
-      href: 'https://teatrturdus.ru/kurs-kids',
-    },
-    {
-      audience: 'Взрослым',
-      title: 'Техника речи. Публичное выступление. Коммуникация',
-      text: 'Научитесь владеть своим голосом. Говорить много, долго и не уставать. А самое главное — вы полюбите выступать и будете это делать на высшем уровне.',
-      href: 'https://teatrturdus.ru/kurs1',
-    },
-    {
-      audience: 'Студентам',
-      title: 'Студенческий театр «Имени и Отчества»',
-      text: 'Для студентов учебных заведений. Коллектив единомышленников студентов УрГАХУ.',
-      href: 'https://teatrturdus.ru/imenistud',
-    },
-  ],
+  /** Другие программы театра — свои страницы /school/<slug> (`schoolPrograms`). */
+  otherPrograms: schoolPrograms.map((p) => ({
+    audience: p.audience,
+    title: p.title,
+    text: p.cardText,
+    href: `/school/${p.slug}`,
+  })),
   reviews: [
     {
       author: 'Валерий Богинский',

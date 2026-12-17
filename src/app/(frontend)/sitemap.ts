@@ -22,6 +22,10 @@ const SECTIONS: { path: string; priority: number }[] = [
   { path: '/news', priority: 0.5 },
   { path: '/corporate', priority: 0.6 },
   { path: '/school', priority: 0.6 },
+  { path: '/school/kids', priority: 0.5 },
+  { path: '/school/kids-speech', priority: 0.5 },
+  { path: '/school/speech', priority: 0.5 },
+  { path: '/school/student-theatre', priority: 0.5 },
   { path: '/contacts', priority: 0.6 },
   { path: '/site-map', priority: 0.2 },
 ]

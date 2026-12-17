@@ -52,7 +52,7 @@ function Actions({ contacts }: { contacts: Contacts }) {
 /**
  * «Курсы»: взрослая театральная школа «Домашний театр». Тексты, тариф, педагоги, отзывы и
  * фото — с teatrturdus.ru/theatre-school и /school (`school` в modules/content). Детские
- * программы и курс речи пока живут на старом сайте — ведём туда.
+ * программы, курс речи и студенческий театр — свои страницы /school/<slug> (`schoolPrograms`).
  */
 export default async function SchoolPage() {
   const [data, { contacts }, personPhotos] = await Promise.all([
@@ -265,15 +265,12 @@ export default async function SchoolPage() {
         <ul className={styles.programs}>
           {school.otherPrograms.map((p, i) => (
             <li key={p.href} {...reveal(i)}>
-              <a href={p.href} target="_blank" rel="noopener noreferrer">
+              <Link href={p.href}>
                 <span className={styles.audience}>{p.audience}</span>
                 <b>{p.title}</b>
                 <span className={styles.programText}>{p.text}</span>
-                <span className={styles.more}>
-                  Подробнее на сайте театра
-                  <span className="visually-hidden"> (откроется в новой вкладке)</span>
-                </span>
-              </a>
+                <span className={styles.more}>Подробнее</span>
+              </Link>
             </li>
           ))}
         </ul>

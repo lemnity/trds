@@ -6,15 +6,15 @@
  * не меняется. Подключено в next.config.ts.
  */
 export const LEGACY_REDIRECTS: [from: string, to: string][] = [
-  ['/kurs1', '/school'],
+  ['/kurs1', '/school/speech'],
   ['/vallen', '/repertoire'],
   ['/8women', '/shows/8women'],
   ['/theatre-school', '/school'],
   ['/concertsp', '/shows/concertsp'],
-  ['/imenistud', '/repertoire'],
-  ['/kurs-kids', '/school'],
+  ['/imenistud', '/school/student-theatre'],
+  ['/kurs-kids', '/school/kids-speech'],
   ['/guests', '/shows/guests'],
-  ['/acting-school', '/school'],
+  ['/acting-school', '/school/kids'],
   ['/show', '/corporate'],
   ['/comand', '/troupe'],
   ['/vecherya', '/repertoire'],
