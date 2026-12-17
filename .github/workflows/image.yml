@@ -10,8 +10,7 @@ name: Image
 
 on:
   push:
-    # feat/admin-russian — ветка, с которой сейчас выкладывается сайт; убрать после слияния в main.
-    branches: [main, feat/admin-russian]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
