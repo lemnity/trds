@@ -78,8 +78,6 @@ export default async function ShowPage({ params }: { params: Promise<Params> }) 
   const others = listUpcoming(data, now)
     .filter((p) => !seen.has(p.show.slug) && seen.add(p.show.slug))
     .slice(0, OTHER_SHOWS)
-  // Старый сайт театра: на нём продажи через Ticketscloud, пока не подключён банк.
-  const fallbackUrl = `https://teatrturdus.ru/${show.slug}`
 
   const structured = [
     breadcrumbsJsonLd(SITE_URL, [
@@ -110,7 +108,7 @@ export default async function ShowPage({ params }: { params: Promise<Params> }) 
 
       <section id="tickets" className={`container ${styles.section}`} aria-label="Даты и билеты">
         <Suspense>
-          <ShowBooking performances={performances} fallbackUrl={fallbackUrl} />
+          <ShowBooking performances={performances} />
         </Suspense>
       </section>
 
