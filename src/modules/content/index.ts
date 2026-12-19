@@ -8,6 +8,7 @@ import { schoolPrograms } from './school-programs'
 const asset = (path: string) => `${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}${path}`
 
 export { foreignVideoService, videoEmbedUrl } from './embed'
+export { documentBlocks, type DocumentBlock, type Inline } from './document-blocks'
 export * from './school-programs'
 
 /**
