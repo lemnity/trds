@@ -17,6 +17,7 @@ import { codeLoginEndpoints } from './payload/auth/codeLogin'
 import { AdminUsers } from './payload/collections/AdminUsers'
 import { refundEndpoints } from './payload/components/refunds/endpoints'
 import { refundClaimEndpoints } from './payload/components/refunds/claimEndpoints'
+import { accountDeletionEndpoints } from './payload/endpoints/account-deletions'
 import { certificateEndpoints } from './payload/endpoints/certificates'
 import { leadEndpoints } from './payload/endpoints/leads'
 import { SiteSettings } from './payload/globals/SiteSettings'
@@ -70,6 +71,11 @@ const config = buildConfig({
           path: '/certificates',
           meta: { title: 'Подарочные сертификаты' },
         },
+        accountDeletions: {
+          Component: '/payload/components/accounts/AccountDeletionsView#AccountDeletionsView',
+          path: '/account-deletions',
+          meta: { title: 'Удаление кабинетов' },
+        },
         // Возвраты (T-053): кассир и администратор.
         refunds: {
           Component: '/payload/components/refunds/RefundsView#RefundsView',
@@ -84,6 +90,7 @@ const config = buildConfig({
     ...codeLoginEndpoints(),
     ...leadEndpoints(),
     ...certificateEndpoints(),
+    ...accountDeletionEndpoints(),
     ...refundEndpoints(),
     ...refundClaimEndpoints(),
   ],
