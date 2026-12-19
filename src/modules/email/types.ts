@@ -10,6 +10,8 @@ export type EmailAttachment = {
 
 export type EmailMessage = {
   to: string
+  /** Копии (Cc); пустой список — без копий. */
+  cc?: string[]
   subject: string
   text: string
   html?: string

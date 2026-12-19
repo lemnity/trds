@@ -567,9 +567,9 @@ function RefundsPanelView({
           </p>
           <form onSubmit={savePolicy} className={s.stack}>
             <fieldset disabled={!canEditPolicy || busy} className={s.fieldset}>
-              <p className={s.flush}>Больше 10 дней до спектакля — 100% (по закону).</p>
+              <p className={s.flush}>За 10 и более дней до дня спектакля — 100% (по закону).</p>
               <label>
-                От 5 до 10 дней, % (не меньше 50)
+                За 9–5 дней, % (не меньше 50)
                 <input
                   className={`${s.input} ${s.inputShort}`}
                   type="number"
@@ -580,7 +580,7 @@ function RefundsPanelView({
                 />
               </label>
               <label>
-                От 3 до 5 дней, % (не меньше 30)
+                За 4–3 дня, % (не меньше 30)
                 <input
                   className={`${s.input} ${s.inputShort}`}
                   type="number"

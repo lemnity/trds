@@ -166,7 +166,10 @@ export interface Show {
   title: string;
   eventType: 'spectacle' | 'immersive' | 'performance' | 'concert' | 'promenade';
   genre?: string | null;
-  ageLimit?: number | null;
+  /**
+   * 0, 6, 12, 16 или 18 (436-ФЗ). Без знака спектакль не опубликовать: он обязателен на афише и в анонсах.
+   */
+  ageLimit: number;
   durationMinutes?: number | null;
   /**
    * На сайте к длительности добавится «+ антракт».
