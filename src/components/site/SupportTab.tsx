@@ -51,6 +51,13 @@ const withReport = (message: string, report: string) => {
 
 type Sent = { kind: 'server' } | { kind: 'mail'; href: string }
 
+/** Событие «открыть окно техподдержки» — для ссылок вне ярлыка (полоса «Бета» и т. п.). */
+const OPEN_EVENT = 'turdus:support-open'
+
+/** Открыть окно техподдержки, при необходимости — сразу с темой. true, если окно есть на странице. */
+export const openSupport = (topic?: SupportTopic): boolean =>
+  !window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: { topic }, cancelable: true }))
+
 /**
  * «Техподдержка» — вертикальный ярлык у левого края на всех страницах сайта (кроме входа
  * и регистрации). Открывает окно обращения: тема, текст, почта для ответа. Для темы «Ошибка на
@@ -70,6 +77,18 @@ export function SupportTab() {
 
   // Ошибки копятся с загрузки страницы — к моменту обращения они уже в журнале.
   useEffect(() => installErrorLog(), [])
+
+  // Открытие извне (openSupport): окно с выбранной темой, если тема ещё не выбрана.
+  useEffect(() => {
+    const onOpen = (event: Event) => {
+      event.preventDefault()
+      const wanted = (event as CustomEvent<{ topic?: SupportTopic }>).detail?.topic
+      if (wanted) setTopic((current) => current || wanted)
+      setOpen(true)
+    }
+    window.addEventListener(OPEN_EVENT, onOpen)
+    return () => window.removeEventListener(OPEN_EVENT, onOpen)
+  }, [])
 
   const onOpenChange = (open: boolean) => {
     setOpen(open)
