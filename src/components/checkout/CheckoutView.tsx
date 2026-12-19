@@ -31,6 +31,7 @@ import { ticketsTelegram } from '@/modules/content'
 import type { SalePerformance } from '@/modules/shows'
 
 import { IS_STATIC_PREVIEW } from '../auth/session'
+import { useTypedBeforeHydration } from '../forms/useTypedBeforeHydration'
 import { InlineNotice } from '../ui/InlineNotice'
 import styles from './Checkout.module.css'
 import { CheckoutBonus, CheckoutCertificate, useBonusAccount } from './CheckoutBonus'
@@ -117,6 +118,13 @@ export function CheckoutView({ performance, backHref }: Props) {
   const [bonusText, setBonusText] = useState('')
   // Сертификат — по умолчанию да: это уже оплаченные зрителем деньги.
   const [useCertificate, setUseCertificate] = useState(true)
+  // Введённое до гидратации (медленная сеть, автозаполнение) — в состояние, иначе сотрётся.
+  const formRef = useRef<HTMLFormElement>(null)
+  useTypedBeforeHydration(formRef, {
+    text: { email: setEmail },
+    radio: { payment: (value) => setPayment(value as PaymentMethod) },
+    checked: { rules: setRulesAccepted, consent: setConsent },
+  })
   const started = useSyncExternalStore(
     noopSubscribe,
     () => Date.parse(performance.startsAt) <= Date.now(),
@@ -267,8 +275,15 @@ export function CheckoutView({ performance, backHref }: Props) {
 
   return (
     <div className={styles.layout}>
-      <form className={styles.form} onSubmit={submit} noValidate aria-label="Данные покупателя">
+      <form
+        ref={formRef}
+        className={styles.form}
+        onSubmit={submit}
+        noValidate
+        aria-label="Данные покупателя"
+      >
         <TextField
+          name="email"
           type="email"
           inputMode="email"
           autoComplete="email"
@@ -285,6 +300,7 @@ export function CheckoutView({ performance, backHref }: Props) {
         </TextField>
 
         <RadioGroup
+          name="payment"
           value={payment}
           onChange={(value) => setPayment(value as PaymentMethod)}
           orientation="horizontal"
@@ -332,6 +348,7 @@ export function CheckoutView({ performance, backHref }: Props) {
 
         <Checkbox
           ref={rulesRef}
+          name="rules"
           isSelected={rulesAccepted}
           onChange={setRulesAccepted}
           isRequired
@@ -350,6 +367,7 @@ export function CheckoutView({ performance, backHref }: Props) {
         {/* Согласие на ПД — отдельное от правил продажи (152-ФЗ), не объединяем. */}
         <Checkbox
           ref={consentRef}
+          name="consent"
           isSelected={consent}
           onChange={setConsent}
           isRequired
