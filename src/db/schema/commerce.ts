@@ -541,6 +541,11 @@ export const commerceRefundClaimTickets = pgTable(
       .notNull()
       .references(() => commerceTickets.id, { onDelete: 'restrict' }),
     open: boolean('open').notNull(),
+    /**
+     * Сколько процентов номинала положено по закону за этот билет (акционный — 0, кроме
+     * уважительных причин). Пусто — заявки до расчёта по билетам: действует `legal_percent` заявки.
+     */
+    legalPercent: integer('legal_percent'),
   },
   (t) => [
     primaryKey({ columns: [t.claimId, t.ticketId] }),
@@ -553,6 +558,10 @@ export const commerceRefundClaimTickets = pgTable(
     uniqueIndex('commerce_refund_claim_tickets_open_uq')
       .on(t.ticketId)
       .where(sql`${t.open}`),
+    check(
+      'commerce_refund_claim_tickets_percent',
+      sql`${t.legalPercent} IS NULL OR ${t.legalPercent} BETWEEN 0 AND 100`,
+    ),
   ],
 )
 
