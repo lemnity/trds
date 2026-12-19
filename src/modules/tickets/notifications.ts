@@ -85,6 +85,7 @@ export function ticketNotificationHandlers({
         venue: info?.venue ?? null,
         category: t.categoryTitle,
         seat: seatLabel(t.seatId),
+        priceKopecks: t.priceKopecks,
         qrPng: qrPng(tickets.tokenOf(t), 6),
         qrLink: tickets.qrLink(siteUrl, t),
       }

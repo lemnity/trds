@@ -7,7 +7,7 @@ import { schoolPrograms } from './school-programs'
  */
 const asset = (path: string) => `${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}${path}`
 
-export { videoEmbedUrl } from './embed'
+export { foreignVideoService, videoEmbedUrl } from './embed'
 export * from './school-programs'
 
 /**
@@ -122,6 +122,17 @@ export const contacts = {
     { name: 'ВКонтакте', handle: 'turdustheater', href: 'https://vk.com/turdustheater' },
     { name: 'MAX', handle: 'Театр TURDUS', href: 'https://max.ru/id660402643447_biz' },
   ],
+}
+
+/**
+ * Реквизиты продавца билетов и оператора данных: подвал сайта, письмо с билетами (форма
+ * электронного билета, Приказ Минкультуры № 702), документы. Сверять с ЕГРИП при изменениях.
+ */
+export const seller = {
+  name: 'ИП Аксёнов Артём Александрович',
+  inn: '660402643447',
+  ogrnip: '319665800081898',
+  address: '623704, Свердловская обл., г. Березовский, ул. Декабристов, д. 1',
 }
 
 /**
