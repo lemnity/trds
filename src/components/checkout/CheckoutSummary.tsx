@@ -1,9 +1,10 @@
 import { formatRub } from '@/lib/money'
 import { SERVICE_FEE, bonusWord } from '@/modules/checkout'
+import { PROMO_REFUND_NOTE } from '@/modules/shows'
 
 import styles from './Checkout.module.css'
 
-export type OrderLine = { key: string; title: string; totalKopecks: number }
+export type OrderLine = { key: string; title: string; totalKopecks: number; promo?: boolean }
 
 type Props = {
   heading: string
@@ -38,7 +39,10 @@ export function CheckoutSummary({
       <ul className={styles.lines}>
         {lines.map((line) => (
           <li key={line.key} className={styles.line}>
-            <span>{line.title}</span>
+            <span>
+              {line.title}
+              {line.promo && <span className={styles.placeholder}> · {PROMO_REFUND_NOTE}</span>}
+            </span>
             <span className={styles.amount}>{formatRub(line.totalKopecks)}</span>
           </li>
         ))}

@@ -1,7 +1,6 @@
 import type { CollectionConfig } from 'payload'
 
-import { EVENT_TYPE_LABELS } from '@/modules/shows'
-import { validateAgeLimit } from '@/modules/shows/labels'
+import { EVENT_TYPE_LABELS, validateAgeLimit } from '@/modules/shows'
 
 import { contentAccess } from '../access/roles'
 import { guardShowDelete } from '../hooks/inventorySync'

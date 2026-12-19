@@ -56,6 +56,10 @@ export type ClaimError =
   /** Срок для документов (14 дней после спектакля) прошёл. */
   | 'DOCUMENT_DEADLINE'
   | 'INVALID_PERCENT'
+  /** Заявка без документа: процент ниже положенного по сроку (ч. 11 ст. 52.1). */
+  | 'BELOW_LEGAL'
+  /** Заявка без документа, возврат по сроку положен — отказать нельзя, только одобрить. */
+  | 'REFUND_DUE'
   | 'DECISION_COMMENT'
   /** Возврат через банк не оформился (код ошибки — в `refundError`). */
   | 'REFUND_FAILED'
@@ -145,6 +149,13 @@ type Deps = {
 }
 
 const ok = <T>(value: T): Result<T> => ({ ok: true, value })
+/**
+ * Заявка, где положенное определяет только срок подачи (передумал, другая причина): проверять
+ * сотруднику нечего, поэтому ниже закона не одобрить и при положенном возврате не отказать.
+ * Болезнь, смерть близкого, перенос спектакля — решение после проверки документа или факта.
+ */
+const bySchedule = (reason: ClaimReason) => reason === 'CHANGED_MIND' || reason === 'OTHER'
+
 const err = <T>(error: ClaimError, refundError?: string): Result<T> => ({
   ok: false,
   error,
@@ -481,6 +492,7 @@ export function createClaimService(deps: Deps) {
     const c = await claims.claim(input.claimId)
     if (!c) return err('NOT_FOUND')
     if (c.status !== 'SUBMITTED') return err('CLOSED')
+    if (bySchedule(c.reason) && input.percent < c.legalPercent) return err('BELOW_LEGAL')
     const order = await commerce.order(c.orderId)
     if (!order) return err('NOT_FOUND')
     const ids = await claims.ticketIds(c.id)
@@ -525,6 +537,8 @@ export function createClaimService(deps: Deps) {
       return err('DECISION_COMMENT')
     const c = await claims.claim(input.claimId)
     if (!c) return err('NOT_FOUND')
+    if (c.status === 'SUBMITTED' && bySchedule(c.reason) && c.legalPercent > 0)
+      return err('REFUND_DUE')
     const at = now()
     const done = await claims.decide(
       c.id,

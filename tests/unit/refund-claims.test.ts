@@ -305,6 +305,41 @@ describe('заявка на возврат', () => {
     expect(s.bankRefunds()).toHaveLength(1)
   })
 
+  it('без документа: нельзя одобрить меньше закона и отказать, когда возврат положен', async () => {
+    const s = setup({ daysBefore: 7 })
+    const [t1] = await s.buy()
+    const r = await s.claims.submit({
+      customerId: 'alice',
+      ticketNumbers: [t1!.number],
+      reason: 'CHANGED_MIND',
+    })
+    if (!r.ok) throw new Error(r.error)
+    expect(
+      await s.claims.approve({ staff: STAFF, claimId: r.value.id, percent: 30, includeFee: false }),
+    ).toMatchObject({ ok: false, error: 'BELOW_LEGAL' })
+    expect(
+      await s.claims.reject({ staff: STAFF, claimId: r.value.id, comment: 'Не хотим возвращать' }),
+    ).toMatchObject({ ok: false, error: 'REFUND_DUE' })
+    expect(s.bankRefunds()).toHaveLength(0)
+  })
+
+  it('болезнь: решение за сотрудником — можно отказать, если документ не подтверждает', async () => {
+    const s = setup({ daysBefore: 7 })
+    const [t1] = await s.buy()
+    const r = await s.claims.submit({
+      customerId: 'alice',
+      ticketNumbers: [t1!.number],
+      reason: 'ILLNESS',
+    })
+    if (!r.ok) throw new Error(r.error)
+    const rejected = await s.claims.reject({
+      staff: STAFF,
+      claimId: r.value.id,
+      comment: 'Документ не приложен в срок.',
+    })
+    expect(rejected.ok && rejected.value.status).toBe('REJECTED')
+  })
+
   it('отказ — только с объяснением; после отказа билет снова можно заявить', async () => {
     const s = setup({ daysBefore: 2 })
     const [t1] = await s.buy()
