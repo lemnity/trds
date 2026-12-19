@@ -15,6 +15,7 @@ type Service = {
   environment?: Record<string, string>
   entrypoint?: string[]
   volumes?: string[]
+  logging?: { driver?: string; options?: Record<string, string> }
 }
 type Compose = {
   services: Record<string, Service>
@@ -135,5 +136,20 @@ describe('docker-compose.yml', () => {
     expect(service('app').environment?.BACKUP_STATUS_FILE).toBe(
       service('backup').environment?.BACKUP_STATUS_FILE,
     )
+  })
+
+  // 152-ФЗ ст. 5 ч. 7: логи контейнеров не копятся бесконечно.
+  it('rotates container logs of every service (json-file, max-size, max-file)', () => {
+    for (const [name, s] of Object.entries(compose.services)) {
+      expect(s.logging?.driver, name).toBe('json-file')
+      expect(s.logging?.options?.['max-size'], name).toMatch(/^\d+m$/)
+      expect(Number(s.logging?.options?.['max-file']), name).toBeGreaterThan(0)
+    }
+  })
+
+  it('lets the worker override retention periods from .env', () => {
+    const env = service('worker').environment ?? {}
+    expect(env).toHaveProperty('LEADS_RETENTION_DAYS')
+    expect(env).toHaveProperty('OUTBOX_RETENTION_DAYS')
   })
 })

@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, lt, ne } from '@payloadcms/db-postgres/dri
 import type { NodePgDatabase } from '@payloadcms/db-postgres/drizzle/node-postgres'
 
 import {
+  commerceAuditLog,
   commerceRefundClaimFiles,
   commerceRefundClaims,
   commerceRefundClaimTickets,
@@ -19,13 +20,18 @@ const row = (r: typeof commerceRefundClaims.$inferSelect): ClaimRow => ({ ...r }
 
 export function pgClaimStore(db: Db): ClaimStore {
   return {
-    async insertClaim(claim, ticketIds) {
+    async insertClaim(claim, tickets) {
       try {
         await db.transaction(async (tx) => {
           await tx.insert(commerceRefundClaims).values(claim)
-          await tx
-            .insert(commerceRefundClaimTickets)
-            .values(ticketIds.map((ticketId) => ({ claimId: claim.id, ticketId, open: true })))
+          await tx.insert(commerceRefundClaimTickets).values(
+            tickets.map((t) => ({
+              claimId: claim.id,
+              ticketId: t.ticketId,
+              legalPercent: t.legalPercent,
+              open: true,
+            })),
+          )
         })
         return true
       } catch (e) {
@@ -47,6 +53,15 @@ export function pgClaimStore(db: Db): ClaimStore {
         .from(commerceRefundClaimTickets)
         .where(eq(commerceRefundClaimTickets.claimId, claimId))
       return rows.map((r) => r.ticketId)
+    },
+    async claimTickets(claimId) {
+      return db
+        .select({
+          ticketId: commerceRefundClaimTickets.ticketId,
+          legalPercent: commerceRefundClaimTickets.legalPercent,
+        })
+        .from(commerceRefundClaimTickets)
+        .where(eq(commerceRefundClaimTickets.claimId, claimId))
     },
     async openClaimOfTicket(ticketId) {
       const [r] = await db
@@ -135,6 +150,9 @@ export function pgClaimStore(db: Db): ClaimStore {
     },
     async deleteFile(id) {
       await db.delete(commerceRefundClaimFiles).where(eq(commerceRefundClaimFiles.id, id))
+    },
+    async insertAudit(row) {
+      await db.insert(commerceAuditLog).values(row)
     },
   }
 }

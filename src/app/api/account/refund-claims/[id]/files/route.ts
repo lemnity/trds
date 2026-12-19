@@ -46,10 +46,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       healthConsent,
     })
     if (!result.ok) return claimError(result.error, ctx.correlationId)
-    // Журнал согласий (152-ФЗ ст. 9 ч. 3): кто, на какую версию текста, когда.
+    // Журнал согласий (152-ФЗ ст. 9 ч. 3): кто, на какую версию текста, когда и к какой заявке.
     await (
       await getAccounts()
-    ).consent(s.customer.email, 'refund-claim', 'health-data', consentMeta(req))
+    ).consent(s.customer.email, 'refund-claim', 'health-data', {
+      ...consentMeta(req),
+      subjectRef: `refund-claim:${result.value.claimNumber}`,
+    })
     return json({
       file: {
         id: result.value.id,

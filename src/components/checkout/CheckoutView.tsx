@@ -15,7 +15,6 @@ import { usePathname, useSearchParams } from 'next/navigation'
 import { useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
 
 import {
-  formatPhoneInput,
   loginHrefFor,
   parseBonusRubles,
   parseContact,
@@ -61,8 +60,8 @@ const icon = (path: string) => (
 )
 
 /**
- * Способы оплаты (референс заказчика). Банк не выбран (T-001), касса не подтверждена —
- * поэтому без логотипов платёжных систем и без обещаний в подписях.
+ * Способы оплаты (референс заказчика). Банк не выбран (T-001) — поэтому без логотипов платёжных
+ * систем и без обещаний в подписях. «В кассе театра» убрано: бронь с оплатой в кассе не подключена.
  */
 const PAYMENT_OPTIONS: Record<PaymentMethod, { title: string; caption: string; icon: ReactNode }> =
   {
@@ -76,11 +75,6 @@ const PAYMENT_OPTIONS: Record<PaymentMethod, { title: string; caption: string; i
       caption: 'Через приложение вашего банка',
       icon: icon('M7.5 3h9v18h-9zM11 18h2M10 6.5h4'),
     },
-    boxoffice: {
-      title: 'В кассе театра',
-      caption: 'Оплата лично в театре',
-      icon: icon('M4 10l8-5 8 5M5.5 10v8M18.5 10v8M10 18v-4h4v4M3.5 18.5h17'),
-    },
   }
 
 type Order = { lines: OrderLine[]; count: number; total: number; seats: boolean }
@@ -90,7 +84,7 @@ type Submission =
   | { state: 'idle' }
   | { state: 'sending' }
   /** Оплата на сайте не подключена (сервер ответил так или это превью без сервера). */
-  | { state: 'unavailable'; boxoffice: boolean }
+  | { state: 'unavailable' }
   | { state: 'error'; message: string }
 
 /**
@@ -100,14 +94,10 @@ type Submission =
 export function CheckoutView({ performance, backHref }: Props) {
   const params = useSearchParams()
   const pathname = usePathname()
-  const nameRef = useRef<HTMLInputElement>(null)
   const emailRef = useRef<HTMLInputElement>(null)
-  const phoneRef = useRef<HTMLInputElement>(null)
   const consentRef = useRef<HTMLDivElement>(null)
   const rulesRef = useRef<HTMLDivElement>(null)
-  const [name, setName] = useState('')
   const [email, setEmail] = useState('')
-  const [phone, setPhone] = useState('')
   const [payment, setPayment] = useState<PaymentMethod>('card')
   const [rulesAccepted, setRulesAccepted] = useState(false)
   const [consent, setConsent] = useState(false)
@@ -194,20 +184,17 @@ export function CheckoutView({ performance, backHref }: Props) {
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    const contact = parseContact({ name, email, phone, payment, rulesAccepted, consent })
+    const contact = parseContact({ email, payment, rulesAccepted, consent })
     const nextErrors = contact.ok ? {} : contact.errors
     setErrors(nextErrors)
     // Фокус — на первое поле с ошибкой, в порядке формы.
-    if (nextErrors.name) return nameRef.current?.focus()
     if (nextErrors.email) return emailRef.current?.focus()
-    if (nextErrors.phone) return phoneRef.current?.focus()
     if (nextErrors.rulesAccepted) return rulesRef.current?.querySelector('input')?.focus()
     if (nextErrors.consent) return consentRef.current?.querySelector('input')?.focus()
     if (!contact.ok || !selection || submission.state === 'sending') return
-    // Превью без сервера и «оплата в кассе» (не подключена): ничего не бронируем и не
-    // показываем «оплачено» (rules.md §7, §9).
-    if (IS_STATIC_PREVIEW || contact.contact.payment === 'boxoffice') {
-      setSubmission({ state: 'unavailable', boxoffice: contact.contact.payment === 'boxoffice' })
+    // Превью без сервера: ничего не бронируем и не показываем «оплачено» (rules.md §7, §9).
+    if (IS_STATIC_PREVIEW) {
+      setSubmission({ state: 'unavailable' })
       return
     }
     // В запрос — только выбор, контакты и желаемое списание; суммы сервер считает сам.
@@ -227,8 +214,7 @@ export function CheckoutView({ performance, backHref }: Props) {
         window.location.assign(outcome.url)
         return
       }
-      if (outcome.kind === 'unavailable')
-        return setSubmission({ state: 'unavailable', boxoffice: false })
+      if (outcome.kind === 'unavailable') return setSubmission({ state: 'unavailable' })
       // Ошибка, требующая нового заказа (бронь истекла, места заняты), — новый ключ.
       if (outcome.kind === 'error') attempt.current = null
       setSubmission({ state: 'error', message: outcome.message })
@@ -239,49 +225,20 @@ export function CheckoutView({ performance, backHref }: Props) {
     <div className={styles.layout}>
       <form className={styles.form} onSubmit={submit} noValidate aria-label="Данные покупателя">
         <TextField
-          autoComplete="name"
-          value={name}
-          onChange={setName}
-          isInvalid={Boolean(errors.name)}
+          type="email"
+          inputMode="email"
+          autoComplete="email"
+          value={email}
+          onChange={setEmail}
+          isRequired
+          isInvalid={Boolean(errors.email)}
           validationBehavior="aria"
           className={styles.field}
         >
-          <Label>Имя и фамилия</Label>
-          <Input ref={nameRef} placeholder="Степан Верховенский" />
-          <FieldError>{errors.name}</FieldError>
+          <Label>Электронная почта</Label>
+          <Input ref={emailRef} placeholder="you@theatre.ru" />
+          <FieldError>{errors.email}</FieldError>
         </TextField>
-
-        <div className={styles.row}>
-          <TextField
-            type="email"
-            inputMode="email"
-            autoComplete="email"
-            value={email}
-            onChange={setEmail}
-            isRequired
-            isInvalid={Boolean(errors.email)}
-            validationBehavior="aria"
-            className={styles.field}
-          >
-            <Label>Электронная почта</Label>
-            <Input ref={emailRef} placeholder="you@theatre.ru" />
-            <FieldError>{errors.email}</FieldError>
-          </TextField>
-          <TextField
-            type="tel"
-            inputMode="tel"
-            autoComplete="tel"
-            value={phone}
-            onChange={(value) => setPhone(formatPhoneInput(value))}
-            isInvalid={Boolean(errors.phone)}
-            validationBehavior="aria"
-            className={styles.field}
-          >
-            <Label>Телефон</Label>
-            <Input ref={phoneRef} placeholder="+7 ___ ___-__-__" />
-            <FieldError>{errors.phone}</FieldError>
-          </TextField>
-        </div>
 
         <RadioGroup
           value={payment}
@@ -386,11 +343,7 @@ export function CheckoutView({ performance, backHref }: Props) {
         <div role="status">
           {submission.state === 'unavailable' && (
             <div className={styles.notice}>
-              <p className={styles.noticeTitle}>
-                {submission.boxoffice
-                  ? 'Бронь с оплатой в кассе пока не подключена'
-                  : 'Оплата на сайте ещё не подключена'}
-              </p>
+              <p className={styles.noticeTitle}>Оплата на сайте ещё не подключена</p>
               <p>
                 Мы подключаем банк театра. Места не забронированы, деньги не списаны. Билет без
                 комиссии забронируют в Telegram театра:{' '}

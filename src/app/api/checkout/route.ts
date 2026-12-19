@@ -65,7 +65,7 @@ const ERRORS: Record<CheckoutError, [number, string, string]> = {
  * и пожелание по бонусам; цены, сбор, списание и сумму сервер считает сам по данным показа.
  * 200 `{ ok, orderId, orderNumber, status, amountKopecks, holdUntil, redirectUrl, replay }` —
  * перейти на `redirectUrl` (страница банка или результата). Ошибки — `{ code, message,
- * correlationId }`: 400 invalid/invalid_contact/invalid_selection/method_unavailable,
+ * correlationId }`: 400 invalid/invalid_contact/invalid_selection,
  * 403 forbidden, 404 performance_unavailable, 409 unavailable/idempotency_conflict/order_closed/
  * bonus_changed, 413, 429, 502 payment_failed, 503 payment_unavailable/payment_retry.
  */
@@ -99,8 +99,6 @@ export const POST = withCorrelation('checkout.create', async (req: NextRequest, 
       { status: 400, headers: { 'Cache-Control': 'no-store' } },
     )
   const method = contact.contact.payment
-  if (method === 'boxoffice')
-    return fail(400, 'method_unavailable', 'Оплата в кассе через сайт пока не подключена.')
 
   const performance = findPerformance(await loadShowsData(), parsed.data.performanceId, new Date())
   if (!performance) return fail(404, 'performance_unavailable', 'Продажа на этот показ закрыта.')

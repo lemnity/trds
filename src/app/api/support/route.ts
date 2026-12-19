@@ -1,7 +1,10 @@
+import { randomUUID } from 'node:crypto'
 import type { NextRequest } from 'next/server'
 
 import { apiError } from '@/lib/correlation'
+import { errorInfo } from '@/lib/log'
 import { sharedRateLimiter } from '@/lib/rate-limit'
+import { getAccounts } from '@/modules/accounts'
 import { getEmailProvider } from '@/modules/email'
 import {
   SUPPORT_EMAIL,
@@ -11,7 +14,7 @@ import {
   supportSubject,
 } from '@/modules/support'
 
-import { clientIp, fail, guarded, json, sameOrigin } from '../auth/http'
+import { clientIp, consentMeta, fail, guarded, json, sameOrigin } from '../auth/http'
 
 export const dynamic = 'force-dynamic'
 
@@ -31,7 +34,9 @@ const parseJson = (text: string): unknown => {
 
 /**
  * POST /api/support — обращение в техподдержку: письмо в почту театра (SUPPORT_EMAIL из окружения,
- * иначе адрес из модуля support), любая тема. Тело: `{ topic, message, email?, page? }`.
+ * иначе адрес из модуля support), любая тема. Тело: `{ topic, message, email?, page?, consent }`;
+ * без `consent: true` (согласие на обработку ПД) обращение не принимается. Согласие — в журнал:
+ * с почтой — в журнал кабинета (почта, IP, браузер), без почты — в журнал без ПД (`support:<id>`).
  * Ответы: 201 `{ ok }`; ошибки `{ code, message, correlationId }`: 400 `invalid` (+ `fields`);
  * 403; 413; 429; 503 — почта не настроена или недоступна (форма предложит письмо).
  */
@@ -56,5 +61,16 @@ export const POST = guarded('support.create', async (req: NextRequest, ctx) => {
     text: supportMailBody(result.value),
   })
   ctx.log.info('support.sent', { topic: result.value.topic })
+  // Согласие на обработку ПД (152-ФЗ ст. 9 ч. 3). Письмо уже ушло: сбой журнала обращение не
+  // отменяет, только пишется в лог.
+  const { email } = result.value
+  const journal = async () => {
+    const accounts = await getAccounts()
+    if (email) await accounts.consent(email, 'support', 'personal-data', consentMeta(req))
+    else await accounts.anonymousConsent(`support:${randomUUID()}`, 'support', 'personal-data')
+  }
+  await journal().catch((error: unknown) =>
+    ctx.log.warn('support.consent_log_failed', { error: errorInfo(error) }),
+  )
   return json({ ok: true }, 201)
 })

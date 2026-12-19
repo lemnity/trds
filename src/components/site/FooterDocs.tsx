@@ -8,7 +8,7 @@ import styles from './SiteFooter.module.css'
 
 export type FooterDoc = { href: string; title: string }
 
-const COOKIE_SETTINGS = 'Настройки cookie'
+const COOKIE_SETTINGS = 'Настройки файлов куки'
 
 /**
  * Документы в подвале одной строкой: ссылки идут по важности, что не помещается — уходит в меню «⋯».
@@ -21,7 +21,7 @@ export function FooterDocs({ docs }: { docs: FooterDoc[] }) {
   const measureRef = useRef<HTMLUListElement>(null)
   const moreRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
-  const total = docs.length + 1 // + «Настройки cookie»
+  const total = docs.length + 1 // + «Настройки файлов куки»
   const [visible, setVisible] = useState<number | null>(null)
   const [open, setOpen] = useState(false)
 
@@ -116,7 +116,7 @@ export function FooterDocs({ docs }: { docs: FooterDoc[] }) {
               <circle cx="16" cy="10" r="1.6" fill="currentColor" />
             </svg>
           </button>
-          {/* Клик по пункту (ссылка или «Настройки cookie») всплывает сюда и закрывает меню. */}
+          {/* Клик по пункту (ссылка или «Настройки файлов куки») всплывает сюда и закрывает меню. */}
           <ul
             id={`${id}-menu`}
             className={styles.moreMenu}

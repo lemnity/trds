@@ -34,6 +34,22 @@ describe('legalDocuments', () => {
       expect(doc.title.length).toBeGreaterThan(0)
     }
   })
+
+  it('names the policy as 152-ФЗ does (ст. 18.1), not «политика конфиденциальности»', () => {
+    expect(legalDocuments.find((d) => d.slug === 'privacy')?.title).toBe(
+      'Политика в отношении обработки персональных данных',
+    )
+  })
+
+  it('has a separate health-data consent (152-ФЗ ст. 10) the refund form links to', async () => {
+    expect(legalDocuments.find((d) => d.slug === 'health-data')).toEqual({
+      slug: 'health-data',
+      title: 'Согласие на обработку сведений о состоянии здоровья',
+    })
+    const { readFile } = await import('node:fs/promises')
+    const form = await readFile('src/components/account/TicketRefund.tsx', 'utf8')
+    expect(form).toContain('href="/documents/health-data"')
+  })
 })
 
 describe('reviews', () => {

@@ -47,9 +47,7 @@ test('гость оформляет и оплачивает билет толь�
   await expect(page).toHaveURL(/\/checkout\//)
 
   const form = page.getByRole('form', { name: 'Данные покупателя' })
-  await tabTo(page, form.getByLabel('Имя и фамилия'))
-  await page.keyboard.type('Клавиатурный Гость')
-  await page.keyboard.press('Tab')
+  await tabTo(page, form.getByLabel('Электронная почта'))
   await page.keyboard.type(uniqueEmail('keyboard'))
   // Способ оплаты: группа радиокнопок — карта выбрана по умолчанию, стрелки меняют выбор.
   const card = form.getByRole('radio', { name: /Банковская карта/ })

@@ -1,38 +1,89 @@
-import { and, asc, eq, isNotNull, isNull, lt } from '@payloadcms/db-postgres/drizzle'
+import { randomUUID } from 'node:crypto'
+
+import { and, asc, eq, gte, isNotNull, isNull, lt } from '@payloadcms/db-postgres/drizzle'
 import type { NodePgDatabase } from '@payloadcms/db-postgres/drizzle/node-postgres'
 
 import { customers, identities, sessions } from '@/db/schema/accounts'
+import { commerceAuditLog } from '@/db/schema/commerce'
 
 /**
- * Удаление кабинета по просьбе покупателя (152-ФЗ ст. 21 ч. 5 — отзыв согласия; решение заказчика
- * 19.12.2026): покупатель нажимает «Удалить кабинет» — все сессии закрываются; 30 дней он может
- * войти и восстановить кабинет; после срока сотрудник в админке удаляет его.
+ * Удаление кабинета по просьбе покупателя (152-ФЗ ст. 21 ч. 5 — отзыв согласия: данные
+ * уничтожаются не позже 30 дней с запроса). Покупатель нажимает «Удалить кабинет» — все сессии
+ * закрываются; 25 дней он может войти и восстановить кабинет; с 26-го дня сотрудник удаляет его
+ * в админке («Удаление кабинетов»); на 30-й день, если сотрудник не успел, кабинет удаляет фоновый
+ * сервис (src/jobs/tasks/account-deletion-auto.ts) с записью в журнал действий.
  *
  * Удаление — обезличивание, а не стирание строки: на покупателя ссылаются заказы, заявки
  * на возврат и бонусный счёт. Почта и имя заменяются, пароль, сессии и привязки входа удаляются.
  * Заказы хранят почту покупки сами — их требуют учёт и закон о защите прав потребителей.
  */
 
-export const DELETION_GRACE_DAYS = 30
-const DAY_MS = 24 * 60 * 60_000
+/** Сколько дней после запроса покупатель может восстановить кабинет. */
+export const DELETION_RESTORE_DAYS = 25
+/** Закон: удалить не позже стольких дней с запроса. */
+export const DELETION_DEADLINE_DAYS = 30
+/** С начала 30-го дня (через 29 суток) кабинет удаляет фоновый сервис — с запасом до срока. */
+export const AUTO_ERASE_AFTER_DAYS = DELETION_DEADLINE_DAYS - 1
+/** В админке кабинет «срочный», если до срока осталось не больше стольких дней. */
+export const URGENT_DAYS_LEFT = 2
 
-export const deleteAfterOf = (requestedAt: Date) =>
-  new Date(requestedAt.getTime() + DELETION_GRACE_DAYS * DAY_MS)
+const DAY_MS = 24 * 60 * 60_000
+const daysAfter = (at: Date, days: number) => new Date(at.getTime() + days * DAY_MS)
+const daysBefore = (at: Date, days: number) => new Date(at.getTime() - days * DAY_MS)
+
+export const restoreUntilOf = (requestedAt: Date) => daysAfter(requestedAt, DELETION_RESTORE_DAYS)
+/**
+ * Срок для сотрудника — момент автоудаления (начало 30-го дня), а не последний день по закону:
+ * иначе в админке «удалить до» показывало бы дату, когда кабинета уже нет.
+ */
+export const deleteByOf = (requestedAt: Date) => daysAfter(requestedAt, AUTO_ERASE_AFTER_DAYS)
 
 export const anonymizedEmail = (customerId: string) => `deleted-${customerId}@deleted.invalid`
 
 export type DueDeletion = { id: string; email: string; requestedAt: Date }
+
+/** Запись журнала действий при удалении фоновым сервисом (без почты). */
+export type DeletionAudit = { actor: string; action: string }
+
+export const AUTO_ERASE_AUDIT: DeletionAudit = {
+  actor: 'system:worker',
+  action: 'account_deletion.auto_erase',
+}
 
 export interface DeletionStore {
   /** null — запроса нет; undefined — покупателя нет или он уже удалён. */
   requestedAt(customerId: string): Promise<Date | null | undefined>
   /** Поставить отметку, если её ещё нет. false — покупателя нет или он удалён. */
   markRequested(customerId: string, at: Date): Promise<boolean>
-  /** Снять отметку. false — запроса не было (или кабинет уже удалён). */
-  clearRequested(customerId: string): Promise<boolean>
+  /** Снять отметку, если запрос сделан не раньше `since`. false — запроса нет или срок прошёл. */
+  clearRequested(customerId: string, since: Date): Promise<boolean>
   dueBefore(before: Date, limit: number): Promise<DueDeletion[]>
-  /** Обезличить, только если запрос сделан раньше `before`. false — не положено. */
-  anonymize(customerId: string, before: Date, at: Date): Promise<boolean>
+  /**
+   * Обезличить, только если запрос сделан раньше `before`. false — не положено. С `audit` —
+   * запись в журнал действий в той же транзакции.
+   */
+  anonymize(customerId: string, before: Date, at: Date, audit?: DeletionAudit): Promise<boolean>
+}
+
+/**
+ * Удаление фоновым сервисом кабинетов, которые сотрудник не удалил до 30-го дня. Идемпотентно:
+ * повтор не находит уже удалённых. Возвращает число удалённых.
+ */
+export async function autoEraseOverdue({
+  store,
+  now,
+  limit = 200,
+}: {
+  store: DeletionStore
+  now: Date
+  limit?: number
+}) {
+  const before = daysBefore(now, AUTO_ERASE_AFTER_DAYS)
+  let erased = 0
+  for (const item of await store.dueBefore(before, limit)) {
+    if (await store.anonymize(item.id, before, now, AUTO_ERASE_AUDIT)) erased++
+  }
+  return erased
 }
 
 export function createDeletionService({
@@ -44,28 +95,43 @@ export function createDeletionService({
   revokeSessions: (customerId: string, at: Date) => Promise<void>
   now?: () => Date
 }) {
+  const statusOf = (requestedAt: Date) => ({
+    requestedAt,
+    restoreUntil: restoreUntilOf(requestedAt),
+    deleteBy: deleteByOf(requestedAt),
+    canRestore: now() < restoreUntilOf(requestedAt),
+  })
   return {
     async request(customerId: string) {
       const at = now()
       if (!(await store.markRequested(customerId, at))) throw new Error('customer not found')
       await revokeSessions(customerId, at)
-      const requestedAt = (await store.requestedAt(customerId)) ?? at
-      return { requestedAt, deleteAfter: deleteAfterOf(requestedAt) }
+      return statusOf((await store.requestedAt(customerId)) ?? at)
     },
+    /** Восстановить можно только 25 дней; потом false — кабинет ждёт удаления. */
     async restore(customerId: string) {
-      return store.clearRequested(customerId)
+      return store.clearRequested(customerId, daysBefore(now(), DELETION_RESTORE_DAYS))
     },
     async status(customerId: string) {
       const requestedAt = await store.requestedAt(customerId)
-      return requestedAt ? { requestedAt, deleteAfter: deleteAfterOf(requestedAt) } : null
+      return requestedAt ? statusOf(requestedAt) : null
     },
-    /** Кабинеты, которые покупатели не восстановили за 30 дней, — к удалению сотрудником. */
+    /** Кабинеты, которые покупатели не восстановили за 25 дней, — к удалению сотрудником. */
     async due(limit = 200) {
-      return store.dueBefore(new Date(now().getTime() - DELETION_GRACE_DAYS * DAY_MS), limit)
+      const at = now()
+      const items = await store.dueBefore(daysBefore(at, DELETION_RESTORE_DAYS), limit)
+      return items.map((d) => {
+        const deleteBy = deleteByOf(d.requestedAt)
+        return {
+          ...d,
+          deleteBy,
+          urgent: deleteBy.getTime() - at.getTime() <= URGENT_DAYS_LEFT * DAY_MS,
+        }
+      })
     },
     async erase(customerId: string): Promise<'erased' | 'not_due'> {
       const at = now()
-      const before = new Date(at.getTime() - DELETION_GRACE_DAYS * DAY_MS)
+      const before = daysBefore(at, DELETION_RESTORE_DAYS)
       return (await store.anonymize(customerId, before, at)) ? 'erased' : 'not_due'
     },
   }
@@ -88,7 +154,18 @@ export function memoryDeletionStore(initial: MemoryCustomer[]) {
   const rows = new Map(
     initial.map((c) => [c.id, { deletionRequestedAt: null, deletedAt: null, ...c }]),
   )
-  const store: DeletionStore & { dump: () => Required<MemoryCustomer>[] } = {
+  const auditRows: {
+    actor: string
+    action: string
+    entity: string
+    entityId: string
+    result: string
+    at: Date
+  }[] = []
+  const store: DeletionStore & {
+    dump: () => Required<MemoryCustomer>[]
+    audits: () => typeof auditRows
+  } = {
     async requestedAt(id) {
       const c = rows.get(id)
       return c && !c.deletedAt ? c.deletionRequestedAt : undefined
@@ -99,9 +176,9 @@ export function memoryDeletionStore(initial: MemoryCustomer[]) {
       c.deletionRequestedAt ??= at
       return true
     },
-    async clearRequested(id) {
+    async clearRequested(id, since) {
       const c = rows.get(id)
-      if (!c || c.deletedAt || !c.deletionRequestedAt) return false
+      if (!c || c.deletedAt || !c.deletionRequestedAt || c.deletionRequestedAt < since) return false
       c.deletionRequestedAt = null
       return true
     },
@@ -111,7 +188,7 @@ export function memoryDeletionStore(initial: MemoryCustomer[]) {
         .slice(0, limit)
         .map((c) => ({ id: c.id, email: c.email, requestedAt: c.deletionRequestedAt! }))
     },
-    async anonymize(id, before, at) {
+    async anonymize(id, before, at, audit) {
       const c = rows.get(id)
       if (!c || c.deletedAt || !c.deletionRequestedAt || !(c.deletionRequestedAt < before))
         return false
@@ -123,12 +200,16 @@ export function memoryDeletionStore(initial: MemoryCustomer[]) {
         deletionRequestedAt: null,
         deletedAt: at,
       })
+      if (audit) auditRows.push({ ...audit, entity: AUDIT_ENTITY, entityId: id, result: 'ok', at })
       return true
     },
+    audits: () => [...auditRows],
     dump: () => [...rows.values()].map((c) => ({ ...c })) as Required<MemoryCustomer>[],
   }
   return store
 }
+
+const AUDIT_ENTITY = 'accounts_customers'
 
 type Db = NodePgDatabase<Record<string, never>>
 
@@ -152,11 +233,17 @@ export function pgDeletionStore(db: Db): DeletionStore {
         .where(and(alive(id), isNull(customers.deletionRequestedAt)))
       return true
     },
-    async clearRequested(id) {
+    async clearRequested(id, since) {
       const r = await db
         .update(customers)
         .set({ deletionRequestedAt: null })
-        .where(and(alive(id), isNotNull(customers.deletionRequestedAt)))
+        .where(
+          and(
+            alive(id),
+            isNotNull(customers.deletionRequestedAt),
+            gte(customers.deletionRequestedAt, since),
+          ),
+        )
         .returning({ id: customers.id })
       return r.length > 0
     },
@@ -173,7 +260,7 @@ export function pgDeletionStore(db: Db): DeletionStore {
         .limit(limit)
       return rows.map((r) => ({ id: r.id, email: r.email, requestedAt: r.requestedAt! }))
     },
-    async anonymize(id, before, at) {
+    async anonymize(id, before, at, audit) {
       return db.transaction(async (tx) => {
         const done = await tx
           .update(customers)
@@ -189,6 +276,18 @@ export function pgDeletionStore(db: Db): DeletionStore {
         if (done.length === 0) return false
         await tx.delete(identities).where(eq(identities.customerId, id))
         await tx.delete(sessions).where(eq(sessions.customerId, id))
+        if (audit)
+          await tx.insert(commerceAuditLog).values({
+            id: randomUUID(),
+            actor: audit.actor,
+            action: audit.action,
+            entity: AUDIT_ENTITY,
+            entityId: id,
+            reason: null,
+            result: 'ok',
+            correlationId: null,
+            at,
+          })
         return true
       })
     },

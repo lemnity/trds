@@ -2,6 +2,7 @@
 
 import {
   Button,
+  Checkbox,
   FieldError,
   Input,
   Label,
@@ -72,6 +73,7 @@ export function SupportTab() {
   const [topic, setTopic] = useState<SupportTopic | ''>('')
   const [message, setMessage] = useState('')
   const [email, setEmail] = useState('')
+  const [consent, setConsent] = useState(false)
   const [errors, setErrors] = useState<SupportErrors>({})
   const [busy, setBusy] = useState(false)
   const [sent, setSent] = useState<Sent | null>(null)
@@ -99,6 +101,7 @@ export function SupportTab() {
     if (sent) {
       setTopic('')
       setMessage('')
+      setConsent(false)
       setSent(null)
     }
     setProblem(null)
@@ -114,7 +117,7 @@ export function SupportTab() {
     if (busy) return
     setProblem(null)
     const page = window.location.href
-    const result = parseSupport({ topic, message, email, page })
+    const result = parseSupport({ topic, message, email, page, consent })
     if (!result.ok) {
       setErrors(result.errors)
       return
@@ -131,6 +134,7 @@ export function SupportTab() {
       message,
       email,
       page,
+      consent,
     })
     setBusy(false)
     if (status === 201) {
@@ -279,10 +283,32 @@ export function SupportTab() {
                       <FieldError>{errors.email}</FieldError>
                     </TextField>
 
+                    <Checkbox
+                      isSelected={consent}
+                      onChange={(value) => {
+                        setConsent(value)
+                        setErrors((prev) => ({ ...prev, consent: undefined }))
+                      }}
+                      isRequired
+                      isInvalid={Boolean(errors.consent)}
+                      validationBehavior="aria"
+                    >
+                      <Checkbox.Content>
+                        <Checkbox.Control>
+                          <Checkbox.Indicator />
+                        </Checkbox.Control>
+                        <Label>Согласен на обработку персональных данных</Label>
+                      </Checkbox.Content>
+                      <FieldError>{errors.consent}</FieldError>
+                    </Checkbox>
                     <p className={styles.hint}>
-                      Обращение и почту для ответа театр обрабатывает, чтобы ответить вам, — по{' '}
+                      Обращение и почту для ответа театр обрабатывает, чтобы ответить вам:{' '}
+                      <a href="/documents/personal-data" target="_blank" rel="noopener">
+                        согласие на обработку персональных данных
+                      </a>
+                      ,{' '}
                       <a href="/documents/privacy" target="_blank" rel="noopener">
-                        политике конфиденциальности
+                        политика в отношении обработки персональных данных
                       </a>
                       .
                     </p>

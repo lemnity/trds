@@ -54,7 +54,6 @@ test('покупка с бонусами, QR в кабинете и возвра
 
   // Оформление: бонусы видит только вошедший; списание ограничено 30% и балансом.
   const form = page.getByRole('form', { name: 'Данные покупателя' })
-  await form.getByLabel('Имя и фамилия').fill('Анна Покупатель')
   await form.getByLabel('Электронная почта').fill(email)
   const bonus = form.getByRole('region', { name: 'Бонусы' })
   await expect(bonus).toContainText(`Доступно ${formatRub(balance)}`)

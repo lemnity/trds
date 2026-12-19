@@ -9,7 +9,8 @@
  *  • за 9–5 дней — не меньше 50% (театр может поднять в настройках);
  *  • за 4–3 дня — не меньше 30% (театр может поднять в настройках);
  *  • меньше 3 дней — только при болезни зрителя или смерти близкого родственника, с документом;
- *  • акционные билеты не возвращаются, кроме переноса/отмены/замены, болезни или смерти близкого;
+ *  • акционный билет не возвращается, кроме переноса/отмены/замены, болезни или смерти близкого
+ *    (правило применяется к каждому билету: обычные билеты той же заявки — по шкале);
  *  • документ можно прислать в течение 14 дней после спектакля, но заявка — не позже дня спектакля.
  *
  * Номинал — цена билета без сервисного сбора; сбор возвращается только при отмене/переносе/замене.
@@ -131,8 +132,8 @@ export const daysBeforeShowDay = (startsAt: Date, now: Date, timeZone: string) =
   theatreDayNumber(startsAt, timeZone) - theatreDayNumber(now, timeZone)
 
 /**
- * Что положено зрителю по заявке. `startsAt` — начало спектакля; `promo` — среди билетов есть
- * акционный (тогда правило акции действует на всю заявку).
+ * Что положено за билет. `startsAt` — начало спектакля; `promo` — билет акционный. Заявку из
+ * нескольких билетов считает `assessClaimTickets` — по каждому билету отдельно.
  */
 export function assessClaim({
   startsAt,
@@ -186,4 +187,62 @@ export function assessClaim({
   if (left >= 3)
     return { ...base, percent: tiers.lowPercent, basis: 'FROM_3_TO_5_DAYS', documentDeadline: null }
   return { ...base, percent: 0, basis: 'LESS_THAN_3_DAYS', documentDeadline: null }
+}
+
+/**
+ * Что положено по каждому билету заявки: правило акции действует на билет, а не на всю заявку.
+ * Акционный — 0% (кроме переноса/отмены/замены, болезни, смерти близкого), остальные — по шкале.
+ * `assessment` — по заявке в целом: по обычным билетам, а если все акционные — «акция».
+ * `percents[i]` — процент для билета `promo[i]`.
+ */
+export function assessClaimTickets({
+  promo,
+  ...input
+}: Omit<Parameters<typeof assessClaim>[0], 'promo'> & { promo: readonly boolean[] }): {
+  assessment: ClaimAssessment
+  percents: number[]
+} {
+  const regular = assessClaim({ ...input, promo: false })
+  const promoted = assessClaim({ ...input, promo: true })
+  return {
+    assessment: promo.length > 0 && promo.every(Boolean) ? promoted : regular,
+    percents: promo.map((p) => (p ? promoted.percent : regular.percent)),
+  }
+}
+
+/**
+ * Срок ответа на заявку — 10 дней (ЗоЗПП ст. 22; ч. 11 ст. 52.1 Закона о культуре — тоже 10 дней
+ * на возврат). Считается от дня подачи заявки — это день предъявления требования; документы лишь
+ * подтверждают его и срок не сдвигают. Течение начинается со следующего дня (ГК ст. 191),
+ * последний день — до конца дня по времени театра.
+ */
+export const REVIEW_DAYS = 10
+
+export type ClaimReviewTerm = {
+  dueAt: Date
+  /** Сколько календарных дней осталось (0 — последний день, меньше нуля — просрочено). */
+  daysLeft: number
+  overdue: boolean
+  /** «осталось N дн.», «последний день», «просрочено на N дн.» */
+  label: string
+}
+
+export function claimReviewTerm({
+  submittedAt,
+  now,
+  timeZone,
+}: {
+  submittedAt: Date
+  now: Date
+  timeZone: string
+}): ClaimReviewTerm {
+  const dueAt = endOfTheatreDay(new Date(submittedAt.getTime() + REVIEW_DAYS * DAY_MS), timeZone)
+  const daysLeft = theatreDayNumber(dueAt, timeZone) - theatreDayNumber(now, timeZone)
+  const overdue = now.getTime() > dueAt.getTime()
+  const label = overdue
+    ? `просрочено на ${-daysLeft} дн.`
+    : daysLeft === 0
+      ? 'последний день'
+      : `осталось ${daysLeft} дн.`
+  return { dueAt, daysLeft, overdue, label }
 }

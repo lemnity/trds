@@ -7,7 +7,7 @@ import { schoolPrograms } from './school-programs'
  */
 const asset = (path: string) => `${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}${path}`
 
-export { foreignVideoService, videoEmbedUrl } from './embed'
+export { videoEmbedUrl, videoService, type VideoService } from './embed'
 export { documentBlocks, type DocumentBlock, type Inline } from './document-blocks'
 export * from './school-programs'
 
@@ -664,8 +664,11 @@ export type LegalDocument = {
 
 export const legalDocuments: LegalDocument[] = [
   { slug: 'personal-data', title: 'Персональные данные' },
-  { slug: 'privacy', title: 'Политика конфиденциальности' },
-  { slug: 'cookies', title: 'Использование cookie' },
+  // Отдельное согласие на сведения о здоровье (152-ФЗ ст. 10) — документы к заявке на возврат.
+  // Текст передаёт театр; до тех пор страница показывает «Документ готовится».
+  { slug: 'health-data', title: 'Согласие на обработку сведений о состоянии здоровья' },
+  { slug: 'privacy', title: 'Политика в отношении обработки персональных данных' },
+  { slug: 'cookies', title: 'Использование файлов cookie (куки)' },
   { slug: 'terms', title: 'Пользовательское соглашение' },
   { slug: 'refunds', title: 'Возврат и претензии' },
   { slug: 'requisites', title: 'Реквизиты' },

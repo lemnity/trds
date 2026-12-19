@@ -10,7 +10,7 @@ import { JsonLd } from '@/components/site/JsonLd'
 import { PageCrumbs } from '@/components/ui/PageCrumbs'
 import { pageOpenGraph, SITE_URL } from '@/lib/site'
 import { breadcrumbsJsonLd, newsArticleJsonLd } from '@/modules/structured-data'
-import { foreignVideoService, videoEmbedUrl } from '@/modules/content'
+import { videoEmbedUrl, videoService } from '@/modules/content'
 import { getSiteContent, staticExportOnly, staticSiteContent } from '@/app/(frontend)/site-data'
 
 import head from '../../page-head.module.css'
@@ -18,10 +18,15 @@ import styles from './article.module.css'
 
 type Params = { slug: string }
 
-// Статическая сборка — новости демо-набора со своим текстом (их нет); на сервере — из CMS.
-export const generateStaticParams = staticExportOnly((): Params[] =>
-  (staticSiteContent()?.news ?? []).filter((n) => n.body).map((n) => ({ slug: n.id })),
-)
+// Статическая сборка — новости демо-набора со своим текстом; на сервере — из CMS. Экспорту нужен
+// хотя бы один адрес (пустой список роняет `output: export`): без таких новостей — заглушка,
+// которая отдаёт 404 (как `[...rest]`), а не пустую страницу.
+export const generateStaticParams = staticExportOnly((): Params[] => {
+  const params = (staticSiteContent()?.news ?? [])
+    .filter((n) => n.body)
+    .map((n) => ({ slug: n.id }))
+  return params.length > 0 ? params : [{ slug: 'not-found' }]
+})
 
 const findNews = async (slug: string) =>
   (await getSiteContent()).news.find((n) => n.id === slug && n.body)
@@ -67,13 +72,14 @@ const converters: JSXConvertersFunction = ({ defaultConverters }) => ({
     // Видео по ссылке: адрес плеера собирается из id (modules/content/embed), не из ввода как есть.
     videoEmbed: ({ node }: { node: { fields: { url?: string; caption?: string | null } } }) => {
       const src = node.fields.url ? videoEmbedUrl(node.fields.url) : null
-      if (!src) return null
+      const service = src ? videoService(src) : null
+      if (!src || !service) return null
       return (
         <figure className={styles.embed}>
           <VideoEmbed
             src={src}
             title={node.fields.caption || 'Видео'}
-            foreignService={foreignVideoService(src)}
+            service={service.name}
             frameClassName={styles.embedFrame}
             consentClassName={styles.embedConsent}
           />

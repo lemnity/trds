@@ -1,7 +1,15 @@
 import { and, desc, eq, gte, gt, isNull, ne, sql } from '@payloadcms/db-postgres/drizzle'
 import type { NodePgDatabase } from '@payloadcms/db-postgres/drizzle/node-postgres'
 
-import { authCodes, consents, customers, identities, sessions } from '@/db/schema/accounts'
+import {
+  authCodes,
+  consents,
+  cookieConsents,
+  customers,
+  identities,
+  sessions,
+} from '@/db/schema/accounts'
+import { consentJournal } from '@/db/schema/leads'
 
 import type { AuthStore, CodeRow } from './service'
 
@@ -152,7 +160,7 @@ export function pgAuthStore(db: Db): AuthStore {
   }
 }
 
-/** Запись в журнал согласий (152-ФЗ): документ, версия, контекст, время. */
+/** Запись в журнал согласий (152-ФЗ): документ, версия, контекст, время, объект. */
 export async function recordConsent(
   db: Db,
   entry: {
@@ -164,7 +172,42 @@ export async function recordConsent(
     givenAt: Date
     ip?: string | null
     userAgent?: string | null
+    subjectRef?: string | null
   },
 ) {
   await db.insert(consents).values(entry)
+}
+
+/**
+ * Согласие без контакта — в журнал без персональных данных (`consent_journal`, как у заявок):
+ * документ, версия, контекст, ссылка на объект (`support:<uuid>`) и время. IP и браузер эта
+ * таблица не хранит.
+ */
+export async function recordAnonymousConsent(
+  db: Db,
+  entry: {
+    id: string
+    document: string
+    version: string
+    context: string
+    subjectRef: string
+    givenAt: Date
+  },
+) {
+  await db.insert(consentJournal).values(entry)
+}
+
+/** Решение о файлах cookie — в отдельный журнал без почты (152-ФЗ ст. 9 ч. 3). */
+export async function recordCookieConsent(
+  db: Db,
+  entry: {
+    id: string
+    version: string
+    analytics: boolean
+    decidedAt: Date
+    ip: string | null
+    userAgent: string | null
+  },
+) {
+  await db.insert(cookieConsents).values(entry)
 }

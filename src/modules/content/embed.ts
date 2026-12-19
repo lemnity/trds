@@ -48,13 +48,24 @@ export function videoEmbedUrl(raw: string): string | null {
   }
 }
 
+/** Сервис, с которого грузится плеер: название (с правообладателем) для заглушки. */
+export type VideoService = {
+  name: string
+  /** Сервис за рубежом — загрузка плеера означает трансграничную передачу (152-ФЗ ст. 12). */
+  foreign: boolean
+}
+
 /**
- * Иностранная площадка плеера (адрес из `videoEmbedUrl`) — её название для пометки; российская —
- * null. Иностранный плеер грузится только по клику: при загрузке браузер передаёт IP и cookie
- * площадке за рубежом (152-ФЗ ст. 12), поэтому зритель сначала видит, куда уйдут данные.
+ * Сервис плеера по адресу из `videoEmbedUrl`; неизвестный адрес — null. Любой плеер грузится
+ * только по нажатию: при загрузке браузер передаёт сервису IP и данные браузера (а он может
+ * поставить свои cookie), поэтому зритель сначала видит, кому уйдут данные.
  */
-export function foreignVideoService(embedUrl: string): string | null {
-  return embedUrl.startsWith('https://www.youtube-nocookie.com/')
-    ? 'YouTube (Google LLC, США)'
-    : null
+export function videoService(embedUrl: string): VideoService | null {
+  if (embedUrl.startsWith('https://www.youtube-nocookie.com/'))
+    return { name: 'YouTube (Google LLC, США)', foreign: true }
+  if (embedUrl.startsWith('https://vkvideo.ru/'))
+    return { name: 'VK Видео (ООО «ВК»)', foreign: false }
+  if (embedUrl.startsWith('https://rutube.ru/'))
+    return { name: 'Rutube (ООО «Руформ»)', foreign: false }
+  return null
 }

@@ -7,7 +7,12 @@ import { useEffect, useState } from 'react'
 import { endSession } from '../auth/session'
 import styles from './Account.module.css'
 
-type Status = { requestedAt: string; deleteAfter: string } | null
+type Status = {
+  requestedAt: string
+  restoreUntil: string
+  deleteBy: string
+  canRestore: boolean
+} | null
 
 const day = (iso: string) =>
   new Date(iso).toLocaleDateString('ru-RU', {
@@ -18,7 +23,8 @@ const day = (iso: string) =>
 
 /**
  * «Удалить кабинет» в профиле (152-ФЗ ст. 21 ч. 5; решение заказчика 19.12.2026): после запроса
- * все сеансы закрываются; 30 дней можно войти и восстановить кабинет, потом его удаляет театр.
+ * все сеансы закрываются; 25 дней можно войти и восстановить кабинет, потом театр удаляет его —
+ * не позже 30 дней с запроса (src/modules/accounts/deletion.ts).
  */
 export function AccountDeletion() {
   const [status, setStatus] = useState<Status | undefined>(undefined)
@@ -43,6 +49,10 @@ export function AccountDeletion() {
     setError('')
     try {
       const res = await fetch('/api/account/deletion', { method, credentials: 'same-origin' })
+      if (res.status === 409) {
+        setError('Срок восстановления прошёл: кабинет будет удалён.')
+        return
+      }
       if (!res.ok) throw new Error(String(res.status))
       const data = (await res.json()) as { deletion: Status }
       if (method === 'POST') {
@@ -67,15 +77,24 @@ export function AccountDeletion() {
       <dd className={styles.security}>
         {status ? (
           <div className={styles.securityForm} role="group" aria-label="Кабинет будет удалён">
-            <p>
-              Вы попросили удалить кабинет. Если не восстановить его до {day(status.deleteAfter)},
-              театр удалит его вместе с бонусами.
-            </p>
-            <div className={styles.securityActions}>
-              <Button isPending={busy} onPress={() => void send('DELETE')}>
-                {busy ? 'Восстанавливаем…' : 'Восстановить кабинет'}
-              </Button>
-            </div>
+            {status.canRestore ? (
+              <>
+                <p>
+                  Вы попросили удалить кабинет. Восстановить его можно до {day(status.restoreUntil)}
+                  , потом театр удалит его вместе с бонусами.
+                </p>
+                <div className={styles.securityActions}>
+                  <Button isPending={busy} onPress={() => void send('DELETE')}>
+                    {busy ? 'Восстанавливаем…' : 'Восстановить кабинет'}
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <p>
+                Вы попросили удалить кабинет, срок восстановления прошёл. Театр удалит кабинет
+                вместе с бонусами до {day(status.deleteBy)}.
+              </p>
+            )}
           </div>
         ) : !confirm ? (
           <Button variant="ghost" size="sm" onPress={() => setConfirm(true)}>
@@ -84,9 +103,10 @@ export function AccountDeletion() {
         ) : (
           <div className={styles.securityForm} role="group" aria-label="Подтверждение удаления">
             <p>
-              Кабинет закроется на всех устройствах. 30 дней его можно восстановить — просто войдите
-              снова. Потом театр удалит кабинет: имя, почту, пароль, привязку Яндекс ID и бонусы.
-              Билеты и чеки по уже оплаченным заказам театр хранит, как требует закон.
+              Кабинет закроется на всех устройствах. 25 дней его можно восстановить — просто войдите
+              снова. Потом театр удалит кабинет (не позже 30 дней с запроса): имя, почту, пароль,
+              привязку Яндекс ID и бонусы. Билеты и чеки по уже оплаченным заказам театр хранит, как
+              требует закон.
             </p>
             {error && (
               <p className={styles.securityError} role="alert">
