@@ -6,6 +6,7 @@ import { assertServerEnv } from '../lib/env'
 import { ALERTS, createLogger } from '../lib/log'
 import { writeStatusFile } from '../lib/status-file'
 import { pgDeletionStore } from '../modules/accounts/deletion'
+import { certificateSettings } from '../modules/loyalty/rules'
 import { diskClaimFileStorage } from '../modules/refund-claims/files'
 import { pgClaimStore } from '../modules/refund-claims/pgStore'
 import { pgWalletStore } from '../modules/wallet/pgStore'
@@ -44,6 +45,9 @@ const db = drizzle({
 const wallet = createWalletService({
   store: pgWalletStore(db as unknown as Parameters<typeof pgWalletStore>[0]),
   secret: createHmac('sha256', env.PAYLOAD_SECRET).update('turdus:certificate').digest('hex'),
+  // Срок сертификата (CERTIFICATE_LIFETIME_DAYS) — как у getWallet(): возврат на сертификат и
+  // компенсации идут и из worker.
+  certificateRules: certificateSettings(),
 })
 
 // Один сервис возвратов на worker: сверка и массовый возврат по отменённым показам.

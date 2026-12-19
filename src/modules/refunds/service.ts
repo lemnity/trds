@@ -80,6 +80,8 @@ export type RefundSummary = {
   kind: RefundRow['kind']
   cashKopecks: number
   bonusKopecks: number
+  /** Вернётся на остаток подарочного сертификата. */
+  certificateKopecks: number
   feeKopecks: number
   bonusReversalKopecks: number
   ticketNumbers: string[]
@@ -141,7 +143,7 @@ type Deps = {
   store: CommerceStore
   /** null — банк не подключён: деньги вернуть нельзя, возврат не создаётся. */
   provider: PaymentProvider | null
-  wallet: Pick<WalletService, 'compensateRefund' | 'unqualifyReferral'>
+  wallet: Pick<WalletService, 'compensateRefund' | 'unqualifyReferral' | 'refundCertificateSpend'>
   /** Начало показа для старых позиций без снимка (источник афиши). */
   performanceStart?: (performanceId: string) => Promise<Date | null>
   log: Logger
@@ -211,6 +213,7 @@ export function createRefundService({
       kind: refund.kind,
       cashKopecks: refund.cashKopecks,
       bonusKopecks: refund.bonusKopecks,
+      certificateKopecks: refund.certificateKopecks,
       feeKopecks: refund.feeKopecks,
       bonusReversalKopecks: refund.bonusReversalKopecks,
       ticketNumbers: numbers,
@@ -360,6 +363,7 @@ export function createRefundService({
               shares: [],
               cashKopecks: order.cashKopecks,
               bonusKopecks: order.bonusKopecks,
+              certificateKopecks: order.certificateKopecks,
               feeKopecks: order.feeKopecks,
             }
           : refundAmounts(chosen, { includeFee: input.includeFee, percent: input.percent })
@@ -373,6 +377,7 @@ export function createRefundService({
           kind: actor.kind,
           cashKopecks: amounts.cashKopecks,
           bonusKopecks: amounts.bonusKopecks,
+          certificateKopecks: amounts.certificateKopecks,
           feeKopecks: amounts.feeKopecks,
           bonusReversalKopecks: 0,
           idempotencyKey: key,
@@ -414,7 +419,7 @@ export function createRefundService({
             action: 'refund.requested',
             entityId: refund.id,
             reason: input.reason,
-            result: `REQUESTED order=${order.number} tickets=${ids.length} cash=${amounts.cashKopecks} bonus=${amounts.bonusKopecks} fee=${amounts.feeKopecks}`,
+            result: `REQUESTED order=${order.number} tickets=${ids.length} cash=${amounts.cashKopecks} bonus=${amounts.bonusKopecks} certificate=${amounts.certificateKopecks} fee=${amounts.feeKopecks}`,
           },
           at,
           input.correlationId,
@@ -697,7 +702,7 @@ export function createRefundService({
     const order = await store.order(refund.orderId)
     if (!order) throw new Error('refund without order')
     if (refund.cashKopecks === 0) {
-      // Денег к возврату нет (всё оплачено бонусами) — банк не нужен.
+      // Денег к возврату нет (всё оплачено бонусами и сертификатом) — банк не нужен.
       const done = await succeed(refund.id, null, actor)
       if (done?.status === 'SUCCEEDED') await settleBonuses(refund.id)
       return done ?? refund
@@ -786,6 +791,17 @@ export function createRefundService({
       note = `returned=${result.returnedKopecks} reversed=${result.reversedKopecks} covered=${result.coveredKopecks} debt=${result.debtKopecks}${result.accrualMissing ? ' accrual=none' : ''}`
       if (result.returnedKopecks < refund.bonusKopecks && !result.duplicate)
         log.alert(ALERTS.paymentReview, { refundId, reason: 'REFUND_BONUS_SHORTFALL' })
+      // Оплаченное сертификатом возвращается на остаток тех же сертификатов (даже если кабинет
+      // уже удалён и сертификат отвязан: остаток принадлежит коду сертификата).
+      if (refund.certificateKopecks > 0) {
+        const cert = await wallet.refundCertificateSpend(
+          { orderId: order.id, refundId: refund.id, kopecks: refund.certificateKopecks },
+          at,
+        )
+        note += ` certificate=${cert.returnedKopecks}`
+        if (cert.returnedKopecks < refund.certificateKopecks && !cert.duplicate)
+          log.alert(ALERTS.paymentReview, { refundId, reason: 'REFUND_CERTIFICATE_SHORTFALL' })
+      }
       // T-062: покупка друга возвращена целиком — он больше не засчитан (если нет другой
       // действующей покупки и награда за его тройку не выдана; выданную не отбираем).
       if (order.status === 'REFUNDED') {
@@ -888,6 +904,7 @@ export function createRefundService({
       amounts: {
         cashKopecks: amounts.cashKopecks,
         bonusKopecks: amounts.bonusKopecks,
+        certificateKopecks: amounts.certificateKopecks,
         feeKopecks: amounts.feeKopecks,
       },
       feeKeptKopecks: rules.refundServiceFee ? 0 : chosen.reduce((n, t) => n + t.feeKopecks, 0),
@@ -1074,6 +1091,7 @@ export function createRefundService({
         status: order.status,
         grossKopecks: order.grossKopecks,
         bonusKopecks: order.bonusKopecks,
+        certificateKopecks: order.certificateKopecks,
         feeKopecks: order.feeKopecks,
         cashKopecks: order.cashKopecks,
         paidAt: order.paidAt,
@@ -1085,6 +1103,7 @@ export function createRefundService({
         status: t.status,
         cashKopecks: t.cashKopecks,
         bonusKopecks: t.bonusKopecks,
+        certificateKopecks: t.certificateKopecks,
         feeKopecks: t.feeKopecks,
       })),
       refunds: await Promise.all(refunds.map((r) => summarize(r, order))),

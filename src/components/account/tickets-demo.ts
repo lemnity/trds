@@ -55,6 +55,7 @@ const orderOf = (number: string, tickets: TicketView[], status: OrderView['statu
     paidAt: new Date(Date.parse(tickets[0]!.startsAt!) - 14 * 1440 * MINUTE).toISOString(),
     grossKopecks: gross,
     bonusKopecks: bonus,
+    certificateKopecks: 0,
     feeKopecks: 0,
     cashKopecks: gross - bonus,
     items: [

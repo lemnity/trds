@@ -37,7 +37,12 @@ type Quote = {
   documentRequired: boolean
   documentDeadline: string | null
   submitDeadline: string
-  amounts: { cashKopecks: number; bonusKopecks: number; feeKopecks: number }
+  amounts: {
+    cashKopecks: number
+    bonusKopecks: number
+    certificateKopecks?: number
+    feeKopecks: number
+  }
   feeKeptKopecks: number
 }
 
@@ -379,6 +384,12 @@ export function TicketRefund({
                 <dt>По закону вернётся на карту ({quote.percent}%)</dt>
                 <dd>{formatRub(quote.amounts.cashKopecks)}</dd>
               </div>
+              {(quote.amounts.certificateKopecks ?? 0) > 0 && (
+                <div>
+                  <dt>Вернётся на сертификат</dt>
+                  <dd>{formatRub(quote.amounts.certificateKopecks ?? 0)}</dd>
+                </div>
+              )}
               {quote.amounts.bonusKopecks > 0 && (
                 <div>
                   <dt>Вернётся бонусами</dt>

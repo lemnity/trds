@@ -28,15 +28,21 @@ export const parseBonusRubles = (text: string): BonusInput => {
 export const bonusRublesText = (kopecks: number) => String(Math.floor(kopecks / RUBLE))
 
 /**
- * Демо-баланс превью из localStorage (`turdus:demo-loyalty` = `{"balanceKopecks": N}`).
- * Всё, что не похоже на целые неотрицательные копейки, — 0. Это не настоящий счёт.
+ * Демо-баланс превью из localStorage (`turdus:demo-loyalty` = `{"balanceKopecks": N}`; остаток
+ * сертификатов — `certificateBalanceKopecks`). Всё, что не похоже на целые неотрицательные
+ * копейки, — 0. Это не настоящий счёт.
  */
-export const parseDemoBalance = (raw: string | null): number => {
+export const parseDemoBalance = (
+  raw: string | null,
+  key: 'balanceKopecks' | 'certificateBalanceKopecks' = 'balanceKopecks',
+): number => {
   if (!raw) return 0
   try {
     const value: unknown = JSON.parse(raw)
     const balance =
-      value && typeof value === 'object' && 'balanceKopecks' in value ? value.balanceKopecks : null
+      value && typeof value === 'object' && key in value
+        ? (value as Record<string, unknown>)[key]
+        : null
     return typeof balance === 'number' && Number.isSafeInteger(balance) && balance > 0 ? balance : 0
   } catch {
     return 0

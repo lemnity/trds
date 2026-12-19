@@ -25,6 +25,8 @@ export type CheckoutRequest = {
     rulesAccepted: true
   }
   bonusKopecks: number
+  /** Сколько оплатить подарочным сертификатом (пожелание; сервер пересчитает). */
+  certificateKopecks?: number
 }
 
 export type CheckoutOutcome =
@@ -43,6 +45,7 @@ const MESSAGES: Record<string, string> = {
   invalid_selection: 'Выбор билетов устарел. Вернитесь к выбору билетов.',
   order_closed: 'Бронь истекла. Нажмите «Оплатить» ещё раз — оформим новый заказ.',
   bonus_changed: 'Бонусный баланс изменился. Проверьте сумму списания и повторите.',
+  certificate_changed: 'Остаток сертификата изменился. Проверьте сумму и повторите.',
   payment_failed: 'Банк не принял платёж. Деньги не списаны — попробуйте ещё раз.',
   payment_retry: 'Банк не ответил вовремя. Повторите — второго платежа не будет.',
   performance_unavailable: 'Продажа на этот показ закрыта.',

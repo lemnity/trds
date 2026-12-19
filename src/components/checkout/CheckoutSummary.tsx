@@ -12,7 +12,9 @@ type Props = {
   ticketCount: number
   /** Сервисный сбор за заказ; 0 — сбора нет, строки нет. */
   feeKopecks: number
-  /** Списано бонусами (из applyBonus). */
+  /** Оплачено подарочным сертификатом (из applyPayment); 0 — строки нет. */
+  certificateKopecks?: number
+  /** Списано бонусами (из applyPayment). */
   bonusKopecks: number
   /** Начислится после оплаты; null — гостю не начисляется, строку не показываем. */
   accrualKopecks: number | null
@@ -21,14 +23,16 @@ type Props = {
 }
 
 /**
- * «Ваши места»: позиции, сервисный сбор (если театр его взимает), бонусы, сумма к оплате
- * (референс заказчика). Сбор — отдельной строкой и входит в «К оплате» (ЗоЗПП ст. 10).
+ * «Ваши места»: позиции, сервисный сбор (если театр его взимает), отдельными строками сертификат
+ * и бонусы, сумма к оплате (референс заказчика). Сбор — отдельной строкой и входит в «К оплате»
+ * (ЗоЗПП ст. 10).
  */
 export function CheckoutSummary({
   heading,
   lines,
   ticketCount,
   feeKopecks,
+  certificateKopecks = 0,
   bonusKopecks,
   accrualKopecks,
   totalKopecks,
@@ -56,9 +60,15 @@ export function CheckoutSummary({
             <span className={styles.amount}>{formatRub(feeKopecks)}</span>
           </li>
         )}
+        {certificateKopecks > 0 && (
+          <li className={styles.line}>
+            <span>Сертификат</span>
+            <span className={styles.amount}>−{formatRub(certificateKopecks)}</span>
+          </li>
+        )}
         {bonusKopecks > 0 && (
           <li className={styles.line}>
-            <span>Оплачено бонусами</span>
+            <span>Бонусы</span>
             <span className={styles.amount}>−{formatRub(bonusKopecks)}</span>
           </li>
         )}

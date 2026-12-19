@@ -68,8 +68,10 @@ export type PlaceOrderInput = {
   /** Из серверной сессии; гость — null. */
   customerId: string | null
   lines: PlaceOrderLine[]
-  /** Сколько бонусов списывается (уже ограничено `applyBonus`). */
+  /** Сколько бонусов списывается (уже ограничено `applyPayment`). */
   bonusKopecks: number
+  /** Сколько оплачивается подарочным сертификатом (уже ограничено `applyPayment`); нет — 0. */
+  certificateKopecks?: number
   feePerTicketKopecks: number
   holdTtlMs?: number
   actor?: string
@@ -224,15 +226,20 @@ export function createOrderService({ store, ticketSecret, randomInt, retry }: De
     return { ...order, ...set, updatedAt: at }
   }
 
-  /** Билеты по позициям: доля бонусов и сбора каждого — `allocate` от позиции. */
+  /**
+   * Билеты по позициям: доля бонусов, сертификата и сбора каждого — `allocate` от позиции.
+   * Сначала делится вся «не денежная» часть (бонусы + сертификат) по цене, потом внутри неё —
+   * бонусы: так доля билета никогда не превышает его цену. Без сертификата — как раньше.
+   */
   const issueTickets = async (tx: CommerceTx, order: OrderRow, items: OrderItemRow[], at: Date) => {
     const rows: TicketRow[] = []
     let n = 0
     for (const item of [...items].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
-      const bonus = allocate(
-        item.lineBonusKopecks,
+      const prepaid = allocate(
+        item.lineBonusKopecks + item.lineCertificateKopecks,
         Array(item.quantity).fill(item.unitPriceKopecks),
       )
+      const bonus = item.lineCertificateKopecks ? allocate(item.lineBonusKopecks, prepaid) : prepaid
       const fee = allocate(item.lineFeeKopecks, Array(item.quantity).fill(1))
       for (let i = 0; i < item.quantity; i++) {
         n += 1
@@ -250,7 +257,8 @@ export function createOrderService({ store, ticketSecret, randomInt, retry }: De
           status: 'ISSUED',
           priceKopecks: item.unitPriceKopecks,
           bonusKopecks: bonus[i]!,
-          cashKopecks: item.unitPriceKopecks - bonus[i]!,
+          certificateKopecks: prepaid[i]! - bonus[i]!,
+          cashKopecks: item.unitPriceKopecks - prepaid[i]!,
           feeKopecks: fee[i]!,
           issuedAt: at,
           refundedAt: null,
@@ -268,6 +276,8 @@ export function createOrderService({ store, ticketSecret, randomInt, retry }: De
           email: input.email,
           customerId: input.customerId,
           bonus: input.bonusKopecks,
+          // Только если есть: отпечаток заказов без сертификата прежний.
+          ...(input.certificateKopecks ? { certificate: input.certificateKopecks } : {}),
           fee: input.feePerTicketKopecks,
           lines: lines
             .map((l) => [
@@ -293,6 +303,8 @@ export function createOrderService({ store, ticketSecret, randomInt, retry }: De
     const email = input.email?.trim().toLowerCase()
     if (!email || email.length > 254) throw new RangeError('email is required')
     if (!isKopecks(input.bonusKopecks)) throw new RangeError('bonusKopecks must be integer kopecks')
+    const certificate = input.certificateKopecks ?? 0
+    if (!isKopecks(certificate)) throw new RangeError('certificateKopecks must be integer kopecks')
     if (!isKopecks(input.feePerTicketKopecks))
       throw new RangeError('feePerTicketKopecks must be integer kopecks')
     const ttl = input.holdTtlMs ?? HOLD_TTL_MS
@@ -316,8 +328,13 @@ export function createOrderService({ store, ticketSecret, randomInt, retry }: De
     const fee = input.feePerTicketKopecks * ticketCount
     if (!Number.isSafeInteger(gross) || !Number.isSafeInteger(gross + fee))
       throw new RangeError('order total overflow')
-    if (input.bonusKopecks > gross) throw new RangeError('bonus exceeds tickets total')
-    const bonusShares = gross > 0 ? allocate(input.bonusKopecks, grosses) : grosses.map(() => 0)
+    if (input.bonusKopecks + certificate > gross)
+      throw new RangeError('bonus exceeds tickets total')
+    // Как у билетов: сначала вся предоплата (бонусы + сертификат), потом внутри неё — бонусы.
+    const prepaid = input.bonusKopecks + certificate
+    const prepaidShares = gross > 0 ? allocate(prepaid, grosses) : grosses.map(() => 0)
+    const bonusShares =
+      certificate > 0 ? allocate(input.bonusKopecks, prepaidShares) : prepaidShares
     const hash = requestHash({ ...input, email }, lines)
     const holdUntil = new Date(now.getTime() + ttl)
     const actor = input.actor ?? 'customer'
@@ -334,8 +351,9 @@ export function createOrderService({ store, ticketSecret, randomInt, retry }: De
           status: pending.to,
           grossKopecks: gross,
           bonusKopecks: input.bonusKopecks,
+          certificateKopecks: certificate,
           feeKopecks: fee,
-          cashKopecks: gross - input.bonusKopecks + fee,
+          cashKopecks: gross - input.bonusKopecks - certificate + fee,
           currency: 'RUB',
           holdUntil,
           idempotencyKey: key,
@@ -382,7 +400,8 @@ export function createOrderService({ store, ticketSecret, randomInt, retry }: De
           quantity: l.quantity,
           lineGrossKopecks: grosses[i]!,
           lineBonusKopecks: bonusShares[i]!,
-          lineCashKopecks: grosses[i]! - bonusShares[i]!,
+          lineCertificateKopecks: prepaidShares[i]! - bonusShares[i]!,
+          lineCashKopecks: grosses[i]! - prepaidShares[i]!,
           lineFeeKopecks: input.feePerTicketKopecks * l.quantity,
         }))
         // Порядок важен: сначала бронь и блокировка остатков/мест, потом позиции — вставка

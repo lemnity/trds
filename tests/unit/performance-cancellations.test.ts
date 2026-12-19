@@ -43,6 +43,7 @@ import {
   keepPerformanceCancellation,
   writePerformanceCancellation,
 } from '../../src/payload/hooks/performanceCancellation'
+import { grantBonuses } from './wallet-fixture'
 
 // Пункт 14 юридического аудита: отмена показа театром → 100 % стоимости билета и сервисный сбор
 // (ст. 52.1 Закона о культуре) каждому покупателю, в фоне, один раз, с письмом и прогрессом.
@@ -102,7 +103,13 @@ const setup = () => {
   )
 
   const buyPaid = async (
-    opts: { customerId?: string | null; quantity?: number; bonus?: number; perf?: string } = {},
+    opts: {
+      customerId?: string | null
+      quantity?: number
+      bonus?: number
+      certificate?: number
+      perf?: string
+    } = {},
   ) => {
     const placed = await purchase.checkout({
       clientKey: key(),
@@ -111,6 +118,7 @@ const setup = () => {
       email: 'buyer@example.com',
       customerId: opts.customerId === undefined ? 'alice' : opts.customerId,
       requestedBonusKopecks: opts.bonus ?? 0,
+      requestedCertificateKopecks: opts.certificate ?? 0,
       method: 'card',
       siteOrigin: 'https://turdus.test',
     })
@@ -151,6 +159,7 @@ const setup = () => {
   return {
     store,
     wallet,
+    walletStore,
     fake,
     bankState,
     refunds,
@@ -423,14 +432,17 @@ describe('mass refund on cancellation', () => {
     const s = setup()
     await s.ready
     await s.certificate('alice', 1000)
-    const { orderId } = await s.buyPaid({ quantity: 2, bonus: 90_000 })
-    expect(await s.wallet.balance('alice', s.now())).toBe(10_000 + 6_300)
+    await grantBonuses(s.walletStore, 'alice', 90_000, s.now())
+    const { orderId } = await s.buyPaid({ quantity: 2, bonus: 90_000, certificate: 300_000 })
+    // Билеты 3000 ₽: сертификат 1000 ₽ (до 100 %), бонусы 900 ₽ (30 %), деньгами 1100 ₽ + сбор 400 ₽.
+    expect(await s.wallet.certificateBalance('alice', s.now())).toBe(0)
     expect((await s.service.preview(PERF)).bonusKopecks).toBe(90_000)
     await s.cancel()
     await s.service.run()
-    // Деньги: 3000 − 900 + сбор 400 = 2500 ₽; бонусы 900 ₽ — обратно, начисление 63 ₽ — сторно.
-    expect(s.bankRefunds()[0]!.amountKopecks).toBe(250_000)
-    expect(await s.wallet.balance('alice', s.now())).toBe(100_000)
+    expect(s.bankRefunds()[0]!.amountKopecks).toBe(150_000)
+    // Бонусы 900 ₽ — обратно, начисление с денежной части — сторно; сертификат — снова 1000 ₽.
+    expect(await s.wallet.balance('alice', s.now())).toBe(90_000)
+    expect(await s.wallet.certificateBalance('alice', s.now())).toBe(100_000)
     expect(s.order(orderId).status).toBe('REFUNDED')
   })
 

@@ -18,7 +18,13 @@ import s from './refunds.module.css'
  * на обработку сведений о здоровье.
  */
 
-type Amounts = { cashKopecks: number; bonusKopecks: number; feeKopecks: number }
+type Amounts = {
+  cashKopecks: number
+  bonusKopecks: number
+  /** Вернётся на остаток подарочного сертификата. */
+  certificateKopecks?: number
+  feeKopecks: number
+}
 type TicketAmounts = Amounts & { legalPercent: number }
 
 type Claim = {
@@ -105,10 +111,11 @@ const amountsAt = (tickets: TicketAmounts[], percent: number, includeFee: boolea
       return {
         cashKopecks: sum.cashKopecks + part(t.cashKopecks) + fee,
         bonusKopecks: sum.bonusKopecks + part(t.bonusKopecks),
+        certificateKopecks: (sum.certificateKopecks ?? 0) + part(t.certificateKopecks ?? 0),
         feeKopecks: sum.feeKopecks + fee,
       }
     },
-    { cashKopecks: 0, bonusKopecks: 0, feeKopecks: 0 },
+    { cashKopecks: 0, bonusKopecks: 0, certificateKopecks: 0, feeKopecks: 0 },
   )
 }
 
@@ -229,6 +236,11 @@ function ClaimCard({
             Деньги уйдут через банк на карту зрителя, билеты {claim.ticketNumbers.join(', ')}{' '}
             перестанут действовать.
           </p>
+          {(preview.certificateKopecks ?? 0) > 0 && (
+            <p style={{ margin: 0 }}>
+              На сертификат вернётся {formatRub(preview.certificateKopecks ?? 0)}.
+            </p>
+          )}
           {preview.bonusKopecks > 0 && (
             <p style={{ margin: 0 }}>Бонусами вернётся {formatRub(preview.bonusKopecks)}.</p>
           )}
@@ -379,6 +391,8 @@ function ClaimCard({
           </span>
           <span className={s.moneyNote}>
             {shown}% номинала
+            {(preview.certificateKopecks ?? 0) > 0 &&
+              ` + ${formatRub(preview.certificateKopecks ?? 0)} на сертификат`}
             {preview.bonusKopecks > 0 && ` + ${formatRub(preview.bonusKopecks)} бонусами`}
           </span>
           {feeTotal > 0 && (

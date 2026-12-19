@@ -17,16 +17,26 @@ export type LoyaltyHistoryEntry = {
   expiresAt: string | null
 }
 
+/** Подарочный сертификат в кабинете — отдельный счёт, не бонусы. */
 export type LoyaltyCertificate = {
   serial: string
   last4: string
+  /** Номинал. */
   amountKopecks: number
+  /** Остаток, который можно потратить на билеты (у старых ответов — нет). */
+  remainingKopecks?: number
   activatedAt: string
+  /** До какого дня остатком можно платить. */
   expiresAt: string
+  /** Срок прошёл — остатком платить нельзя. */
+  expired?: boolean
 }
 
 export type LoyaltySummary = {
+  /** Бонусы (программа лояльности). */
   balanceKopecks: number
+  /** Остаток подарочных сертификатов, которым можно платить сейчас. */
+  certificateBalanceKopecks?: number
   expiring: { amountKopecks: number; earliest: string } | null
   history: LoyaltyHistoryEntry[]
   referral: {
@@ -191,6 +201,23 @@ export const activationErrorText = (status: number, error?: string | null) => {
   return CERTIFICATE_ERRORS.unavailable
 }
 
-/** «На баланс зачислено 1 000 ₽ · действуют до 25.10.2027». */
+/** «Сертификат активирован: 1 000 ₽ можно потратить на билеты до 25.10.2027». */
 export const activationSuccessText = (amountKopecks: number, expiresAt: string) =>
-  `На баланс зачислено ${formatRub(amountKopecks)} · действуют до ${formatDate(expiresAt)}`
+  `Сертификат активирован: ${formatRub(amountKopecks)} можно потратить на билеты до ${formatDate(expiresAt)}`
+
+/** Сертификаты, остаток которых сохранится за кодом при удалении кабинета (с остатком и в сроке). */
+export const certificatesKeptOnDeletion = (certificates: readonly LoyaltyCertificate[]) =>
+  certificates
+    .map((c) => ({ ...c, remainingKopecks: c.remainingKopecks ?? c.amountKopecks }))
+    .filter((c) => !c.expired && c.remainingKopecks > 0)
+
+/**
+ * Строка сертификата в кабинете: остаток и срок. После срока — честно, что платить нельзя,
+ * без обещаний возврата (решение театра: остаток деньгами не возвращается).
+ */
+export const certificateStatusText = (c: LoyaltyCertificate) => {
+  const remaining = c.remainingKopecks ?? c.amountKopecks
+  if (c.expired) return `Срок действия истёк ${formatDate(c.expiresAt)}`
+  if (remaining === 0) return 'Остаток израсходован'
+  return `Остаток ${formatRub(remaining)} можно потратить на следующие билеты до ${formatDate(c.expiresAt)}`
+}
