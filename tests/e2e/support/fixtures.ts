@@ -17,7 +17,7 @@ import { baseUrl } from './env'
  *   заголовка, так что это и есть «разные зрители»);
  * - баннер cookie по умолчанию уже решён («только необходимые»): он не перекрывает формы.
  *   Сам баннер проверяет cookie-consent.spec.ts с `consent: 'none'`;
- * - окно «Бета-версия» (BetaNotice) уже показано в этой сессии: его оверлей перехватывает клики.
+ * - полоса «Бета-версия» (BetaNotice) уже закрыта в этой сессии: не сдвигает шапку в тестах.
  */
 
 type Options = { consent: 'none' | 'necessary' }
@@ -31,7 +31,7 @@ export const test = base.extend<Options>({
   baseURL: async ({}, provide) => provide(baseUrl()),
   extraHTTPHeaders: async ({}, provide) => provide({ 'x-forwarded-for': randomIp() }),
   context: async ({ context, consent }, provide) => {
-    // Ключ — SEEN_KEY в src/components/site/BetaNotice.tsx (окно раз за сессию вкладки).
+    // Ключ — BETA_SEEN_KEY в src/components/site/BetaNotice.tsx (полоса до закрытия в сессии).
     await context.addInitScript(() => sessionStorage.setItem('turdus:beta-notice-seen', '1'))
     if (consent === 'necessary') {
       // Формат и версия — из модуля согласий сайта, как пишет баннер.

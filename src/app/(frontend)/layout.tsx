@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import type { ReactNode } from 'react'
 
+import { BetaNotice, betaSeenScript } from '@/components/site/BetaNotice'
 import { CookieConsent } from '@/components/site/CookieConsent'
 import { LOW_VISION_KEY } from '@/components/site/lowVision'
 import { PageLoader } from '@/components/site/PageLoader'
@@ -69,6 +70,8 @@ export default function FrontendLayout({ children }: { children: ReactNode }) {
             __html: `try{if(localStorage.getItem('${LOW_VISION_KEY}')==='1')document.documentElement.dataset.lowVision='1'}catch(e){}`,
           }}
         />
+        {/* Полоса «бета-версия»: закрытая в этой сессии прячется до отрисовки. */}
+        <script dangerouslySetInnerHTML={{ __html: betaSeenScript }} />
       </head>
       <body>
         <SiteJsonLd />
@@ -78,7 +81,12 @@ export default function FrontendLayout({ children }: { children: ReactNode }) {
         </a>
         <Providers>
           <SiteChrome
-            header={<SiteHeader />}
+            header={
+              <>
+                <BetaNotice />
+                <SiteHeader />
+              </>
+            }
             footer={<SiteFooter />}
             extras={
               <>

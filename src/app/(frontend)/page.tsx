@@ -2,7 +2,6 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 
 import { AboutTeaser } from '@/components/home/AboutTeaser'
-import { BetaNotice } from '@/components/site/BetaNotice'
 import { CorporateBanner } from '@/components/home/CorporateBanner'
 import { HeroSlider } from '@/components/home/HeroSlider'
 import { NewsList } from '@/components/home/NewsCard'
@@ -37,7 +36,6 @@ export default async function HomePage() {
 
   return (
     <>
-      <BetaNotice />
       <section className={`container ${styles.heroWrap}`} aria-labelledby="hero-title">
         <h1 id="hero-title" className="visually-hidden">
           Модный театр TURDUS — повод выйти в свет
