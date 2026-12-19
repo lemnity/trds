@@ -22,6 +22,7 @@ import {
 import { getSeatingPlan, seatsOf } from '../../src/modules/seating'
 import type { SalePerformance } from '../../src/modules/shows'
 import { createWalletService, memoryWalletStore } from '../../src/modules/wallet/service'
+import { grantBonuses } from './wallet-fixture'
 
 // Покупка end-to-end на памяти и учебном банке (T-043…T-045, T-061, T-062, rules.md §8).
 const NOW = new Date('2026-11-20T10:00:00Z')
@@ -32,10 +33,11 @@ const performance = (capacity = 5, id = 'perf-1'): SalePerformance =>
   ({
     id,
     startsAt: '2026-11-23T19:00:00+05:00',
-    show: { slug: 'besy', title: 'Бесы' },
+    show: { slug: 'besy', title: 'Бесы', ageLimit: 18 },
     venue: { id: 'loft', title: 'Лофт', address: '—', kind: 'loft' },
     ticketTypes: [{ id: 'std', title: 'Стандарт', priceKopecks: 150_000, capacity }],
     seating: null,
+    serviceFeeKopecks: 20_000,
   }) as unknown as SalePerformance
 
 const seated = (): SalePerformance => {
@@ -86,8 +88,10 @@ const setup = ({ provider = true, capacity = 5 } = {}) => {
     opts: {
       customerId?: string | null
       bonus?: number
+      certificate?: number
       quantity?: number
       perf?: SalePerformance
+      expectedCash?: number | null
     } = {},
   ) =>
     purchase.checkout({
@@ -97,6 +101,8 @@ const setup = ({ provider = true, capacity = 5 } = {}) => {
       email: 'Guest@Example.com',
       customerId: opts.customerId ?? null,
       requestedBonusKopecks: opts.bonus ?? 0,
+      requestedCertificateKopecks: opts.certificate ?? 0,
+      ...(opts.expectedCash !== undefined && { expectedCashKopecks: opts.expectedCash }),
       method: 'card',
       siteOrigin: ORIGIN,
     })
@@ -109,14 +115,9 @@ const setup = ({ provider = true, capacity = 5 } = {}) => {
       rawBody: n.rawBody,
     })
   }
-  /** Покупатель с бонусами: сертификат на `rubles` ₽. */
+  /** Покупатель с бонусами на `rubles` ₽. */
   const customerWith = async (customerId: string, rubles: number) => {
-    const [cert] = await wallet.issueCertificates(
-      { amountKopecks: rubles * 100, count: 1, issuedBy: 'тест' },
-      now(),
-    )
-    const activated = await wallet.activateCertificate(customerId, cert!.code, now())
-    expect(activated.ok).toBe(true)
+    await grantBonuses(walletStore, customerId, rubles * 100, now())
     return customerId
   }
   const ledger = (kind: string) => walletStore.dump().ledger.filter((e) => e.kind === kind)
@@ -204,18 +205,153 @@ describe('checkout', () => {
       statusSecret: 's',
       log: createLogger({ write: () => {} }),
     })
-    const result = await strict.checkout({
-      clientKey: 'key-0000000000000020',
-      performance: t.perf,
-      selection: { kind: 'tickets', quantities: { std: 1 } },
-      email: 'a@b.ru',
-      customerId: null,
-      requestedBonusKopecks: 0,
-      method: 'card',
-      siteOrigin: ORIGIN,
+    const attempt = (clientKey: string, perf: SalePerformance) =>
+      strict.checkout({
+        clientKey,
+        performance: perf,
+        selection: { kind: 'tickets', quantities: { std: 1 } },
+        email: 'a@b.ru',
+        customerId: null,
+        requestedBonusKopecks: 0,
+        method: 'card',
+        siteOrigin: ORIGIN,
+      })
+    // Цена-заглушка (не утверждена театром) — с настоящим банком не продаём.
+    const draft = {
+      ...t.perf,
+      ticketTypes: t.perf.ticketTypes.map((type) => ({ ...type, placeholder: true })),
+    }
+    expect(await attempt('key-0000000000000020', draft)).toEqual({
+      ok: false,
+      error: 'PRICES_NOT_APPROVED',
     })
-    // Сервисный сбор в коде — заглушка (SERVICE_FEE.placeholder), с настоящим банком не продаём.
-    expect(result).toEqual({ ok: false, error: 'PRICES_NOT_APPROVED' })
+    // Сбор — настройка театра, а не заглушка: утверждённые цены со сбором продаются.
+    expect(await attempt('key-0000000000000021', t.perf)).toMatchObject({
+      ok: true,
+      amountKopecks: 170_000,
+    })
+  })
+
+  it('service fee is the theatre setting from the performance data and is fixed in the order', async () => {
+    const t = setup()
+    const placed = await t.buy('key-fee-000000000001', { quantity: 3 })
+    expect(placed).toMatchObject({ ok: true, amountKopecks: 3 * 150_000 + 3 * 20_000 })
+    if (!placed.ok) return
+    t.fake.bank.decide(t.paymentOf(placed.orderId).id, 'succeeded')
+    await t.notify(t.paymentOf(placed.orderId).id)
+    const view = (await t.orders.getOrder(placed.orderId))!
+    expect(view.order.feeKopecks).toBe(60_000)
+    expect(view.items.map((i) => i.lineFeeKopecks)).toEqual([60_000])
+    expect(view.tickets.map((x) => x.feeKopecks)).toEqual([20_000, 20_000, 20_000])
+
+    // Театр сменил сбор — оформленный заказ не меняется, новый считается по новой настройке.
+    const raised = { ...t.perf, serviceFeeKopecks: 35_000 }
+    const later = await t.buy('key-fee-000000000002', { quantity: 1, perf: raised })
+    expect(later).toMatchObject({ ok: true, amountKopecks: 150_000 + 35_000 })
+    expect((await t.orders.getOrder(placed.orderId))!.order).toMatchObject({
+      feeKopecks: 60_000,
+      cashKopecks: 510_000,
+    })
+  })
+
+  it('no service fee configured (0) — the order has no fee at all', async () => {
+    const t = setup()
+    const free = { ...t.perf, serviceFeeKopecks: 0 }
+    const placed = await t.buy('key-nofee-0000000001', { quantity: 2, perf: free })
+    expect(placed).toMatchObject({ ok: true, amountKopecks: 300_000 })
+    if (!placed.ok) return
+    const view = (await t.orders.getOrder(placed.orderId))!
+    expect(view.order.feeKopecks).toBe(0)
+    expect(view.tickets.every((x) => x.feeKopecks === 0)).toBe(true)
+  })
+
+  it('creates the order only for the amount the viewer saw; otherwise AMOUNT_CHANGED with new figures', async () => {
+    const t = setup()
+    // Зритель видел старый сбор (200 ₽ → 350 ₽): заказ не создаётся, деньги и бонусы не трогаются.
+    const raised = { ...t.perf, serviceFeeKopecks: 35_000 }
+    const stale = await t.buy('key-amount-000000001', {
+      quantity: 1,
+      perf: raised,
+      expectedCash: 170_000,
+    })
+    expect(stale).toEqual({
+      ok: false,
+      error: 'AMOUNT_CHANGED',
+      amounts: {
+        ticketsKopecks: 150_000,
+        feeKopecks: 35_000,
+        certificateKopecks: 0,
+        bonusKopecks: 0,
+        cashKopecks: 185_000,
+      },
+    })
+    expect(t.store.dump().orders).toHaveLength(0)
+    expect(t.bankState.payments.size).toBe(0)
+    // Старая вкладка без суммы — тоже показать сумму, а не списать вслепую.
+    expect(
+      await t.buy('key-amount-000000002', { quantity: 1, perf: raised, expectedCash: null }),
+    ).toMatchObject({ ok: false, error: 'AMOUNT_CHANGED', amounts: { cashKopecks: 185_000 } })
+    // Подтвердил новую сумму — заказ на неё.
+    const placed = await t.buy('key-amount-000000003', {
+      quantity: 1,
+      perf: raised,
+      expectedCash: 185_000,
+    })
+    expect(placed).toMatchObject({ ok: true, amountKopecks: 185_000 })
+    // Повтор того же ключа (ответ потерялся) — тот же заказ, даже если сумма сверки «устарела».
+    const replay = await t.buy('key-amount-000000003', {
+      quantity: 1,
+      perf: { ...raised, serviceFeeKopecks: 40_000 },
+      expectedCash: 185_000,
+    })
+    expect(replay).toMatchObject({ ok: true, replay: true, amountKopecks: 185_000 })
+    if (placed.ok && replay.ok) expect(replay.orderId).toBe(placed.orderId)
+    expect(t.bankState.payments.size).toBe(1)
+  })
+
+  it('a bonus balance that shrank changes the amount: AMOUNT_CHANGED before any order', async () => {
+    const t = setup()
+    const customer = await t.customerWith('c-shrunk', 300)
+    // Зритель видел списание 900 ₽ (баланс был больше), сейчас на счёте 300 ₽.
+    const result = await t.buy('key-amount-000000010', {
+      customerId: customer,
+      bonus: 90_000,
+      expectedCash: 250_000,
+    })
+    expect(result).toMatchObject({
+      ok: false,
+      error: 'AMOUNT_CHANGED',
+      amounts: { bonusKopecks: 30_000, cashKopecks: 310_000 },
+    })
+    expect(t.store.dump().orders).toHaveLength(0)
+    expect(await t.wallet.balance(customer, t.now())).toBe(30_000)
+  })
+
+  it('0 ₽ to pay without certificate or bonuses (free tickets, guest) is refused before the order', async () => {
+    const t = setup()
+    const free = {
+      ...t.perf,
+      serviceFeeKopecks: 0,
+      ticketTypes: t.perf.ticketTypes.map((type) => ({ ...type, priceKopecks: 0 })),
+    } as SalePerformance
+    expect(await t.buy('key-free-00000000001', { perf: free, expectedCash: 0 })).toEqual({
+      ok: false,
+      error: 'FREE_ORDER_NOT_ALLOWED',
+    })
+    const customer = await t.customerWith('c-free', 100)
+    expect(
+      await t.buy('key-free-00000000002', { perf: free, customerId: customer, bonus: 10_000 }),
+    ).toEqual({ ok: false, error: 'FREE_ORDER_NOT_ALLOWED' })
+    expect(t.store.dump().orders).toHaveLength(0)
+    expect(t.bankState.payments.size).toBe(0)
+  })
+
+  it('snapshots the show age limit (ФЗ-436) on the order items', async () => {
+    const t = setup()
+    const placed = await t.buy('key-age-000000000001')
+    if (!placed.ok) throw new Error('checkout failed')
+    const view = (await t.orders.getOrder(placed.orderId))!
+    expect(view.items.map((i) => i.ageLimitSnapshot)).toEqual([18])
   })
 
   it('sells seats from the hall plan with the seat on each ticket', async () => {
@@ -368,6 +504,74 @@ describe('payment confirmation', () => {
     expect((await t.purchase.orderStatus(placed.orderId, { customerId: customer }))!.status).toBe(
       'failed',
     )
+  })
+})
+
+describe('gift certificate in checkout (audit item 13)', () => {
+  const withCertificate = async (
+    t: ReturnType<typeof setup>,
+    customerId: string,
+    rubles: number,
+  ) => {
+    const [cert] = await t.wallet.issueCertificates(
+      { amountKopecks: rubles * 100, count: 1, issuedBy: 'тест' },
+      t.now(),
+    )
+    expect((await t.wallet.activateCertificate(customerId, cert!.code, t.now())).ok).toBe(true)
+    return customerId
+  }
+
+  it('certificate first (up to 100%), then bonuses (30%), then cash; fee is cash', async () => {
+    const t = setup()
+    const customer = await withCertificate(t, await t.customerWith('c-cert', 5000), 1000)
+    const placed = await t.buy('key-cert-00000000001', {
+      customerId: customer,
+      certificate: 10_000_000,
+      bonus: 10_000_000,
+    })
+    if (!placed.ok) throw new Error('checkout failed')
+    const order = (await t.orders.getOrder(placed.orderId))!.order
+    // 2 × 1500 ₽: сертификат 1000 ₽, бонусы 900 ₽ (30% от 3000), деньгами 1100 ₽ + 400 ₽ сбора.
+    expect(order).toMatchObject({ certificateKopecks: 100_000, bonusKopecks: 90_000 })
+    expect(order.cashKopecks).toBe(150_000)
+    expect(t.paymentOf(placed.orderId).amountKopecks).toBe(150_000)
+    expect(await t.wallet.certificateBalance(customer, t.now())).toBe(0)
+    expect(await t.wallet.balance(customer, t.now())).toBe(410_000)
+  })
+
+  it('0 ₽ to pay: a signed-in order fully covered by the certificate is confirmed without the bank', async () => {
+    const t = setup()
+    const customer = await withCertificate(t, 'c-cert-full', 5000)
+    const nofee = { ...t.perf, serviceFeeKopecks: 0 }
+    const placed = await t.buy('key-cert-full-000001', {
+      customerId: customer,
+      certificate: 300_000,
+      perf: nofee,
+      expectedCash: 0,
+    })
+    expect(placed).toMatchObject({ ok: true, status: 'PAID', amountKopecks: 0 })
+    if (!placed.ok) return
+    expect((await t.orders.getOrder(placed.orderId))!.order.paymentProvider).toBe('wallet')
+    expect(t.bankState.payments.size).toBe(0)
+  })
+
+  it('a declined payment gives the certificate money back', async () => {
+    const t = setup()
+    const customer = await withCertificate(t, 'c-cert-decline', 5000)
+    const placed = await t.buy('key-cert-decline-001', {
+      customerId: customer,
+      certificate: 300_000,
+    })
+    if (!placed.ok) throw new Error('checkout failed')
+    // Все билеты — сертификатом, деньгами только сбор.
+    expect(t.paymentOf(placed.orderId).amountKopecks).toBe(40_000)
+    expect(await t.wallet.certificateBalance(customer, t.now())).toBe(200_000)
+    const payment = t.paymentOf(placed.orderId)
+    t.fake.bank.decide(payment.id, 'canceled')
+    await t.notify(payment.id)
+    await t.notify(payment.id)
+    expect((await t.orders.getOrder(placed.orderId))!.order.status).toBe('CANCELLED')
+    expect(await t.wallet.certificateBalance(customer, t.now())).toBe(500_000)
   })
 })
 
@@ -721,6 +925,7 @@ describe('checkout client', () => {
       rulesAccepted: true as const,
     },
     bonusKopecks: 0,
+    expectedCashKopecks: 170_000,
   }
 
   it('maps server answers to what the form shows', async () => {
@@ -749,6 +954,36 @@ describe('checkout client', () => {
       throw new TypeError('network')
     }) as unknown as typeof fetch
     expect(await submitCheckout(request, offline)).toMatchObject({ kind: 'retry' })
+  })
+
+  it('sends the amount the viewer saw and shows the new amounts on amount_changed', async () => {
+    let sent: Record<string, unknown> | null = null
+    const amounts = {
+      ticketsKopecks: 150_000,
+      feeKopecks: 35_000,
+      certificateKopecks: 0,
+      bonusKopecks: 0,
+      cashKopecks: 185_000,
+    }
+    const capture = (async (_url: string, init: RequestInit) => {
+      sent = JSON.parse(String(init.body)) as Record<string, unknown>
+      return new Response(JSON.stringify({ code: 'amount_changed', message: 'x', amounts }), {
+        status: 409,
+      })
+    }) as unknown as typeof fetch
+    const outcome = await submitCheckout(request, capture)
+    expect(sent!.expectedCashKopecks).toBe(170_000)
+    expect(outcome).toMatchObject({ kind: 'amount_changed', amounts })
+    // Битые суммы не показываем — обычная ошибка с новым ключом.
+    expect(
+      await submitCheckout(
+        request,
+        reply(409, { code: 'amount_changed', amounts: { ...amounts, cashKopecks: 1.5 } }),
+      ),
+    ).toMatchObject({ kind: 'error', code: 'amount_changed' })
+    expect(
+      await submitCheckout(request, reply(409, { code: 'free_order_not_allowed' })),
+    ).toMatchObject({ kind: 'error', message: expect.stringContaining('без оплаты') })
   })
 
   it('reads the order status only from the server answer', async () => {

@@ -26,16 +26,16 @@ import {
 } from '@/modules/checkout'
 import { quoteSeats } from '@/modules/seating'
 import { formatRub } from '@/lib/money'
-import { applyBonus } from '@/modules/loyalty'
+import { applyPayment } from '@/modules/loyalty'
 import { ticketsTelegram } from '@/modules/content'
 import type { SalePerformance } from '@/modules/shows'
 
 import { IS_STATIC_PREVIEW } from '../auth/session'
 import { InlineNotice } from '../ui/InlineNotice'
 import styles from './Checkout.module.css'
-import { CheckoutBonus, useBonusAccount } from './CheckoutBonus'
+import { CheckoutBonus, CheckoutCertificate, useBonusAccount } from './CheckoutBonus'
 import { CheckoutSummary, type OrderLine } from './CheckoutSummary'
-import { newCheckoutKey, submitCheckout } from './checkout-api'
+import { newCheckoutKey, submitCheckout, type CheckoutAmounts } from './checkout-api'
 
 type Props = {
   performance: SalePerformance
@@ -86,6 +86,8 @@ type Submission =
   /** Оплата на сайте не подключена (сервер ответил так или это превью без сервера). */
   | { state: 'unavailable' }
   | { state: 'error'; message: string }
+  /** Сервер насчитал другую сумму: показываем его цифры, заказ не создан, деньги не списаны. */
+  | { state: 'changed'; message: string; amounts: CheckoutAmounts }
 
 /**
  * Оформление: выбор приходит из адреса, но суммы и доступность пересчитываются заново
@@ -103,10 +105,18 @@ export function CheckoutView({ performance, backHref }: Props) {
   const [consent, setConsent] = useState(false)
   const [errors, setErrors] = useState<ContactErrors>({})
   const [submission, setSubmission] = useState<Submission>({ state: 'idle' })
+  // Суммы сервера после `amount_changed` — для того же выбора и тех же пожеланий по сертификату
+  // и бонусам. Пока выбор не менялся, форма показывает их и с ними же отправляет заказ.
+  const [serverAmounts, setServerAmounts] = useState<{
+    key: string
+    amounts: CheckoutAmounts
+  } | null>(null)
   // Ключ попытки живёт, пока не изменился заказ: повтор после сбоя — тот же заказ и платёж.
   const attempt = useRef<{ fingerprint: string; key: string } | null>(null)
   const bonusAccount = useBonusAccount()
   const [bonusText, setBonusText] = useState('')
+  // Сертификат — по умолчанию да: это уже оплаченные зрителем деньги.
+  const [useCertificate, setUseCertificate] = useState(true)
   const started = useSyncExternalStore(
     noopSubscribe,
     () => Date.parse(performance.startsAt) <= Date.now(),
@@ -169,18 +179,42 @@ export function CheckoutView({ performance, backHref }: Props) {
     )
   }
 
-  const fee = serviceFee(order.count)
-  // Суммы — только из applyBonus: введённое зрителем — лишь пожелание, его обрезает правило 30%
-  // и баланс. При оплате на сервер уйдёт одно число — желаемое списание; сервер пересчитает всё.
+  // Сбор за билет — из настроек театра в данных показа; сервер при оформлении считает так же.
+  const fee = serviceFee(performance.serviceFeeKopecks, order.count)
+  // Суммы — только из applyPayment: сначала сертификат (до 100% билетов), потом бонусы (правило
+  // 30%), остальное — деньгами. Введённое зрителем — лишь пожелание; на сервер уйдут желаемые
+  // суммы, сервер пересчитает всё по балансам из базы.
   const bonusInput = parseBonusRubles(bonusText)
   const requestedBonus = bonusInput.ok ? bonusInput.kopecks : 0
-  const bonus = applyBonus({
+  const ready = bonusAccount.status === 'ready' ? bonusAccount : null
+  const split = applyPayment({
     ticketsKopecks: order.total,
     feeKopecks: fee,
-    balanceKopecks: bonusAccount.status === 'ready' ? bonusAccount.balanceKopecks : 0,
-    requestedKopecks: requestedBonus,
+    certificateBalanceKopecks: ready?.certificateBalanceKopecks ?? 0,
+    requestedCertificateKopecks: useCertificate ? order.total : 0,
+    bonusBalanceKopecks: ready?.balanceKopecks ?? 0,
+    requestedBonusKopecks: requestedBonus,
   })
+  const bonus = {
+    ...split.bonus,
+    cashKopecks: split.cashKopecks,
+    accrualKopecks: split.accrualKopecks,
+  }
   const signedIn = bonusAccount.status !== 'guest'
+  const amountKey = JSON.stringify({
+    performanceId: performance.id,
+    selection,
+    bonusKopecks: bonus.spentKopecks,
+    certificateKopecks: split.certificate.spentKopecks,
+  })
+  // Подтверждённые сервером суммы важнее местного расчёта (данные показа или балансы устарели).
+  const server = serverAmounts?.key === amountKey ? serverAmounts.amounts : null
+  const shown = {
+    feeKopecks: server?.feeKopecks ?? fee,
+    certificateKopecks: server?.certificateKopecks ?? split.certificate.spentKopecks,
+    bonusKopecks: server?.bonusKopecks ?? bonus.spentKopecks,
+    cashKopecks: server?.cashKopecks ?? bonus.cashKopecks,
+  }
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -203,6 +237,9 @@ export function CheckoutView({ performance, backHref }: Props) {
       selection,
       contact: { ...contact.contact, consent: true as const, rulesAccepted: true as const },
       bonusKopecks: bonus.spentKopecks,
+      certificateKopecks: split.certificate.spentKopecks,
+      // Сумма, которую зритель видит на кнопке: сервер не спишет другую.
+      expectedCashKopecks: shown.cashKopecks,
     }
     const fingerprint = JSON.stringify(request)
     if (attempt.current?.fingerprint !== fingerprint)
@@ -215,6 +252,13 @@ export function CheckoutView({ performance, backHref }: Props) {
         return
       }
       if (outcome.kind === 'unavailable') return setSubmission({ state: 'unavailable' })
+      if (outcome.kind === 'amount_changed') {
+        // Заказ не создан. Показываем суммы сервера; следующее «Оплатить» — с ними.
+        attempt.current = null
+        setServerAmounts({ key: amountKey, amounts: outcome.amounts })
+        setSubmission({ state: 'changed', message: outcome.message, amounts: outcome.amounts })
+        return
+      }
       // Ошибка, требующая нового заказа (бронь истекла, места заняты), — новый ключ.
       if (outcome.kind === 'error') attempt.current = null
       setSubmission({ state: 'error', message: outcome.message })
@@ -268,6 +312,13 @@ export function CheckoutView({ performance, backHref }: Props) {
             })}
           </div>
         </RadioGroup>
+
+        <CheckoutCertificate
+          account={bonusAccount}
+          certificate={split.certificate}
+          isSelected={useCertificate}
+          onChange={setUseCertificate}
+        />
 
         <CheckoutBonus
           account={bonusAccount}
@@ -336,7 +387,7 @@ export function CheckoutView({ performance, backHref }: Props) {
         >
           {submission.state === 'sending'
             ? 'Бронируем места…'
-            : `Оплатить\u00a0 ${formatRub(bonus.cashKopecks)}`}
+            : `Оплатить\u00a0 ${formatRub(shown.cashKopecks)}`}
         </Button>
 
         {/* Живой регион есть всегда — сообщения появляются внутри (WCAG 4.1.3). */}
@@ -354,6 +405,22 @@ export function CheckoutView({ performance, backHref }: Props) {
               </p>
             </div>
           )}
+          {submission.state === 'changed' && (
+            <div className={styles.notice}>
+              <p className={styles.noticeTitle}>Сумма к оплате изменилась</p>
+              <p>{submission.message}</p>
+              <p>
+                Билеты {formatRub(submission.amounts.ticketsKopecks)}
+                {submission.amounts.feeKopecks > 0 &&
+                  `, сервисный сбор ${formatRub(submission.amounts.feeKopecks)}`}
+                {submission.amounts.certificateKopecks > 0 &&
+                  `, сертификатом −${formatRub(submission.amounts.certificateKopecks)}`}
+                {submission.amounts.bonusKopecks > 0 &&
+                  `, бонусами −${formatRub(submission.amounts.bonusKopecks)}`}
+                . К оплате: <strong>{formatRub(submission.amounts.cashKopecks)}</strong>.
+              </p>
+            </div>
+          )}
           {submission.state === 'error' && (
             <div className={styles.notice}>
               <p className={styles.noticeTitle}>Заказ не оформлен</p>
@@ -367,10 +434,11 @@ export function CheckoutView({ performance, backHref }: Props) {
         heading={order.seats ? 'Ваши места' : 'Ваши билеты'}
         lines={order.lines}
         ticketCount={order.count}
-        feeKopecks={fee}
-        bonusKopecks={bonus.spentKopecks}
+        feeKopecks={shown.feeKopecks}
+        certificateKopecks={shown.certificateKopecks}
+        bonusKopecks={shown.bonusKopecks}
         accrualKopecks={signedIn ? bonus.accrualKopecks : null}
-        totalKopecks={bonus.cashKopecks}
+        totalKopecks={shown.cashKopecks}
       />
     </div>
   )

@@ -41,7 +41,10 @@ export function llmsTxt(
 
   const performanceLine = (p: (typeof upcoming)[number]) => {
     const d = formatPerformanceDate(p.startsAt)
-    const price = p.minPriceKopecks !== null ? `, билеты от ${formatRub(p.minPriceKopecks)}` : ''
+    const fee =
+      p.serviceFeeKopecks > 0 ? ` + сервисный сбор ${formatRub(p.serviceFeeKopecks)} за билет` : ''
+    const price =
+      p.minPriceKopecks !== null ? `, билеты от ${formatRub(p.minPriceKopecks)}${fee}` : ''
     return `- ${d.longDate}, ${d.time} — [${p.show.title}](${link(`/shows/${p.show.slug}`)}), ${p.venue.title} (${p.venue.address})${price}`
   }
 

@@ -2,6 +2,8 @@ import config from '@payload-config'
 import { createHmac } from 'node:crypto'
 import { getPayload } from 'payload'
 
+import { certificateSettings } from '@/modules/loyalty'
+
 import { pgWalletStore } from './pgStore'
 import { createWalletService, memoryWalletStore, type WalletService } from './service'
 export { attachReferralOnSignup, type SignupReferralOutcome } from './signup'
@@ -11,6 +13,7 @@ export {
   MAX_CERTIFICATES_PER_BATCH,
   type ActivateResult,
   type AttachResult,
+  type CustomerCertificate,
   type EarlierRefund,
   type LedgerKind,
   type RefundCompensation,
@@ -46,11 +49,17 @@ export function getWallet() {
         // Один экземпляр на процесс: API-маршруты и страницы Next собирает отдельными модулями.
         store: (memoryStore.__turdusWallet ??= memoryWalletStore()),
         secret: certificateSecret(),
+        certificateRules: certificateSettings(),
       })
     if (!process.env.PAYLOAD_SECRET) throw new Error('PAYLOAD_SECRET is not set')
     const payload = await getPayload({ config })
     const db = payload.db.drizzle as unknown as Parameters<typeof pgWalletStore>[0]
-    return createWalletService({ store: pgWalletStore(db), secret: certificateSecret() })
+    return createWalletService({
+      store: pgWalletStore(db),
+      secret: certificateSecret(),
+      // Срок сертификата по умолчанию: CERTIFICATE_LIFETIME_DAYS (365 дней от активации).
+      certificateRules: certificateSettings(),
+    })
   })()
   // Не запоминаем неудачу (база была недоступна) — следующий запрос попробует снова.
   service.catch(() => {

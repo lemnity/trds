@@ -20,6 +20,9 @@ type Item = {
   amountKopecks: number
   status: Status
   validUntil: string | null
+  remainingKopecks: number
+  usableUntil: string | null
+  detachedAt: string | null
   activatedAt: string | null
   activatedByCustomer: string | null
   comment: string | null
@@ -37,7 +40,7 @@ type Issued = {
 const STATUS_LABEL: Record<Status, string> = {
   issued: 'Выпущен',
   activated: 'Активирован',
-  expired: 'Сгорел',
+  expired: 'Срок истёк',
   annulled: 'Аннулирован',
 }
 
@@ -244,7 +247,7 @@ function CertificatesAdminView({
                 <td style={cell}>{c.serial}</td>
                 <td style={{ ...cell, userSelect: 'all' }}>{c.code}</td>
                 <td style={cell}>{issued.amountRub.toLocaleString('ru-RU')} ₽</td>
-                <td style={cell}>{issued.validUntil ?? 'бессрочно'}</td>
+                <td style={cell}>{issued.validUntil ?? 'год от активации'}</td>
               </tr>
             ))}
           </tbody>
@@ -296,7 +299,7 @@ function CertificatesAdminView({
               'number',
               { min: 1, max: 500, step: 1, required: true },
             ],
-            ['validUntil', 'Действует до (включительно; пусто — бессрочно)', 'date', {}],
+            ['validUntil', 'Действует до (включительно; пусто — год от активации)', 'date', {}],
             ['comment', 'Комментарий (для кого партия)', 'text', { maxLength: 500 }],
           ] as const
         ).map(([name, label, type, attrs]) => (
@@ -410,6 +413,7 @@ function CertificatesAdminView({
                 <th style={cell}>Номер</th>
                 <th style={cell}>Последние 4</th>
                 <th style={cell}>Номинал</th>
+                <th style={cell}>Остаток</th>
                 <th style={cell}>Статус</th>
                 <th style={cell}>Действует до</th>
                 <th style={cell}>Активирован</th>
@@ -425,16 +429,25 @@ function CertificatesAdminView({
                   <td style={cell}>{serialLabel(c.serial)}</td>
                   <td style={{ ...cell, fontFamily: 'monospace' }}>…{c.last4}</td>
                   <td style={cell}>{rub(c.amountKopecks)}</td>
+                  <td style={cell}>{rub(c.remainingKopecks)}</td>
                   <td style={cell}>{STATUS_LABEL[c.status]}</td>
-                  <td style={cell}>{c.validUntil ? day(c.validUntil) : 'бессрочно'}</td>
+                  <td style={cell}>
+                    {c.usableUntil
+                      ? day(c.usableUntil)
+                      : c.validUntil
+                        ? day(c.validUntil)
+                        : 'год от активации'}
+                  </td>
                   <td style={cell}>
                     {c.activatedAt
                       ? `${day(c.activatedAt)} · покупатель ${c.activatedByCustomer?.slice(0, 8)}`
-                      : '—'}
+                      : c.detachedAt
+                        ? `кабинет удалён ${day(c.detachedAt)}, остаток за кодом`
+                        : '—'}
                   </td>
                   <td style={cell}>{c.comment ?? ''}</td>
                   <td style={cell}>
-                    {c.status === 'issued' && (
+                    {c.status === 'issued' && !c.detachedAt && (
                       <Button
                         buttonStyle="secondary"
                         size="small"

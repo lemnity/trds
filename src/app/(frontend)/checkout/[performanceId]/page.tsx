@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { Suspense } from 'react'
 
 import { CheckoutView } from '@/components/checkout/CheckoutView'
@@ -37,7 +37,11 @@ const CloseIcon = () => (
 /** Оформление по референсу заказчика: панель «Шаг 2 из 2», форма слева, «Ваши места» справа. */
 export default async function CheckoutPage({ params }: { params: Promise<Params> }) {
   const { performanceId } = await params
-  const performance = findPerformance(await getSiteShows(), performanceId, new Date())
+  const shows = await getSiteShows()
+  // Отменённый показ — на страницу спектакля: там «Показ отменён» с причиной, а не 404.
+  const cancelled = shows.performances.find((p) => p.id === performanceId && p.cancelled)
+  if (cancelled) redirect(`/shows/${cancelled.showSlug}?date=${cancelled.id}#tickets`)
+  const performance = findPerformance(shows, performanceId, new Date())
   if (!performance) notFound()
   const backHref = `/shows/${performance.show.slug}?date=${performance.id}#tickets`
   const date = formatPerformanceDate(performance.startsAt)

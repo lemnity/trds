@@ -25,6 +25,8 @@ export type TicketView = {
   orderNumber: string
   state: TicketState
   show: { title: string; slug: string } | null
+  /** Возрастное ограничение (ФЗ-436) на момент покупки; null — неизвестно. */
+  ageLimit: number | null
   /** ISO; null — показ не найден в афише (снят с публикации). */
   startsAt: string | null
   endsAt: string | null
@@ -33,9 +35,13 @@ export type TicketView = {
   category: string
   seat: string | null
   priceKopecks: number
+  /** Сервисный сбор за этот билет (снимок заказа); 0 — сбора не было. */
+  feeKopecks: number
   refundedAt: string | null
-  /** Картинка QR (сессия владельца); null — билет недействителен или показ прошёл. */
+  /** Картинка QR (сессия владельца); null — билет недействителен, показ прошёл или отменён. */
   qrUrl: string | null
+  /** Показ отменён театром: деньги возвращаются автоматически (100 % и сбор). */
+  cancellation?: { reason: string; note: string | null } | null
 }
 
 export type OrderView = {
@@ -45,11 +51,15 @@ export type OrderView = {
   paidAt: string | null
   grossKopecks: number
   bonusKopecks: number
+  /** Оплачено подарочным сертификатом (отдельно от бонусов). */
+  certificateKopecks: number
   feeKopecks: number
   cashKopecks: number
   items: {
     title: string
     showTitle: string | null
+    /** Возрастное ограничение спектакля позиции (ФЗ-436); null — неизвестно. */
+    ageLimit: number | null
     startsAt: string | null
     seat: string | null
     quantity: number
@@ -87,6 +97,7 @@ export const toTicketView = (t: TicketRecord, lookup: PerformanceLookup, now: Da
     orderNumber: t.orderNumber,
     state,
     show: info ? { title: info.showTitle, slug: info.showSlug } : null,
+    ageLimit: info?.ageLimit ?? null,
     startsAt: info?.startsAt ?? null,
     endsAt: endsAt?.toISOString() ?? null,
     durationMinutes: info?.durationMinutes ?? null,
@@ -94,8 +105,11 @@ export const toTicketView = (t: TicketRecord, lookup: PerformanceLookup, now: Da
     category: t.categoryTitle,
     seat: seatLabel(t.seatId),
     priceKopecks: t.priceKopecks,
+    feeKopecks: t.feeKopecks,
     refundedAt: t.refundedAt?.toISOString() ?? null,
-    qrUrl: state === 'valid' && !past ? qrPath(t.number) : null,
+    // Отменённый показ: проходить некуда, возврат — автоматически (не кнопкой «Вернуть»).
+    qrUrl: state === 'valid' && !past && !info?.cancelled ? qrPath(t.number) : null,
+    cancellation: info?.cancelled ?? null,
   }
 }
 
@@ -134,6 +148,7 @@ export const toOrderView = (
   paidAt: o.paidAt?.toISOString() ?? null,
   grossKopecks: o.grossKopecks,
   bonusKopecks: o.bonusKopecks,
+  certificateKopecks: o.certificateKopecks,
   feeKopecks: o.feeKopecks,
   cashKopecks: o.cashKopecks,
   items: o.items.map((i) => {
@@ -141,6 +156,7 @@ export const toOrderView = (
     return {
       title: i.title,
       showTitle: info?.showTitle ?? null,
+      ageLimit: info?.ageLimit ?? null,
       startsAt: info?.startsAt ?? null,
       seat: seatLabel(i.seatId),
       quantity: i.quantity,

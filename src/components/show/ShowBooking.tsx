@@ -11,6 +11,8 @@ import {
   quoteOrder,
   remainingOf,
   selectionToSearch,
+  serviceFee,
+  serviceFeeNote,
 } from '@/modules/checkout'
 import { quoteSeats } from '@/modules/seating'
 import {
@@ -85,7 +87,11 @@ export function ShowBooking({ performances }: Props) {
 
   const requested = params.get('date')
   const [selectedId, setSelectedId] = useState<string | null>(requested)
-  const selected = available.find((p) => p.id === selectedId) ?? available[0]
+  // По умолчанию — ближайшая неотменённая дата; отменённую открывают ссылкой ?date= (из письма).
+  const selected =
+    available.find((p) => p.id === selectedId) ??
+    available.find((p) => !p.cancelled) ??
+    available[0]
 
   const [quantities, setQuantities] = useState<Record<string, number>>(() =>
     initialQuantities(selected?.ticketTypes ?? []),
@@ -159,6 +165,9 @@ export function ShowBooking({ performances }: Props) {
           ok: true,
         }
       : { count: 0, total: 0, ok: false }
+  // Сервисный сбор (если театр его взимает) — в сумме сразу, до оформления (ЗоЗПП ст. 10).
+  const fee = order.ok ? serviceFee(selected.serviceFeeKopecks, order.count) : 0
+  const feeNote = serviceFeeNote(selected.serviceFeeKopecks)
 
   // Страница оформления получает только выбор; цены и занятость она пересчитывает сама.
   const checkoutHref = `/checkout/${selected.id}?${selectionToSearch(
@@ -201,7 +210,12 @@ export function ShowBooking({ performances }: Props) {
             <span className={styles.orderBarCount}>
               {order.count} {ticketsWord(order.count)}
             </span>
-            <span className={styles.orderBarTotal}>{formatRub(order.total)}</span>
+            <span className={styles.orderBarTotal}>{formatRub(order.total + fee)}</span>
+            {fee > 0 && (
+              <span className={styles.orderBarCount}>
+                в том числе сервисный сбор {formatRub(fee)}
+              </span>
+            )}
           </>
         ) : (
           <span className={styles.orderBarEmpty}>
@@ -274,6 +288,7 @@ export function ShowBooking({ performances }: Props) {
                     availability={dayAvailability(day.items)}
                     salesOpen={day.items.some((p) => p.salesOpen)}
                     tone={isSelected ? 'dark' : 'light'}
+                    cancelled={day.items.every((p) => p.cancelled !== null)}
                   />
                 </span>
               </button>
@@ -327,6 +342,7 @@ export function ShowBooking({ performances }: Props) {
             <AvailabilityIndicator
               availability={selected.availability}
               salesOpen={selected.salesOpen}
+              cancelled={selected.cancelled !== null}
             />
           </dd>
         </div>
@@ -335,7 +351,7 @@ export function ShowBooking({ performances }: Props) {
       <div className={`${styles.sectionHead} ${styles.second}`}>
         <div>
           <h2 className={styles.title}>
-            {selected.widgetUrl
+            {selected.cancelled || selected.widgetUrl
               ? 'Билеты'
               : seating
                 ? seatPricesSet
@@ -345,19 +361,34 @@ export function ShowBooking({ performances }: Props) {
           </h2>
         </div>
         <p className={styles.hint}>
-          {selected.widgetUrl
-            ? 'Места и оплата — в окне продажи билетов'
-            : selected.zonePlan
-              ? `${selected.zonePlan.title} · выберите зону`
-              : !seating
-                ? 'Места по категориям, без схемы зала'
-                : seatPricesSet
-                  ? `${seating.plan.title} · нажмите на место на схеме`
-                  : seating.plan.title}
+          {selected.cancelled
+            ? 'Показ отменён театром'
+            : selected.widgetUrl
+              ? 'Места и оплата — в окне продажи билетов'
+              : selected.zonePlan
+                ? `${selected.zonePlan.title} · выберите зону`
+                : !seating
+                  ? 'Места по категориям, без схемы зала'
+                  : seatPricesSet
+                    ? `${seating.plan.title} · нажмите на место на схеме`
+                    : seating.plan.title}
         </p>
       </div>
 
-      {selected.widgetUrl ? (
+      {selected.cancelled ? (
+        // Отменённый показ: причина и что будет с деньгами. Обмена на другую дату театр пока не
+        // предлагает — если решит, кнопка выбора даты появится здесь.
+        <div className={cardClass(styles.card)} role="status">
+          <p className={styles.cardTitle}>Показ отменён</p>
+          <p className={styles.note}>Причина: {selected.cancelled.reason}</p>
+          {selected.cancelled.note && <p className={styles.note}>{selected.cancelled.note}</p>}
+          <p className={styles.note}>
+            Если вы купили билеты на этот показ, театр вернёт 100 % их стоимости вместе с сервисным
+            сбором — делать ничего не нужно, письмо с суммой придёт на почту заказа. Потраченные
+            бонусы вернутся на бонусный счёт. Выберите другую дату выше.
+          </p>
+        </div>
+      ) : selected.widgetUrl ? (
         <div className={cardClass(styles.card)}>
           {selected.salesOpen ? (
             <>
@@ -392,6 +423,9 @@ export function ShowBooking({ performances }: Props) {
               maxSeats={MAX_TICKETS_PER_ORDER}
               onToggle={toggleSeat}
             />
+            {seatPricesSet && feeNote && (
+              <p className={styles.note}>Цены мест без сервисного сбора: {feeNote}.</p>
+            )}
           </div>
           {seatPricesSet ? orderBar : closedNotice}
         </div>
@@ -454,6 +488,7 @@ export function ShowBooking({ performances }: Props) {
                 )
               })}
             </ul>
+            {feeNote && <p className={styles.note}>Цены без сервисного сбора: {feeNote}.</p>}
             <p className={styles.note}>
               Не больше {MAX_TICKETS_PER_ORDER} билетов в одном заказе. Электронные билеты придут на
               почту.

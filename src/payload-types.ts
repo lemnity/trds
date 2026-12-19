@@ -518,6 +518,15 @@ export interface Performance {
    * Пусто — до начала показа.
    */
   salesEndAt?: string | null;
+  /**
+   * Показ снят с продажи, на сайте помечен «Отменён». Деньги возвращаются всем автоматически — прогресс ниже.
+   */
+  cancellation?: {
+    status?: ('scheduled' | 'cancelled') | null;
+    cancelledAt?: string | null;
+    reason?: string | null;
+    publicNote?: string | null;
+  };
   updatedAt: string;
   createdAt: string;
   _status?: ('draft' | 'published') | null;
@@ -1055,6 +1064,14 @@ export interface PerformancesSelect<T extends boolean = true> {
   ticketTypes?: T;
   salesStartAt?: T;
   salesEndAt?: T;
+  cancellation?:
+    | T
+    | {
+        status?: T;
+        cancelledAt?: T;
+        reason?: T;
+        publicNote?: T;
+      };
   updatedAt?: T;
   createdAt?: T;
   _status?: T;
@@ -1446,6 +1463,12 @@ export interface SiteSetting {
         id?: string | null;
       }[]
     | null;
+  sales?: {
+    /**
+     * 0 или пусто — сбора нет: на сайте о нём ничего не пишется. Больше 0 — сумма показывается рядом с ценой в афише, на странице спектакля, в оформлении заказа отдельной строкой, в письме и билете. Уже оформленные заказы не меняются: сбор фиксируется в заказе при покупке. Пустое поле берёт значение из настроек сервера (SERVICE_FEE_PER_TICKET_RUB), если оно там задано.
+     */
+    serviceFeeRub?: number | null;
+  };
   seo?: {
     title?: string | null;
     description?: string | null;
@@ -1478,6 +1501,11 @@ export interface SiteSettingsSelect<T extends boolean = true> {
         handle?: T;
         href?: T;
         id?: T;
+      };
+  sales?:
+    | T
+    | {
+        serviceFeeRub?: T;
       };
   seo?:
     | T

@@ -107,6 +107,7 @@ const rub = (kopecks: number) => (kopecks / 100).toFixed(2)
 type EventInput = {
   view: Pick<PerformanceView, 'id' | 'startsAt' | 'venue' | 'minPriceKopecks' | 'salesOpen'> & {
     availability?: PerformanceView['availability']
+    cancelled?: PerformanceView['cancelled']
   }
   show: Pick<
     Show,
@@ -138,7 +139,9 @@ export function theaterEventJsonLd(site: string, { view, show, ticketTypes }: Ev
       endDate: new Date(start.getTime() + show.durationMinutes * 60_000).toISOString(),
       duration: `PT${show.durationMinutes}M`,
     }),
-    eventStatus: 'https://schema.org/EventScheduled',
+    eventStatus: view.cancelled
+      ? 'https://schema.org/EventCancelled'
+      : 'https://schema.org/EventScheduled',
     eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
     inLanguage: 'ru',
     location: place(view.venue),
@@ -148,21 +151,23 @@ export function theaterEventJsonLd(site: string, { view, show, ticketTypes }: Ev
         ? cast.map((name) => ({ '@type': 'Person', name }))
         : { '@id': THEATRE_ID(site) },
     ...(show.ageLimit !== null && { typicalAgeRange: `${show.ageLimit}-` }),
-    ...(low !== null && {
-      offers: {
-        '@type': high !== null && high !== low ? 'AggregateOffer' : 'Offer',
-        url,
-        priceCurrency: 'RUB',
-        ...(high !== null && high !== low
-          ? { lowPrice: rub(low), highPrice: rub(high) }
-          : { price: rub(low) }),
-        availability: soldOut
-          ? 'https://schema.org/SoldOut'
-          : view.salesOpen
-            ? 'https://schema.org/InStock'
-            : 'https://schema.org/PreOrder',
-      },
-    }),
+    // Отменённый показ билетов не предлагает.
+    ...(low !== null &&
+      !view.cancelled && {
+        offers: {
+          '@type': high !== null && high !== low ? 'AggregateOffer' : 'Offer',
+          url,
+          priceCurrency: 'RUB',
+          ...(high !== null && high !== low
+            ? { lowPrice: rub(low), highPrice: rub(high) }
+            : { price: rub(low) }),
+          availability: soldOut
+            ? 'https://schema.org/SoldOut'
+            : view.salesOpen
+              ? 'https://schema.org/InStock'
+              : 'https://schema.org/PreOrder',
+        },
+      }),
   }
 }
 

@@ -1,4 +1,5 @@
 import {
+  CERTIFICATE_RULES,
   LOYALTY_RULES,
   bonusExpiresAt,
   certificateLast4,
@@ -26,7 +27,13 @@ export type DemoLoyaltyState = {
   expiring: LoyaltySummary['expiring']
   history: LoyaltyHistoryEntry[]
   referral: { code: string; qualified: number }
+  /** Сертификаты — отдельный счёт; остаток каждого — в `remainingKopecks`. */
   certificates: LoyaltyCertificate[]
+  /**
+   * Остаток сертификатов верхнего уровня — его читает демо-оформление заказа (как
+   * `balanceKopecks`). У сохранённых до разделения сертификатов и бонусов — нет (0).
+   */
+  certificateBalanceKopecks?: number
   /** Канонические номера уже активированных сертификатов (повтор — «уже активирован»). */
   activated: string[]
 }
@@ -97,6 +104,7 @@ export const parseDemoState = (raw: string | null): DemoLoyaltyState | null => {
 /** Демо-состояние в форме ответа `/api/loyalty/summary`. `origin` — адрес сайта с basePath. */
 export const demoSummary = (state: DemoLoyaltyState, origin: string): LoyaltySummary => ({
   balanceKopecks: state.balanceKopecks,
+  certificateBalanceKopecks: state.certificateBalanceKopecks ?? 0,
   expiring: state.expiring,
   history: state.history,
   referral: {
@@ -105,7 +113,12 @@ export const demoSummary = (state: DemoLoyaltyState, origin: string): LoyaltySum
     qualified: state.referral.qualified,
     progress: referralProgress(state.referral.qualified),
   },
-  certificates: state.certificates,
+  // Сохранённые до разделения сертификатов и бонусов — без остатка: показываем номинал.
+  certificates: state.certificates.map((c) => ({
+    ...c,
+    remainingKopecks: c.remainingKopecks ?? c.amountKopecks,
+    expired: c.expired ?? false,
+  })),
 })
 
 export type DemoActivation =
@@ -113,8 +126,8 @@ export type DemoActivation =
   | { ok: false; error: 'invalid_format' | 'checksum' | 'not_available' }
 
 /**
- * Демо-активация: принимается любой номер правильного формата, один раз — +1 000 ₽.
- * Как и на сервере, за сертификат не начисляются проценты — только номинал.
+ * Демо-активация: принимается любой номер правильного формата, один раз — 1 000 ₽ на остаток
+ * сертификатов (как и на сервере — отдельно от бонусов, без процентов).
  */
 export const activateDemoCertificate = (
   state: DemoLoyaltyState,
@@ -126,7 +139,7 @@ export const activateDemoCertificate = (
     return { ok: false, error: parsed.error === 'FORMAT' ? 'invalid_format' : 'checksum' }
   if (state.activated.includes(parsed.canonical)) return { ok: false, error: 'not_available' }
   const at = iso(now)
-  const expiresAt = iso(bonusExpiresAt(now))
+  const expiresAt = iso(new Date(now.getTime() + CERTIFICATE_RULES.lifetimeDays * DAY_MS))
   const amountKopecks = DEMO_CERTIFICATE_KOPECKS
   return {
     ok: true,
@@ -134,18 +147,16 @@ export const activateDemoCertificate = (
     expiresAt,
     state: {
       ...state,
-      balanceKopecks: state.balanceKopecks + amountKopecks,
-      history: [
-        { id: `demo-cert-${parsed.canonical}`, kind: 'certificate', amountKopecks, at, expiresAt },
-        ...state.history,
-      ],
+      certificateBalanceKopecks: (state.certificateBalanceKopecks ?? 0) + amountKopecks,
       certificates: [
         {
           serial: certificateSerial(state.certificates.length + 1),
           last4: certificateLast4(parsed.canonical),
           amountKopecks,
+          remainingKopecks: amountKopecks,
           activatedAt: at,
           expiresAt,
+          expired: false,
         },
         ...state.certificates,
       ],

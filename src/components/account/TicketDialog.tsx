@@ -12,10 +12,12 @@ import {
   TICKET_STATE_HINTS,
   TICKET_STATE_LABELS,
   canAddToCalendar,
+  cancellationNotice,
   formatTicketDate,
   mapUrl,
   orderStatusLabel,
   ticketPlace,
+  titleWithAge,
   type OrderView,
   type TicketView,
 } from './tickets-view'
@@ -102,9 +104,11 @@ export function TicketDialog({
                 </figure>
               ) : (
                 <p className={styles.qrMissing} role="status">
-                  {ticket.state === 'valid'
-                    ? 'Показ уже прошёл — QR-код больше не нужен.'
-                    : `${TICKET_STATE_LABELS[ticket.state]}. ${hint ?? ''}`}
+                  {ticket.cancellation
+                    ? cancellationNotice(ticket)
+                    : ticket.state === 'valid'
+                      ? 'Показ уже прошёл — QR-код больше не нужен.'
+                      : `${TICKET_STATE_LABELS[ticket.state]}. ${hint ?? ''}`}
                 </p>
               )}
 
@@ -132,6 +136,18 @@ export function TicketDialog({
                   <dt>Место</dt>
                   <dd>{ticketPlace(ticket)}</dd>
                 </div>
+                {ticket.ageLimit !== null && (
+                  <div>
+                    <dt>Возраст</dt>
+                    <dd>{ticket.ageLimit}+</dd>
+                  </div>
+                )}
+                {ticket.feeKopecks > 0 && (
+                  <div>
+                    <dt>Сервисный сбор</dt>
+                    <dd>{formatRub(ticket.feeKopecks)}</dd>
+                  </div>
+                )}
                 <div>
                   <dt>Билет</dt>
                   <dd>
@@ -175,7 +191,7 @@ function OrderDetails({ order }: { order: OrderView }) {
         {order.items.map((item, i) => (
           <li key={i}>
             <span>
-              {item.showTitle ? `${item.showTitle}, ` : ''}
+              {item.showTitle ? `${titleWithAge(item.showTitle, item.ageLimit)}, ` : ''}
               {item.title}
               {item.seat && `, ${item.seat}`} × {item.quantity}
             </span>
@@ -184,6 +200,12 @@ function OrderDetails({ order }: { order: OrderView }) {
         ))}
       </ul>
       <dl className={styles.orderSum}>
+        {order.certificateKopecks > 0 && (
+          <div>
+            <dt>Оплачено сертификатом</dt>
+            <dd>−{formatRub(order.certificateKopecks)}</dd>
+          </div>
+        )}
         {order.bonusKopecks > 0 && (
           <div>
             <dt>Оплачено бонусами</dt>

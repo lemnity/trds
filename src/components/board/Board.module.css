@@ -137,6 +137,15 @@
   color: var(--color-warning);
 }
 
+/* Сервисный сбор под ценой: цена «от» не должна казаться полной. */
+.fee {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 500;
+  white-space: normal;
+  color: var(--color-muted);
+}
+
 .closed {
   font-size: var(--step--1);
   color: var(--color-muted);
@@ -173,6 +182,18 @@
 
 .badges .badge {
   margin-bottom: 0;
+}
+
+/* Показ отменён театром: пометка и причина вместо кнопки «Билеты». */
+.cancelledBadge {
+  background: var(--color-danger);
+  color: #ffffff;
+}
+
+.cancelReason {
+  margin-top: 0.2rem;
+  color: var(--color-danger);
+  font-size: var(--step--1);
 }
 
 /* Превью спектакля: фото или афиша. Декоративное — ссылка у названия покрывает всю строку. */

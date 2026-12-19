@@ -117,6 +117,8 @@ export type TicketsEmailInput = {
   tickets: {
     number: string
     showTitle: string | null
+    /** Возрастное ограничение (ФЗ-436): 0, 6, 12, 16, 18; null — не указано, строки нет. */
+    ageLimit?: number | null
     /** Уже отформатировано во времени театра: «20 ноября, пт, 19:00 (Екб)». */
     when: string | null
     venue: { title: string; address: string } | null
@@ -124,14 +126,27 @@ export type TicketsEmailInput = {
     seat: string | null
     /** Цена билета (номинал, без сервисного сбора) — реквизит электронного билета. */
     priceKopecks: number
+    /** Сервисный сбор за этот билет (снимок заказа); 0 или нет — строки нет. */
+    feeKopecks?: number
     /** Картинка QR (PNG) — вложение внутри письма. */
     qrPng: Buffer
     /** Подписанная ссылка на QR — если почта не показывает картинки. */
     qrLink: string
   }[]
-  amounts: { grossKopecks: number; bonusKopecks: number; feeKopecks: number; cashKopecks: number }
+  amounts: {
+    grossKopecks: number
+    bonusKopecks: number
+    /** Оплачено подарочным сертификатом; нет — 0. */
+    certificateKopecks?: number
+    feeKopecks: number
+    cashKopecks: number
+  }
   accountUrl: string
 }
+
+/** Возрастная маркировка «16+» (ФЗ-436); не указано — null. */
+const age = (limit: number | null | undefined) =>
+  typeof limit === 'number' && Number.isInteger(limit) && limit >= 0 ? `${limit}+` : null
 
 /** Организатор в билете: ФИО ИП, ИНН, ОГРНИП, адрес (форма электронного билета). */
 const sellerLine = `Организатор: ${seller.name}, ИНН ${seller.inn}, ОГРНИП ${seller.ogrnip}, ${seller.address}`
@@ -148,6 +163,14 @@ export function ticketsEmail(input: TicketsEmailInput): Email {
   }))
   const amountRows: [string, string][] = [
     ['Билеты', formatRub(input.amounts.grossKopecks)],
+    ...(input.amounts.certificateKopecks
+      ? [
+          ['Оплачено сертификатом', `−${formatRub(input.amounts.certificateKopecks)}`] as [
+            string,
+            string,
+          ],
+        ]
+      : []),
     ...(input.amounts.bonusKopecks > 0
       ? [['Оплачено бонусами', `−${formatRub(input.amounts.bonusKopecks)}`] as [string, string]]
       : []),
@@ -169,12 +192,14 @@ export function ticketsEmail(input: TicketsEmailInput): Email {
         t.venue && fact('Где', `${escapeHtml(t.venue.title)}<br>${escapeHtml(t.venue.address)}`),
         fact('Место', escapeHtml(t.seat ? `${t.category}, ${t.seat}` : t.category)),
         fact('Цена', escapeHtml(formatRub(t.priceKopecks))),
+        (t.feeKopecks ?? 0) > 0 && fact('Сервисный сбор', escapeHtml(formatRub(t.feeKopecks ?? 0))),
+        age(t.ageLimit) && fact('Возраст', `<b>${escapeHtml(age(t.ageLimit)!)}</b>`),
       ].filter(Boolean)
       return (
         `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;margin:0 0 16px;border:1px solid ${C.hairline}">` +
         `<tr><td colspan="2" style="background:${C.night};padding:16px 20px">` +
         `<p style="margin:0 0 4px;font-size:13px;letter-spacing:.04em;color:${C.nightMuted}">Билет ${escapeHtml(t.number)}</p>` +
-        `<p style="margin:0;font-size:22px;line-height:1.2;font-weight:700;color:#ffffff">${escapeHtml(t.showTitle ?? 'Спектакль театра TURDUS')}</p>` +
+        `<p style="margin:0;font-size:22px;line-height:1.2;font-weight:700;color:#ffffff">${escapeHtml(t.showTitle ?? 'Спектакль театра TURDUS')}${age(t.ageLimit) ? ` <span style="font-size:15px;font-weight:700;border:1px solid ${C.nightMuted};padding:1px 6px;vertical-align:middle">${escapeHtml(age(t.ageLimit)!)}</span>` : ''}</p>` +
         `</td></tr>` +
         `<tr><td class="cell" style="padding:20px;vertical-align:top">` +
         `<table role="presentation" cellpadding="0" cellspacing="0">${facts.join('')}</table>` +
@@ -212,11 +237,15 @@ export function ticketsEmail(input: TicketsEmailInput): Email {
     '',
     ...input.tickets.flatMap((t) => [
       `Билет ${t.number}`,
-      t.showTitle ?? 'Спектакль театра TURDUS',
+      age(t.ageLimit)
+        ? `${t.showTitle ?? 'Спектакль театра TURDUS'} (${age(t.ageLimit)})`
+        : (t.showTitle ?? 'Спектакль театра TURDUS'),
       ...(t.when ? [t.when] : []),
       ...(t.venue ? [`${t.venue.title}, ${t.venue.address}`] : []),
       t.seat ? `${t.category}, ${t.seat}` : t.category,
       `Цена: ${formatRub(t.priceKopecks)}`,
+      ...((t.feeKopecks ?? 0) > 0 ? [`Сервисный сбор: ${formatRub(t.feeKopecks ?? 0)}`] : []),
+      ...(age(t.ageLimit) ? [`Возрастное ограничение: ${age(t.ageLimit)}`] : []),
       `QR-код: ${t.qrLink}`,
       '',
     ]),
@@ -239,6 +268,8 @@ export type RefundEmailInput = {
   ticketNumbers: string[]
   cashKopecks: number
   bonusKopecks: number
+  /** Вернётся на остаток подарочного сертификата; нет — 0. */
+  certificateKopecks?: number
   /** true — банк подтвердил возврат; false — запрос принят и обрабатывается. */
   completed: boolean
   accountUrl: string
@@ -248,18 +279,42 @@ export type RefundEmailInput = {
  * Уведомление о возврате. Пока банк не подтвердил — «обрабатывается», не «деньги возвращены»
  * (design.md §9).
  */
+/**
+ * Куда что вернётся — только те части, что есть: «деньги — на карту, оплата сертификатом — на
+ * сертификат, бонусы — на бонусный счёт».
+ */
+const returnParts = (input: {
+  cashKopecks: number
+  certificateKopecks?: number
+  bonusKopecks: number
+}) =>
+  [
+    ...(input.cashKopecks > 0 ? ['деньги — на карту'] : []),
+    ...((input.certificateKopecks ?? 0) > 0 ? ['оплата сертификатом — на сертификат'] : []),
+    ...(input.bonusKopecks > 0 ? ['бонусы — на бонусный счёт'] : []),
+  ].join(', ')
+
 export function refundEmail(input: RefundEmailInput): Email {
   const subject = input.completed
     ? `Возврат по заказу ${input.orderNumber} выполнен — ${BRAND}`
     : `Возврат по заказу ${input.orderNumber} обрабатывается — ${BRAND}`
-  const lead = input.completed
-    ? 'Банк подтвердил возврат. Деньги поступят на карту, с которой оплачен заказ; срок зачисления зависит от вашего банка.'
-    : 'Мы приняли запрос на возврат и передали его в банк. Сообщим, когда банк подтвердит операцию.'
+  // Денег на карту нет (всё было оплачено сертификатом и бонусами) — о карте и банке не пишем.
+  const lead =
+    input.cashKopecks === 0
+      ? `Возврат оформлен: ${returnParts(input)}. Возвращённым можно оплатить следующие покупки билетов.`
+      : input.completed
+        ? 'Банк подтвердил возврат. Деньги поступят на карту, с которой оплачен заказ; срок зачисления зависит от вашего банка.'
+        : 'Мы приняли запрос на возврат и передали его в банк. Сообщим, когда банк подтвердит операцию.'
   const rows: [string, string][] = [
+    ...(input.certificateKopecks
+      ? [['На сертификат', formatRub(input.certificateKopecks)] as [string, string]]
+      : []),
     ...(input.bonusKopecks > 0
       ? [['Бонусами', formatRub(input.bonusKopecks)] as [string, string]]
       : []),
-    ['Деньгами', formatRub(input.cashKopecks)],
+    ...(input.cashKopecks > 0
+      ? [['Деньгами', formatRub(input.cashKopecks)] as [string, string]]
+      : []),
   ]
   const tickets = input.ticketNumbers.join(', ')
   const html = layout(
@@ -343,6 +398,8 @@ export type RefundClaimDecisionEmailInput = {
   percent: number | null
   cashKopecks: number
   bonusKopecks: number
+  /** Вернётся на остаток подарочного сертификата; нет — 0. */
+  certificateKopecks?: number
   /** Объяснение театра (для отказа — обязательно). */
   comment: string | null
   accountUrl: string
@@ -359,15 +416,22 @@ export function refundClaimDecisionEmail(input: RefundClaimDecisionEmailInput): 
     ? `Заявка на возврат ${input.claimNumber} одобрена — ${BRAND}`
     : `Решение по заявке на возврат ${input.claimNumber} — ${BRAND}`
   const lead = approved
-    ? `Театр одобрил возврат ${input.percent}% стоимости билетов. Деньги вернутся на карту, с которой оплачен заказ; когда банк подтвердит операцию, придёт письмо «Возврат выполнен».`
+    ? input.cashKopecks > 0
+      ? `Театр одобрил возврат ${input.percent}% стоимости билетов. Деньги вернутся на карту, с которой оплачен заказ; когда банк подтвердит операцию, придёт письмо «Возврат выполнен».`
+      : `Театр одобрил возврат ${input.percent}% стоимости билетов: ${returnParts(input) || 'возвращать нечего'}.`
     : 'Театр рассмотрел заявку и не может вернуть деньги. Билет по-прежнему действует — его можно передать другому человеку.'
   const tickets = input.ticketNumbers.join(', ')
   const rows: [string, string][] = approved
     ? [
+        ...(input.certificateKopecks
+          ? [['На сертификат', formatRub(input.certificateKopecks)] as [string, string]]
+          : []),
         ...(input.bonusKopecks > 0
           ? [['Бонусами', formatRub(input.bonusKopecks)] as [string, string]]
           : []),
-        ['На карту', formatRub(input.cashKopecks)],
+        ...(input.cashKopecks > 0
+          ? [['На карту', formatRub(input.cashKopecks)] as [string, string]]
+          : []),
       ]
     : []
   const html = layout(
@@ -430,5 +494,116 @@ export function refundClaimNewEmail(input: RefundClaimNewEmailInput): Email {
       button(input.adminUrl, 'Открыть заявки'),
   )
   const text = [subject, '', lead, '', `Заявки: ${input.adminUrl}`].join('\n')
+  return { subject, text, html, attachments: [LOGO] }
+}
+
+/**
+ * Срок поступления денег в письме об отмене показа. ЗАГЛУШКА до подтверждения театром и банком
+ * (эквайринг): возврат банк проводит сразу, зачисление на карту — по правилам банка-эмитента.
+ */
+export const CANCELLATION_REFUND_TERM =
+  'Обычно деньги поступают на карту в течение 10 рабочих дней — срок зачисления зависит от банка, выпустившего карту.'
+
+export type PerformanceCancelledEmailInput = {
+  orderNumber: string
+  ticketNumbers: string[]
+  showTitle: string
+  /** «20 ноября 2026 г., пт, 19:00 GMT+5» — время театра. */
+  when: string
+  venue: string | null
+  /** Причина отмены (видна зрителю). */
+  reason: string
+  /** Текст театра для зрителей (необязательный). */
+  publicNote: string | null
+  /** Деньги на карту: номинал + сервисный сбор. */
+  cashKopecks: number
+  /** Сервисный сбор в составе `cashKopecks`. */
+  feeKopecks: number
+  /** Потраченные бонусы — вернутся на бонусный счёт. */
+  bonusKopecks: number
+  /** Оплачено сертификатом — вернётся на остаток сертификата. */
+  certificateKopecks: number
+  /** Банк уже подтвердил возврат. */
+  completed: boolean
+  accountUrl: string
+}
+
+/**
+ * Зрителю: показ отменён театром, деньги возвращаются полностью — 100 % стоимости билетов и
+ * сервисный сбор (ст. 52.1 Закона о культуре). Делать ничего не нужно: возврат уже оформлен.
+ * Подтверждение банка — отдельным письмом «Возврат выполнен» (`refundEmail`).
+ *
+ * Обмена на другой показ нет: театр его ещё не выбрал. Если решит предлагать — второй вариант
+ * (ссылка на выбор даты и срок выбора) добавляется сюда, а возврат ждёт решения зрителя
+ * (см. `@/modules/performance-cancellations` service).
+ */
+export function performanceCancelledEmail(input: PerformanceCancelledEmailInput): Email {
+  const cash = input.cashKopecks > 0
+  // «Возвращаем деньги» — только если что-то вернётся на карту; иначе — «оплату».
+  const subject = `Показ «${input.showTitle}» ${input.when.split(',')[0]} отменён — ${cash ? 'возвращаем деньги' : 'возвращаем оплату'}`
+  const fee = input.feeKopecks > 0 ? ', включая сервисный сбор' : ''
+  const lead = `Театр отменил показ. Мы полностью вернём стоимость билетов по заказу ${input.orderNumber}${fee}: ${returnParts(input)}. Делать ничего не нужно — возврат уже оформлен.`
+  const status = !cash
+    ? 'Возвращённым можно оплатить следующие покупки билетов — остаток виден в личном кабинете.'
+    : input.completed
+      ? 'Банк уже подтвердил возврат.'
+      : 'Возврат передан в банк; когда он подтвердит операцию, придёт письмо «Возврат выполнен».'
+  const term = cash ? ` ${CANCELLATION_REFUND_TERM}` : ''
+  const rows: [string, string][] = [
+    ...(input.certificateKopecks > 0
+      ? [['На подарочный сертификат', formatRub(input.certificateKopecks)] as [string, string]]
+      : []),
+    ...(input.bonusKopecks > 0
+      ? [['Бонусами — на бонусный счёт', formatRub(input.bonusKopecks)] as [string, string]]
+      : []),
+    ...(cash ? [['На карту', formatRub(input.cashKopecks)] as [string, string]] : []),
+    ...(cash && input.feeKopecks > 0
+      ? [['В том числе сервисный сбор', formatRub(input.feeKopecks)] as [string, string]]
+      : []),
+  ]
+  const tickets = input.ticketNumbers.join(', ')
+  const place = [input.when, input.venue].filter(Boolean).join(' · ')
+  const html = layout(
+    subject,
+    lead,
+    h1('Показ отменён') +
+      p(escapeHtml(lead)) +
+      section('01', 'Отменённый показ') +
+      `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border:1px solid ${C.hairline}"><tr><td style="padding:16px 20px">` +
+      `<p style="margin:0 0 4px;font-weight:700">${escapeHtml(input.showTitle)}</p>` +
+      `<p style="margin:0 0 8px;font-size:14px;color:${C.muted}">${escapeHtml(place)}</p>` +
+      `<p style="margin:0 0 4px;font-size:14px"><span style="color:${C.muted}">Причина:</span> ${escapeHtml(input.reason)}</p>` +
+      (input.publicNote
+        ? `<p style="margin:8px 0 0;font-size:14px">${escapeHtml(input.publicNote)}</p>`
+        : '') +
+      `</td></tr></table>` +
+      section('02', 'Возврат') +
+      p(
+        `<span style="color:${C.muted}">Заказ ${escapeHtml(input.orderNumber)}, билеты:</span> ${escapeHtml(tickets)}. Билеты больше не действуют.`,
+      ) +
+      amountsRows(rows) +
+      note(escapeHtml(`${status}${term}`)) +
+      button(input.accountUrl, 'Открыть личный кабинет') +
+      note('Приносим извинения. Будем рады видеть вас на других спектаклях театра.'),
+  )
+  const text = [
+    subject,
+    '',
+    lead,
+    '',
+    `${input.showTitle}, ${place}.`,
+    `Причина: ${input.reason}`,
+    ...(input.publicNote ? [input.publicNote] : []),
+    '',
+    `Заказ ${input.orderNumber}, билеты: ${tickets}. Билеты больше не действуют.`,
+    ...rows.map(([label, value]) => `${label}: ${value}`),
+    '',
+    status,
+    ...(cash ? [CANCELLATION_REFUND_TERM] : []),
+    '',
+    `Личный кабинет: ${input.accountUrl}`,
+    '',
+    `Вопросы по билетам: ${contacts.phone.display}, ${contacts.email}`,
+  ].join('\n')
   return { subject, text, html, attachments: [LOGO] }
 }

@@ -73,8 +73,9 @@ const toView = (data: ShowsData, p: Performance, now: Date): PerformanceView | n
   if (!isPublished(show) || !venue) return null
   const seatPrices = p.seating ? Object.values(p.seating.pricesKopecks) : []
   const prices = [...p.ticketTypes.map((t) => t.priceKopecks), ...seatPrices]
-  // Виджет: цен на сайте нет, продажа открыта по окну продаж.
-  const salesOpen = (p.widgetUrl !== undefined || prices.length > 0) && inSalesWindow(p, now)
+  // Виджет: цен на сайте нет, продажа открыта по окну продаж. Отменённый показ не продаётся.
+  const salesOpen =
+    !p.cancelled && (p.widgetUrl !== undefined || prices.length > 0) && inSalesWindow(p, now)
   return {
     id: p.id,
     startsAt: p.startsAt,
@@ -94,8 +95,11 @@ const toView = (data: ShowsData, p: Performance, now: Date): PerformanceView | n
     minPriceKopecks: !p.widgetUrl && prices.length > 0 ? Math.min(...prices) : null,
     pricePlaceholder:
       p.ticketTypes.some((t) => t.placeholder === true) || p.seating?.pricesPlaceholder === true,
+    // Виджет продаёт сам по своим ценам: наш сбор к нему не относится.
+    serviceFeeKopecks: p.widgetUrl ? 0 : (data.serviceFeeKopecks ?? 0),
     salesOpen,
     availability: availabilityOf(p, salesOpen),
+    cancelled: p.cancelled ?? null,
   }
 }
 
@@ -105,10 +109,18 @@ const isUpcoming = (p: { startsAt: string }, now: Date) =>
 const byStart = (a: { startsAt: string }, b: { startsAt: string }) =>
   new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime()
 
-/** Будущие показы опубликованных спектаклей, ближайшие первыми (WEB-02). */
-export const listUpcoming = (data: ShowsData, now: Date): PerformanceView[] =>
+/**
+ * Будущие показы опубликованных спектаклей, ближайшие первыми (WEB-02). Отменённые — только по
+ * запросу (`includeCancelled`: афиша и страница спектакля помечают их «Отменён»); в «скоро»,
+ * слайдах, меню и рекомендациях их нет.
+ */
+export const listUpcoming = (
+  data: ShowsData,
+  now: Date,
+  { includeCancelled = false }: { includeCancelled?: boolean } = {},
+): PerformanceView[] =>
   data.performances
-    .filter((p) => isUpcoming(p, now))
+    .filter((p) => isUpcoming(p, now) && (includeCancelled || !p.cancelled))
     .map((p) => toView(data, p, now))
     .filter((v): v is PerformanceView => v !== null)
     .sort(byStart)
@@ -129,7 +141,8 @@ export type SalePerformance = PerformanceView & {
 export const getShowPage = (data: ShowsData, slug: string, now: Date) => {
   const show = data.shows.find((s) => s.slug === slug)
   if (!isPublished(show)) return null
-  const performances: SalePerformance[] = listUpcoming(data, now)
+  // Отменённые даты остаются на странице с пометкой — зритель с билетом видит, что случилось.
+  const performances: SalePerformance[] = listUpcoming(data, now, { includeCancelled: true })
     .filter((p) => p.show.slug === slug)
     .map((view) => {
       const source = data.performances.find((p) => p.id === view.id)
@@ -144,11 +157,15 @@ export const getShowPage = (data: ShowsData, slug: string, now: Date) => {
   return { show, performances }
 }
 
+/** Отмена показа по id (код показа) — для понятного отказа в оформлении. */
+export const cancelledPerformance = (data: ShowsData, id: string) =>
+  data.performances.find((x) => x.id === id)?.cancelled ?? null
+
 /** Показ, доступный для покупки: будущий, опубликованный, с открытыми продажами (TICKETS-01). */
 export const findPerformance = (data: ShowsData, id: string, now: Date): SalePerformance | null => {
   const p = data.performances.find((x) => x.id === id)
-  // Показ с виджетом на сайте не оформляется: продаёт билетная система.
-  if (!p || p.widgetUrl || !isUpcoming(p, now)) return null
+  // Показ с виджетом на сайте не оформляется: продаёт билетная система. Отменённый — не продаётся.
+  if (!p || p.widgetUrl || p.cancelled || !isUpcoming(p, now)) return null
   const view = toView(data, p, now)
   if (!view?.salesOpen) return null
   return {

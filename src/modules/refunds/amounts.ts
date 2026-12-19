@@ -14,6 +14,8 @@ export type TicketShare = {
   cashKopecks: number
   /** Потраченные на билет бонусы — вернутся на бонусный счёт. */
   bonusKopecks: number
+  /** Оплаченное сертификатом — вернётся на остаток сертификата (не на карту). */
+  certificateKopecks: number
   /** Часть `cashKopecks`, приходящаяся на сервисный сбор. */
   feeKopecks: number
 }
@@ -22,15 +24,17 @@ export type RefundAmounts = {
   shares: TicketShare[]
   cashKopecks: number
   bonusKopecks: number
+  certificateKopecks: number
   feeKopecks: number
 }
 
-type ShareSource = Pick<TicketRow, 'id' | 'cashKopecks' | 'bonusKopecks' | 'feeKopecks'>
+type ShareSource = Pick<TicketRow, 'id' | 'cashKopecks' | 'bonusKopecks' | 'feeKopecks'> &
+  Partial<Pick<TicketRow, 'certificateKopecks'>>
 
 /**
  * Доли и итог возврата по билетам (сбор — по политике или решению сотрудника). `percent` —
  * какая часть номинала возвращается (заявка за 3–9 дней до дня спектакля: 30–50% и больше по
- * настройке театра); деньги и потраченные бонусы уменьшаются в одной пропорции, копейки — вниз
+ * настройке театра); деньги, потраченные бонусы и оплаченное сертификатом уменьшаются в одной пропорции, копейки — вниз
  * (возврат не превышает положенного). Сбор не делится: либо целиком, либо нет.
  */
 export const refundAmounts = (
@@ -48,15 +52,17 @@ export const refundAmounts = (
         ticketId: t.id,
         cashKopecks: part(t.cashKopecks) + fee,
         bonusKopecks: part(t.bonusKopecks),
+        certificateKopecks: part(t.certificateKopecks ?? 0),
         feeKopecks: fee,
       }
     })
-  const sum = (key: 'cashKopecks' | 'bonusKopecks' | 'feeKopecks') =>
+  const sum = (key: 'cashKopecks' | 'bonusKopecks' | 'certificateKopecks' | 'feeKopecks') =>
     shares.reduce((n, s) => n + s[key], 0)
   const amounts = {
     shares,
     cashKopecks: sum('cashKopecks'),
     bonusKopecks: sum('bonusKopecks'),
+    certificateKopecks: sum('certificateKopecks'),
     feeKopecks: sum('feeKopecks'),
   }
   if (!Number.isSafeInteger(amounts.cashKopecks)) throw new RangeError('refund total overflow')

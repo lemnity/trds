@@ -57,6 +57,15 @@ export const CLAIM_REASON_CODES = [
   'OTHER',
 ] as const
 export const OUTBOX_STATUSES = ['pending', 'processing', 'done', 'dead'] as const
+export const CANCELLATION_STATUSES = ['RUNNING', 'DONE'] as const
+export const CANCELLATION_ORDER_STATUSES = [
+  'PENDING',
+  'REFUNDING',
+  'DONE',
+  'SKIPPED',
+  'ERROR',
+  'REVIEW',
+] as const
 
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull()
 const updatedAt = () => timestamp('updated_at', { withTimezone: true }).notNull()
@@ -88,7 +97,8 @@ export const commerceInventory = pgTable(
 /**
  * Заказ. `customer_id` пуст у гостя (покупка только по почте). Статус меняет только
  * state-machine `transition` (`@/modules/checkout`) условным UPDATE `WHERE status = <из>`.
- * Сумма: к оплате деньгами = билеты − бонусы + сервисный сбор (как `applyBonus`).
+ * Сумма: к оплате деньгами = билеты − сертификат − бонусы + сервисный сбор (как `applyPayment`).
+ * Сертификат — предоплата покупателя (отдельный счёт), бонусы — скидка программы лояльности.
  */
 export const commerceOrders = pgTable(
   'commerce_orders',
@@ -101,6 +111,8 @@ export const commerceOrders = pgTable(
     status: text('status', { enum: ORDER_STATUSES }).notNull(),
     grossKopecks: bigint('gross_kopecks', { mode: 'number' }).notNull(),
     bonusKopecks: bigint('bonus_kopecks', { mode: 'number' }).notNull(),
+    /** Оплачено подарочным сертификатом (только за билеты; сбор — деньгами). */
+    certificateKopecks: bigint('certificate_kopecks', { mode: 'number' }).notNull().default(0),
     feeKopecks: bigint('fee_kopecks', { mode: 'number' }).notNull(),
     cashKopecks: bigint('cash_kopecks', { mode: 'number' }).notNull(),
     currency: text('currency').notNull().default('RUB'),
@@ -127,12 +139,15 @@ export const commerceOrders = pgTable(
       .where(sql`${t.providerPaymentId} IS NOT NULL`),
     check(
       'commerce_orders_amounts_nonneg',
-      sql`${t.grossKopecks} >= 0 AND ${t.bonusKopecks} >= 0 AND ${t.feeKopecks} >= 0 AND ${t.cashKopecks} >= 0`,
+      sql`${t.grossKopecks} >= 0 AND ${t.bonusKopecks} >= 0 AND ${t.certificateKopecks} >= 0 AND ${t.feeKopecks} >= 0 AND ${t.cashKopecks} >= 0`,
     ),
-    check('commerce_orders_bonus_within_gross', sql`${t.bonusKopecks} <= ${t.grossKopecks}`),
+    check(
+      'commerce_orders_bonus_within_gross',
+      sql`${t.bonusKopecks} + ${t.certificateKopecks} <= ${t.grossKopecks}`,
+    ),
     check(
       'commerce_orders_cash_formula',
-      sql`${t.cashKopecks} = ${t.grossKopecks} - ${t.bonusKopecks} + ${t.feeKopecks}`,
+      sql`${t.cashKopecks} = ${t.grossKopecks} - ${t.bonusKopecks} - ${t.certificateKopecks} + ${t.feeKopecks}`,
     ),
     check('commerce_orders_currency', sql`${t.currency} = 'RUB'`),
     check(
@@ -217,10 +232,15 @@ export const commerceOrderItems = pgTable(
     startsAtSnapshot: timestamp('starts_at_snapshot', { withTimezone: true }),
     venueTitleSnapshot: text('venue_title_snapshot'),
     venueAddressSnapshot: text('venue_address_snapshot'),
+    /** Возрастное ограничение спектакля на момент покупки (ФЗ-436): письмо, билет, кабинет. */
+    ageLimitSnapshot: integer('age_limit_snapshot'),
     unitPriceKopecks: bigint('unit_price_kopecks', { mode: 'number' }).notNull(),
     quantity: integer('quantity').notNull(),
     lineGrossKopecks: bigint('line_gross_kopecks', { mode: 'number' }).notNull(),
     lineBonusKopecks: bigint('line_bonus_kopecks', { mode: 'number' }).notNull(),
+    lineCertificateKopecks: bigint('line_certificate_kopecks', { mode: 'number' })
+      .notNull()
+      .default(0),
     lineCashKopecks: bigint('line_cash_kopecks', { mode: 'number' }).notNull(),
     lineFeeKopecks: bigint('line_fee_kopecks', { mode: 'number' }).notNull(),
   },
@@ -242,7 +262,7 @@ export const commerceOrderItems = pgTable(
     check('commerce_order_items_seat_single', sql`${t.seatId} IS NULL OR ${t.quantity} = 1`),
     check(
       'commerce_order_items_amounts',
-      sql`${t.unitPriceKopecks} >= 0 AND ${t.lineBonusKopecks} >= 0 AND ${t.lineFeeKopecks} >= 0`,
+      sql`${t.unitPriceKopecks} >= 0 AND ${t.lineBonusKopecks} >= 0 AND ${t.lineCertificateKopecks} >= 0 AND ${t.lineFeeKopecks} >= 0`,
     ),
     check(
       'commerce_order_items_gross',
@@ -250,7 +270,7 @@ export const commerceOrderItems = pgTable(
     ),
     check(
       'commerce_order_items_cash',
-      sql`${t.lineBonusKopecks} <= ${t.lineGrossKopecks} AND ${t.lineCashKopecks} = ${t.lineGrossKopecks} - ${t.lineBonusKopecks}`,
+      sql`${t.lineBonusKopecks} + ${t.lineCertificateKopecks} <= ${t.lineGrossKopecks} AND ${t.lineCashKopecks} = ${t.lineGrossKopecks} - ${t.lineBonusKopecks} - ${t.lineCertificateKopecks}`,
     ),
   ],
 )
@@ -280,6 +300,7 @@ export const commerceTickets = pgTable(
     status: text('status', { enum: TICKET_STATUSES }).notNull(),
     priceKopecks: bigint('price_kopecks', { mode: 'number' }).notNull(),
     bonusKopecks: bigint('bonus_kopecks', { mode: 'number' }).notNull(),
+    certificateKopecks: bigint('certificate_kopecks', { mode: 'number' }).notNull().default(0),
     cashKopecks: bigint('cash_kopecks', { mode: 'number' }).notNull(),
     feeKopecks: bigint('fee_kopecks', { mode: 'number' }).notNull(),
     issuedAt: timestamp('issued_at', { withTimezone: true }).notNull(),
@@ -298,7 +319,7 @@ export const commerceTickets = pgTable(
     }),
     check(
       'commerce_tickets_amounts',
-      sql`${t.priceKopecks} >= 0 AND ${t.bonusKopecks} >= 0 AND ${t.feeKopecks} >= 0 AND ${t.bonusKopecks} <= ${t.priceKopecks} AND ${t.cashKopecks} = ${t.priceKopecks} - ${t.bonusKopecks}`,
+      sql`${t.priceKopecks} >= 0 AND ${t.bonusKopecks} >= 0 AND ${t.certificateKopecks} >= 0 AND ${t.feeKopecks} >= 0 AND ${t.bonusKopecks} + ${t.certificateKopecks} <= ${t.priceKopecks} AND ${t.cashKopecks} = ${t.priceKopecks} - ${t.bonusKopecks} - ${t.certificateKopecks}`,
     ),
     check(
       'commerce_tickets_refunded_shape',
@@ -355,6 +376,8 @@ export const commerceRefunds = pgTable(
     kind: text('kind', { enum: REFUND_KINDS }).notNull().default('customer'),
     cashKopecks: bigint('cash_kopecks', { mode: 'number' }).notNull(),
     bonusKopecks: bigint('bonus_kopecks', { mode: 'number' }).notNull(),
+    /** Оплаченное сертификатом — вернётся на остаток сертификата, не на карту. */
+    certificateKopecks: bigint('certificate_kopecks', { mode: 'number' }).notNull().default(0),
     feeKopecks: bigint('fee_kopecks', { mode: 'number' }).notNull(),
     bonusReversalKopecks: bigint('bonus_reversal_kopecks', { mode: 'number' }).notNull().default(0),
     idempotencyKey: text('idempotency_key').notNull().unique(),
@@ -386,7 +409,7 @@ export const commerceRefunds = pgTable(
       .where(sql`${t.providerRefundId} IS NOT NULL`),
     check(
       'commerce_refunds_amounts',
-      sql`${t.cashKopecks} >= 0 AND ${t.bonusKopecks} >= 0 AND ${t.feeKopecks} >= 0 AND ${t.feeKopecks} <= ${t.cashKopecks} AND ${t.bonusReversalKopecks} >= 0`,
+      sql`${t.cashKopecks} >= 0 AND ${t.bonusKopecks} >= 0 AND ${t.certificateKopecks} >= 0 AND ${t.feeKopecks} >= 0 AND ${t.feeKopecks} <= ${t.cashKopecks} AND ${t.bonusReversalKopecks} >= 0`,
     ),
     check('commerce_refunds_attempts_nonneg', sql`${t.attempts} >= 0`),
     check(
@@ -411,6 +434,7 @@ export const commerceRefundTickets = pgTable(
       .references(() => commerceTickets.id, { onDelete: 'restrict' }),
     cashKopecks: bigint('cash_kopecks', { mode: 'number' }).notNull(),
     bonusKopecks: bigint('bonus_kopecks', { mode: 'number' }).notNull(),
+    certificateKopecks: bigint('certificate_kopecks', { mode: 'number' }).notNull().default(0),
     feeKopecks: bigint('fee_kopecks', { mode: 'number' }).notNull(),
     voidedAt: timestamp('voided_at', { withTimezone: true }),
   },
@@ -421,7 +445,7 @@ export const commerceRefundTickets = pgTable(
       .where(sql`${t.voidedAt} IS NULL`),
     check(
       'commerce_refund_tickets_amounts',
-      sql`${t.cashKopecks} >= 0 AND ${t.bonusKopecks} >= 0 AND ${t.feeKopecks} >= 0`,
+      sql`${t.cashKopecks} >= 0 AND ${t.bonusKopecks} >= 0 AND ${t.certificateKopecks} >= 0 AND ${t.feeKopecks} >= 0`,
     ),
   ],
 )
@@ -591,6 +615,92 @@ export const commerceRefundClaimFiles = pgTable(
   ],
 )
 
+/**
+ * Отмена показа театром (ст. 52.1 Закона о культуре: при отмене — 100 % стоимости билета и
+ * сервисный сбор). Одна строка на показ (`performance_id` — код показа, как в билетах). Снимок
+ * спектакля, даты и площадки — для писем worker'а (без Payload). Возвраты по заказам делает
+ * worker (`performances.cancellation`), прогресс — в `commerce_performance_cancellation_orders`.
+ */
+export const commercePerformanceCancellations = pgTable(
+  'commerce_performance_cancellations',
+  {
+    performanceId: text('performance_id').primaryKey(),
+    status: text('status', { enum: CANCELLATION_STATUSES }).notNull(),
+    showTitle: text('show_title').notNull(),
+    startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
+    venueTitle: text('venue_title'),
+    /** Причина отмены (видна зрителям и в письме). */
+    reason: text('reason').notNull(),
+    /** Текст для зрителей (необязательный). */
+    publicNote: text('public_note'),
+    /** Кто отменил: `admin-users:<id>`. */
+    requestedBy: text('requested_by').notNull(),
+    /** id сотрудника — постоянная часть ключей возвратов (повтор не вернёт деньги дважды). */
+    staffId: text('staff_id').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+  },
+  (t) => [
+    index('commerce_performance_cancellations_status_idx').on(t.status, t.updatedAt),
+    check(
+      'commerce_performance_cancellations_finished_shape',
+      sql`(${t.status} = 'DONE') = (${t.finishedAt} IS NOT NULL)`,
+    ),
+  ],
+)
+
+/**
+ * Заказ в массовом возврате по отмене: один на (показ, заказ). `round` — номер попытки после
+ * отказа банка (входит в ключ возврата: повтор того же раунда — тот же возврат). Суммы — из
+ * открытого возврата. `notified_at` — письмо зрителю поставлено в outbox.
+ */
+export const commercePerformanceCancellationOrders = pgTable(
+  'commerce_performance_cancellation_orders',
+  {
+    performanceId: text('performance_id').notNull(),
+    orderId: uuid('order_id').notNull(),
+    status: text('status', { enum: CANCELLATION_ORDER_STATUSES }).notNull(),
+    round: integer('round').notNull().default(0),
+    refundId: uuid('refund_id'),
+    cashKopecks: bigint('cash_kopecks', { mode: 'number' }).notNull().default(0),
+    bonusKopecks: bigint('bonus_kopecks', { mode: 'number' }).notNull().default(0),
+    certificateKopecks: bigint('certificate_kopecks', { mode: 'number' }).notNull().default(0),
+    feeKopecks: bigint('fee_kopecks', { mode: 'number' }).notNull().default(0),
+    attempts: integer('attempts').notNull().default(0),
+    nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }),
+    lastError: text('last_error'),
+    notifiedAt: timestamp('notified_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    primaryKey({ name: 'commerce_perf_cancel_orders_pk', columns: [t.performanceId, t.orderId] }),
+    // Явные имена: сгенерированные длиннее 63 символов и обрезались бы PostgreSQL.
+    foreignKey({
+      name: 'commerce_perf_cancel_orders_cancellation_fk',
+      columns: [t.performanceId],
+      foreignColumns: [commercePerformanceCancellations.performanceId],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'commerce_perf_cancel_orders_order_fk',
+      columns: [t.orderId],
+      foreignColumns: [commerceOrders.id],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'commerce_perf_cancel_orders_refund_fk',
+      columns: [t.refundId],
+      foreignColumns: [commerceRefunds.id],
+    }).onDelete('restrict'),
+    index('commerce_perf_cancel_orders_status_idx').on(t.status, t.nextAttemptAt),
+    index('commerce_perf_cancel_orders_order_idx').on(t.orderId),
+    check(
+      'commerce_perf_cancel_orders_amounts',
+      sql`${t.cashKopecks} >= 0 AND ${t.bonusKopecks} >= 0 AND ${t.certificateKopecks} >= 0 AND ${t.feeKopecks} >= 0 AND ${t.attempts} >= 0 AND ${t.round} >= 0`,
+    ),
+  ],
+)
+
 export const commerceTables = {
   commerce_inventory: commerceInventory,
   commerce_orders: commerceOrders,
@@ -604,6 +714,8 @@ export const commerceTables = {
   commerce_refund_claims: commerceRefundClaims,
   commerce_refund_claim_tickets: commerceRefundClaimTickets,
   commerce_refund_claim_files: commerceRefundClaimFiles,
+  commerce_performance_cancellations: commercePerformanceCancellations,
+  commerce_performance_cancellation_orders: commercePerformanceCancellationOrders,
   commerce_outbox: commerceOutbox,
   commerce_settings: commerceSettings,
   commerce_audit_log: commerceAuditLog,

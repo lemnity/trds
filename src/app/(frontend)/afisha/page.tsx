@@ -23,7 +23,8 @@ const EVENTS_IN_MARKUP = 60
 
 export default async function AfishaPage() {
   const data = await getSiteShows()
-  const upcoming = listUpcoming(data, new Date())
+  // Отменённые показы остаются в афише с пометкой «Отменён» — не исчезают молча.
+  const upcoming = listUpcoming(data, new Date(), { includeCancelled: true })
   const shows = new Map(data.shows.map((show) => [show.slug, show]))
   const events = upcoming.slice(0, EVENTS_IN_MARKUP).flatMap((view) => {
     const show = shows.get(view.show.slug)

@@ -2,18 +2,24 @@ import { createHmac, randomInt as cryptoRandomInt, randomUUID } from 'node:crypt
 
 import {
   CERTIFICATE_ALPHABET,
+  CERTIFICATE_RULES,
   LOYALTY_RULES,
   accrualFor,
   availableBalance,
   bonusExpiresAt,
   certificateLast4,
   certificateSerial,
+  certificateUsableUntil,
   expiringSoon,
   generateCertificateCode,
   parseCertificateCode,
+  planCertificateSpend,
   planSpend,
   referralProgress,
+  usableCertificateBalance,
   type BonusLot,
+  type CertificateBalance,
+  type CertificateSettings,
   type LoyaltySettings,
   type ReferralProgress,
 } from '@/modules/loyalty'
@@ -70,6 +76,12 @@ export type CertificateRow = {
   amountKopecks: number
   status: CertificateStatus
   validUntil: Date | null
+  /** Остаток для оплаты билетов (отдельный счёт, не бонусы). */
+  remainingKopecks: number
+  /** До какого момента остатком можно платить (ставится при первой активации). */
+  usableUntil: Date | null
+  /** Когда отвязан от удалённого кабинета; остаток сохранён за кодом. */
+  detachedAt: Date | null
   issuedBy: string
   comment: string | null
   activatedByCustomer: string | null
@@ -79,6 +91,25 @@ export type CertificateRow = {
 
 /** Новый сертификат: порядковый номер выдаёт хранилище (последовательность БД). */
 export type NewCertificate = Omit<CertificateRow, 'serial'>
+
+export type CertificateMoveKind = 'activate' | 'spend' | 'release' | 'refund' | 'detach'
+
+/** Движение остатка сертификата (`wallet_certificate_moves`), только добавление. */
+export type CertificateMove = {
+  id: string
+  certificateId: string
+  customerId: string | null
+  kind: CertificateMoveKind
+  /** Со знаком: оплата < 0; компенсация и возврат > 0; активация и отвязка — 0. */
+  amountKopecks: number
+  balanceAfterKopecks: number
+  sourceRef: string | null
+  relatedMoveId: string | null
+  idempotencyKey: string
+  /** Возврат, продливший срок сертификата: новый `usable_until`; иначе null. */
+  usableUntilAfter: Date | null
+  createdAt: Date
+}
 
 export type ReferralRow = {
   id: string
@@ -94,14 +125,6 @@ export type SpendAllocation = {
   spendEntryId: string
   lotEntryId: string
   kopecks: number
-}
-
-export type ActivatedCertificate = {
-  serial: number
-  last4: string
-  amountKopecks: number
-  activatedAt: Date
-  expiresAt: Date
 }
 
 /** Операции внутри одной DB-транзакции. Всё, что вернула транзакция с ошибкой, откатывается. */
@@ -126,18 +149,40 @@ export interface WalletTx {
   /** Обнулить остаток лота, только если он всё ещё равен `expected`. */
   zeroLot(lotId: string, expected: number): Promise<boolean>
   /**
-   * Условный переход issued → activated: только выпущенный, не аннулированный и не просроченный
-   * к `now`. null — сертификат недоступен (нет, уже активирован, аннулирован, истёк).
+   * Условный переход issued → activated: только выпущенный, не аннулированный, с остатком и не
+   * просроченный к `now` (ни `valid_until`, ни `usable_until`). `usable_until` ставится, если его
+   * ещё нет: `valid_until`, иначе `defaultUsableUntil`. null — сертификат недоступен.
    */
   activateCertificate(
     codeHash: string,
     customerId: string,
     now: Date,
+    defaultUsableUntil: Date,
   ): Promise<CertificateRow | null>
   /** Порядковый номер или null — такой хеш уже есть (повторить с новым номером). */
   insertCertificate(row: NewCertificate): Promise<number | null>
-  /** Условный переход issued → annulled; активированный не аннулируется. */
+  /**
+   * Условный переход issued → annulled: только ни разу не активированный (у отвязанного от
+   * удалённого кабинета — деньги владельца, его не аннулируют).
+   */
   annulCertificate(serial: number): Promise<boolean>
+  /** Активированные покупателем сертификаты, заблокированные FOR UPDATE по id. */
+  lockCustomerCertificates(customerId: string): Promise<CertificateRow[]>
+  /** Сертификаты по id, заблокированные FOR UPDATE в порядке id. */
+  lockCertificates(ids: readonly string[]): Promise<CertificateRow[]>
+  /** Изменить остаток, только если он всё ещё равен `expected`. */
+  setCertificateRemaining(id: string, expected: number, next: number): Promise<boolean>
+  /**
+   * Продлить срок использования до `until`, только если он кончается раньше (возврат на
+   * сертификат). true — продлили.
+   */
+  extendCertificateUsableUntil(id: string, until: Date): Promise<boolean>
+  /** Отвязать от покупателя (activated → issued), остаток сохраняется. */
+  detachCertificate(id: string, customerId: string, at: Date): Promise<boolean>
+  /** false — движение с таким ключом уже есть. */
+  insertCertificateMove(move: CertificateMove): Promise<boolean>
+  /** Движения вида `kind` с источником `sourceRef` (например, оплата заказа). */
+  certificateMovesBySource(kind: CertificateMoveKind, sourceRef: string): Promise<CertificateMove[]>
   /** Заблокировать пригласившего: подсчёт засчитанных друзей идёт по одному. */
   lockReferrer(referrerId: string): Promise<void>
   findReferral(referredCustomerId: string): Promise<ReferralRow | null>
@@ -168,7 +213,8 @@ export interface WalletStore {
   liveLots(customerId: string, now: Date): Promise<BonusLot[]>
   /** Последние строки журнала, новые первыми. */
   history(customerId: string, limit: number): Promise<LedgerEntry[]>
-  activatedCertificates(customerId: string): Promise<ActivatedCertificate[]>
+  /** Все сертификаты, активированные покупателем (с остатком и без), новые первыми. */
+  customerCertificates(customerId: string): Promise<CertificateRow[]>
   referralCode(customerId: string): Promise<string | null>
   /** Сохранить код, если у покупателя его нет и код свободен (иначе ничего не делать). */
   insertReferralCode(customerId: string, code: string, at: Date): Promise<void>
@@ -210,12 +256,17 @@ type Deps = {
   /** Секрет HMAC для номеров сертификатов (из PAYLOAD_SECRET, метка 'turdus:certificate'). */
   secret: string
   settings?: LoyaltySettings
+  /** Срок сертификата по умолчанию (`certificateSettings()` — с учётом окружения). */
+  certificateRules?: CertificateSettings
   /** Криптографический генератор целых в [0, max). */
   randomInt?: (max: number) => number
 }
 
 export type WalletSummary = {
+  /** Бонусы (программа лояльности). Сертификаты сюда не входят. */
   balanceKopecks: number
+  /** Остаток подарочных сертификатов, которым можно платить сейчас (отдельно от бонусов). */
+  certificateBalanceKopecks: number
   expiring: { amountKopecks: number; earliest: Date } | null
   history: {
     id: string
@@ -225,17 +276,30 @@ export type WalletSummary = {
     expiresAt: Date | null
   }[]
   referral: { code: string; qualified: number; progress: ReferralProgress }
-  certificates: {
-    serial: string
-    last4: string
-    amountKopecks: number
-    activatedAt: Date
-    expiresAt: Date
-  }[]
+  certificates: CustomerCertificate[]
+}
+
+/** Сертификат в кабинете: номинал, остаток, срок; после срока остатком платить нельзя. */
+export type CustomerCertificate = {
+  serial: string
+  last4: string
+  amountKopecks: number
+  remainingKopecks: number
+  activatedAt: Date
+  usableUntil: Date
+  expired: boolean
 }
 
 export type ActivateResult =
-  | { ok: true; amountKopecks: number; expiresAt: Date; balanceKopecks: number }
+  | {
+      ok: true
+      /** Сколько стало доступно (номинал или сохранённый остаток после удаления кабинета). */
+      amountKopecks: number
+      /** До какого момента остатком можно платить. */
+      expiresAt: Date
+      /** Остаток всех сертификатов покупателя после активации. */
+      balanceKopecks: number
+    }
   | { ok: false; error: 'FORMAT' | 'CHECKSUM' | 'NOT_AVAILABLE' }
 
 export type SpendResult =
@@ -249,6 +313,7 @@ export const HISTORY_LIMIT = 50
 export const MAX_CERTIFICATES_PER_BATCH = 500
 const REFERRAL_CODE_LENGTH = 8
 const EXPIRE_BATCH = 500
+const DAY_MS = 86_400_000
 
 const isKopecks = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
@@ -256,10 +321,52 @@ const isKopecks = (value: unknown): value is number =>
 /** Откат транзакции при нехватке баланса — наружу не выходит. */
 class InsufficientBalance extends Error {}
 
+const certificateBalanceOf = (c: CertificateRow): CertificateBalance => ({
+  id: c.id,
+  remainingKopecks: c.remainingKopecks,
+  // У активированного срок есть всегда; без него — недоступен (защита от неполных данных).
+  usableUntil: c.usableUntil ?? new Date(0),
+})
+
+/**
+ * Отвязать сертификаты с остатком от удаляемого кабинета (внутри транзакции удаления). Остаток
+ * не обнуляется: сертификат снова `issued` без покупателя — владелец может активировать его
+ * по коду на новый кабинет до конца срока. Бонусы при удалении сгорают (их это не касается).
+ */
+export async function detachCertificatesInTx(tx: WalletTx, customerId: string, at: Date) {
+  const detached: { serial: number; remainingKopecks: number; usableUntil: Date | null }[] = []
+  for (const c of await tx.lockCustomerCertificates(customerId)) {
+    if (c.remainingKopecks === 0) continue
+    if (!(await tx.detachCertificate(c.id, customerId, at)))
+      throw new Error('certificate changed under lock')
+    const inserted = await tx.insertCertificateMove({
+      id: randomUUID(),
+      certificateId: c.id,
+      customerId,
+      kind: 'detach',
+      amountKopecks: 0,
+      balanceAfterKopecks: c.remainingKopecks,
+      sourceRef: null,
+      relatedMoveId: null,
+      usableUntilAfter: null,
+      idempotencyKey: `certificate-detach:${c.id}:${at.toISOString()}`,
+      createdAt: at,
+    })
+    if (!inserted) throw new Error('certificate detach already recorded')
+    detached.push({
+      serial: c.serial,
+      remainingKopecks: c.remainingKopecks,
+      usableUntil: c.usableUntil,
+    })
+  }
+  return detached
+}
+
 export function createWalletService({
   store,
   secret,
   settings = LOYALTY_RULES,
+  certificateRules = CERTIFICATE_RULES,
   randomInt = (max) => cryptoRandomInt(max),
 }: Deps) {
   const hashCertificate = (canonical: string) =>
@@ -308,17 +415,28 @@ export function createWalletService({
     return code
   }
 
+  /** Остаток сертификатов покупателя, которым можно платить сейчас. */
+  const certificateBalance = async (customerId: string, now: Date) =>
+    usableCertificateBalance(
+      (await store.customerCertificates(customerId)).map(certificateBalanceOf),
+      now,
+    )
+
   async function summary(customerId: string, now: Date): Promise<WalletSummary> {
     const [lots, entries, certificates, code, qualified] = await Promise.all([
       store.liveLots(customerId, now),
       store.history(customerId, HISTORY_LIMIT),
-      store.activatedCertificates(customerId),
+      store.customerCertificates(customerId),
       ensureReferralCode(customerId, now),
       // Пока код создаётся впервые, засчитанных друзей быть не может — порядок не важен.
       store.qualifiedCount(customerId),
     ])
     return {
       balanceKopecks: availableBalance(lots, now),
+      certificateBalanceKopecks: usableCertificateBalance(
+        certificates.map(certificateBalanceOf),
+        now,
+      ),
       expiring: expiringSoon(lots, now),
       history: entries.map((e) => ({
         id: e.id,
@@ -328,21 +446,31 @@ export function createWalletService({
         expiresAt: e.expiresAt,
       })),
       referral: { code, qualified, progress: referralProgress(qualified, settings) },
-      certificates: certificates.map((c) => ({
-        serial: certificateSerial(c.serial),
-        last4: c.last4,
-        amountKopecks: c.amountKopecks,
-        activatedAt: c.activatedAt,
-        expiresAt: c.expiresAt,
-      })),
+      certificates: certificates.map((c) => {
+        const usableUntil = c.usableUntil ?? new Date(0)
+        return {
+          serial: certificateSerial(c.serial),
+          last4: c.last4,
+          amountKopecks: c.amountKopecks,
+          remainingKopecks: c.remainingKopecks,
+          activatedAt: c.activatedAt!,
+          usableUntil,
+          expired: !(usableUntil > now),
+        }
+      }),
     }
   }
 
   /**
-   * Активация сертификата: номинал зачисляется лотом `certificate` со сроком 1 год. Ошибки формата
-   * и контрольного символа — до обращения к базе; «нет», «уже активирован», «аннулирован»,
-   * «истёк» — один и тот же NOT_AVAILABLE, чтобы ответ не раскрывал состояние чужого номера.
-   * Бонусы за сертификат не начисляются (PRD §5.6).
+   * Активация сертификата: остаток сертификата (при выпуске — номинал) становится доступен
+   * покупателю для оплаты билетов. Это отдельный счёт, не бонусы: остаток не сгорает по сроку
+   * бонусов, им можно оплатить до 100% билетов. Срок — `valid_until` сертификата, иначе
+   * `lifetimeDays` от первой активации. Повторная активация отвязанного от удалённого кабинета
+   * сертификата возвращает сохранённый остаток с прежним сроком.
+   *
+   * Ошибки формата и контрольного символа — до обращения к базе; «нет», «уже активирован»,
+   * «аннулирован», «истёк», «остаток 0» — один и тот же NOT_AVAILABLE, чтобы ответ не раскрывал
+   * состояние чужого номера. Бонусы за сертификат не начисляются (PRD §5.6).
    */
   async function activateCertificate(
     customerId: string,
@@ -353,28 +481,274 @@ export function createWalletService({
     const parsed = parseCertificateCode(input)
     if (!parsed.ok) return { ok: false, error: parsed.error }
     const codeHash = hashCertificate(parsed.canonical)
-    const credited = await store.transaction(async (tx) => {
-      const certificate = await tx.activateCertificate(codeHash, customerId, now)
-      if (!certificate) return null
-      const entry = lot(
+    const activated = await store.transaction(async (tx) => {
+      const certificate = await tx.activateCertificate(
+        codeHash,
         customerId,
-        'certificate',
-        certificate.amountKopecks,
         now,
-        `certificate:${certificate.id}`,
-        certificate.id,
+        certificateUsableUntil({ validUntil: null, activatedAt: now }, certificateRules),
       )
-      // Ключ уникален, переход issued → activated возможен один раз — второй строки не будет.
-      if (!(await tx.insertEntry(entry))) throw new Error('certificate already credited')
-      return entry
+      if (!certificate) return null
+      // Ключ из id движения: повтор активации невозможен — переход issued → activated условный.
+      const id = randomUUID()
+      await tx.insertCertificateMove({
+        id,
+        certificateId: certificate.id,
+        customerId,
+        kind: 'activate',
+        amountKopecks: 0,
+        balanceAfterKopecks: certificate.remainingKopecks,
+        sourceRef: null,
+        relatedMoveId: null,
+        usableUntilAfter: null,
+        idempotencyKey: `certificate-activate:${id}`,
+        createdAt: now,
+      })
+      return certificate
     })
-    if (!credited) return { ok: false, error: 'NOT_AVAILABLE' }
+    if (!activated) return { ok: false, error: 'NOT_AVAILABLE' }
     return {
       ok: true,
-      amountKopecks: credited.amountKopecks,
-      expiresAt: credited.expiresAt!,
-      balanceKopecks: await balance(customerId, now),
+      amountKopecks: activated.remainingKopecks,
+      expiresAt: activated.usableUntil!,
+      balanceKopecks: await certificateBalance(customerId, now),
     }
+  }
+
+  const certificateSpendKey = (orderRef: string, certificateId: string) =>
+    `certificate-spend:${orderRef}:${certificateId}`
+
+  /**
+   * Оплата заказа сертификатами — при оформлении, до создания платежа, как списание бонусов.
+   * Сначала с сертификатов, чей срок кончится раньше; просроченные не используются. Сертификаты
+   * покупателя блокируются в порядке id; повтор с тем же `orderRef` возвращает уже сделанное.
+   */
+  async function spendCertificates(
+    customerId: string,
+    amountKopecks: number,
+    orderRef: string,
+    now: Date,
+  ): Promise<SpendResult> {
+    if (!isKopecks(amountKopecks)) throw new RangeError('amountKopecks must be integer kopecks')
+    if (!orderRef) throw new RangeError('orderRef is required')
+    if (amountKopecks === 0) return { ok: true, entryId: null, amountKopecks: 0, duplicate: false }
+    try {
+      return await store.transaction<SpendResult>(async (tx) => {
+        const certificates = await tx.lockCustomerCertificates(customerId)
+        // Под блокировкой сертификатов покупателя повтор того же заказа ждёт и видит сделанное.
+        const done = await tx.certificateMovesBySource('spend', orderRef)
+        if (done.length) {
+          const total = -done.reduce((n, m) => n + m.amountKopecks, 0)
+          if (done.some((m) => m.customerId !== customerId) || total !== amountKopecks)
+            return { ok: false, error: 'IDEMPOTENCY_CONFLICT' }
+          return { ok: true, entryId: done[0]!.id, amountKopecks, duplicate: true }
+        }
+        const plan = planCertificateSpend(
+          certificates.map(certificateBalanceOf),
+          amountKopecks,
+          now,
+        )
+        if (!plan) throw new InsufficientBalance()
+        let firstId: string | null = null
+        for (const part of plan) {
+          const c = certificates.find((x) => x.id === part.certificateId)!
+          const next = c.remainingKopecks - part.kopecks
+          if (!(await tx.setCertificateRemaining(c.id, c.remainingKopecks, next)))
+            throw new InsufficientBalance()
+          const id = randomUUID()
+          firstId ??= id
+          if (
+            !(await tx.insertCertificateMove({
+              id,
+              certificateId: c.id,
+              customerId,
+              kind: 'spend',
+              amountKopecks: -part.kopecks,
+              balanceAfterKopecks: next,
+              sourceRef: orderRef,
+              relatedMoveId: null,
+              usableUntilAfter: null,
+              idempotencyKey: certificateSpendKey(orderRef, c.id),
+              createdAt: now,
+            }))
+          )
+            throw new Error('certificate spend changed concurrently')
+        }
+        return { ok: true, entryId: firstId, amountKopecks, duplicate: false }
+      })
+    } catch (error) {
+      if (error instanceof InsufficientBalance) return { ok: false, error: 'INSUFFICIENT' }
+      throw error
+    }
+  }
+
+  /**
+   * Вернуть на сертификаты движения `spends` (компенсация или возврат билета) — в транзакции.
+   * Возврат (`refund`) продлевает срок сертификата до `now + refundGraceDays`, если он кончается
+   * раньше: остаток деньгами не возвращают, значит, его должно быть когда потратить (в том числе
+   * если сертификат уже просрочен). Компенсация несостоявшегося заказа срок не меняет.
+   */
+  const creditBack = async (
+    tx: WalletTx,
+    parts: { spend: CertificateMove; kopecks: number; key: string; kind: 'release' | 'refund' }[],
+    now: Date,
+  ) => {
+    const locked = await tx.lockCertificates([...new Set(parts.map((p) => p.spend.certificateId))])
+    const remaining = new Map(locked.map((c) => [c.id, c.remainingKopecks]))
+    const until = new Map(locked.map((c) => [c.id, c.usableUntil]))
+    const graceUntil = new Date(now.getTime() + certificateRules.refundGraceDays * DAY_MS)
+    let credited = 0
+    let duplicate = false
+    for (const part of parts) {
+      const before = remaining.get(part.spend.certificateId)
+      if (before === undefined) throw new Error('certificate of a spend is missing')
+      const after = before + part.kopecks
+      const current = until.get(part.spend.certificateId) ?? null
+      const extendTo =
+        part.kind === 'refund' && (current === null || current < graceUntil) ? graceUntil : null
+      const inserted = await tx.insertCertificateMove({
+        id: randomUUID(),
+        certificateId: part.spend.certificateId,
+        customerId: part.spend.customerId,
+        kind: part.kind,
+        amountKopecks: part.kopecks,
+        balanceAfterKopecks: after,
+        sourceRef: part.spend.sourceRef,
+        relatedMoveId: part.spend.id,
+        idempotencyKey: part.key,
+        usableUntilAfter: extendTo,
+        createdAt: now,
+      })
+      if (!inserted) {
+        duplicate = true
+        continue
+      }
+      if (!(await tx.setCertificateRemaining(part.spend.certificateId, before, after)))
+        throw new Error('certificate changed under lock')
+      if (extendTo) {
+        if (!(await tx.extendCertificateUsableUntil(part.spend.certificateId, extendTo)))
+          throw new Error('certificate term changed under lock')
+        until.set(part.spend.certificateId, extendTo)
+      }
+      remaining.set(part.spend.certificateId, after)
+      credited += part.kopecks
+    }
+    if (duplicate && credited > 0) throw new Error('certificate credit partially applied')
+    return { credited, duplicate }
+  }
+
+  const certificateReleaseKey = (orderRef: string, certificateId: string) =>
+    `certificate-release:${orderRef}:${certificateId}`
+
+  /**
+   * Компенсация оплаты сертификатами по заказу, который не состоялся: остаток возвращается на те
+   * же сертификаты (срок не меняется). Повтор и параллельный вызов ничего не удваивают.
+   */
+  async function releaseCertificateSpend(orderRef: string, now: Date) {
+    if (!orderRef) throw new RangeError('orderRef is required')
+    return store.transaction(async (tx) => {
+      const spends = await tx.certificateMovesBySource('spend', orderRef)
+      if (!spends.length) return { releasedKopecks: 0, duplicate: false }
+      const { credited, duplicate } = await creditBack(
+        tx,
+        spends.map((spend) => ({
+          spend,
+          kopecks: -spend.amountKopecks,
+          key: certificateReleaseKey(orderRef, spend.certificateId),
+          kind: 'release' as const,
+        })),
+        now,
+      )
+      return { releasedKopecks: credited, duplicate }
+    })
+  }
+
+  /** Состояние оплаты сертификатами по заказу: не было, действует или компенсирована. */
+  async function certificateSpendStatus(orderRef: string): Promise<'none' | 'spent' | 'released'> {
+    return store.transaction(async (tx) => {
+      const spends = await tx.certificateMovesBySource('spend', orderRef)
+      if (!spends.length) return 'none'
+      const released = await tx.certificateMovesBySource('release', orderRef)
+      return released.length ? 'released' : 'spent'
+    })
+  }
+
+  /**
+   * Возврат билетов, оплаченных сертификатом: доля сертификата возвращается на остаток тех же
+   * сертификатов (сначала с самым поздним сроком), а не на карту — деньгами за сертификат
+   * зритель уже заплатил театру; срок продлевается (`creditBack`). Сертификат мог быть отвязан от
+   * удалённого кабинета — остаток всё равно его.
+   *
+   * Идемпотентность — по сумме возврата `refundId`: уже возвращённое по нему (движения с ключом
+   * `certificate-refund:<refundId>:<certificateId>[:n]`) засчитывается, повтор добавляет только
+   * недостающее (если списание появилось позже) и ничего не удваивает. `totalReturnedKopecks` —
+   * всего возвращено по `refundId`; меньше `kopecks` — нехватка (вызывающий не закрывает шаг).
+   * `duplicate` — по этому возврату уже было зачисление, а сейчас добавлять нечего.
+   */
+  async function refundCertificateSpend(
+    input: { orderId: string; refundId: string; kopecks: number },
+    now: Date,
+  ): Promise<{ returnedKopecks: number; totalReturnedKopecks: number; duplicate: boolean }> {
+    const { orderId, refundId } = input
+    if (!orderId || !refundId) throw new RangeError('ids are required')
+    if (!isKopecks(input.kopecks)) throw new RangeError('kopecks must be integer kopecks')
+    if (input.kopecks === 0)
+      return { returnedKopecks: 0, totalReturnedKopecks: 0, duplicate: false }
+    return store.transaction(async (tx) => {
+      // Действующая оплата: повторная при поздней оплате, иначе исходная (если не компенсирована).
+      let ref = `${orderId}:late`
+      let spends = await tx.certificateMovesBySource('spend', ref)
+      if (!spends.length) {
+        ref = orderId
+        spends = await tx.certificateMovesBySource('spend', ref)
+        if ((await tx.certificateMovesBySource('release', ref)).length) spends = []
+      }
+      if (!spends.length) return { returnedKopecks: 0, totalReturnedKopecks: 0, duplicate: false }
+      const certificates = await tx.lockCertificates(spends.map((m) => m.certificateId))
+      const until = new Map(certificates.map((c) => [c.id, c.usableUntil?.getTime() ?? 0]))
+      // Под блокировкой сертификатов: параллельный повтор того же возврата ждёт и видит сделанное.
+      const refunds = await tx.certificateMovesBySource('refund', ref)
+      const prefix = `certificate-refund:${refundId}:`
+      const mine = refunds.filter((m) => m.idempotencyKey.startsWith(prefix))
+      const already = mine.reduce((n, m) => n + m.amountKopecks, 0)
+      if (already >= input.kopecks)
+        return { returnedKopecks: 0, totalReturnedKopecks: already, duplicate: true }
+      const returned = new Map<string, number>()
+      for (const m of refunds)
+        if (m.relatedMoveId)
+          returned.set(m.relatedMoveId, (returned.get(m.relatedMoveId) ?? 0) + m.amountKopecks)
+      let left = input.kopecks - already
+      const parts: Parameters<typeof creditBack>[1] = []
+      for (const spend of [...spends].sort(
+        (a, b) =>
+          (until.get(b.certificateId) ?? 0) - (until.get(a.certificateId) ?? 0) ||
+          a.certificateId.localeCompare(b.certificateId),
+      )) {
+        if (left === 0) break
+        const take = Math.min(left, -spend.amountKopecks - (returned.get(spend.id) ?? 0))
+        if (take <= 0) continue
+        // Доплата по тому же возврату на тот же сертификат — следующий номер ключа.
+        const n = mine.filter((m) => m.certificateId === spend.certificateId).length
+        parts.push({
+          spend,
+          kopecks: take,
+          key: `${prefix}${spend.certificateId}${n ? `:${n}` : ''}`,
+          kind: 'refund',
+        })
+        left -= take
+      }
+      const { credited } = await creditBack(tx, parts, now)
+      return {
+        returnedKopecks: credited,
+        totalReturnedKopecks: already + credited,
+        duplicate: already > 0 && credited === 0,
+      }
+    })
+  }
+
+  /** Удаление кабинета: отвязать сертификаты с остатком (см. `detachCertificatesInTx`). */
+  async function detachCertificates(customerId: string, now: Date) {
+    return store.transaction((tx) => detachCertificatesInTx(tx, customerId, now))
   }
 
   /**
@@ -417,6 +791,9 @@ export function createWalletService({
             amountKopecks,
             status: 'issued',
             validUntil,
+            remainingKopecks: amountKopecks,
+            usableUntil: null,
+            detachedAt: null,
             issuedBy,
             comment,
             activatedByCustomer: null,
@@ -947,6 +1324,12 @@ export function createWalletService({
     summary,
     activateCertificate,
     issueCertificates,
+    certificateBalance,
+    spendCertificates,
+    releaseCertificateSpend,
+    certificateSpendStatus,
+    refundCertificateSpend,
+    detachCertificates,
     spend,
     releaseSpend,
     spendStatus,
@@ -977,9 +1360,11 @@ export function memoryWalletStore(): WalletStore & {
     certificates: CertificateRow[]
     referrals: ReferralRow[]
     allocations: SpendAllocation[]
+    certificateMoves: CertificateMove[]
   }
 } {
   const ledger: LedgerEntry[] = []
+  const certificateMoves: CertificateMove[] = []
   const allocations: SpendAllocation[] = []
   const certificates: CertificateRow[] = []
   const referralCodes: { customerId: string; code: string; createdAt: Date }[] = []
@@ -1130,19 +1515,96 @@ export function memoryWalletStore(): WalletStore & {
           undo.push(() => (e.lotRemainingKopecks = expected))
           return true
         },
-        async activateCertificate(codeHash, customerId, now) {
-          await lock(`certificate:${codeHash}`)
+        async activateCertificate(codeHash, customerId, now, defaultUsableUntil) {
+          const found = certificates.find((x) => x.codeHash === codeHash)
+          if (found) await lock(`certificate:${found.id}`)
           const c = certificates.find((x) => x.codeHash === codeHash)
-          if (!c || c.status !== 'issued' || (c.validUntil && c.validUntil <= now)) return null
+          const until = c ? (c.usableUntil ?? c.validUntil) : null
+          if (
+            !c ||
+            c.status !== 'issued' ||
+            c.remainingKopecks <= 0 ||
+            // Срок использования (если уже был активирован) важнее срока в сертификате: возврат
+            // на сертификат мог продлить его дальше `valid_until`.
+            (until && until <= now)
+          )
+            return null
+          const previous = { usableUntil: c.usableUntil }
           c.status = 'activated'
           c.activatedByCustomer = customerId
           c.activatedAt = now
+          c.usableUntil ??= c.validUntil ?? defaultUsableUntil
           undo.push(() => {
             c.status = 'issued'
             c.activatedByCustomer = null
             c.activatedAt = null
+            c.usableUntil = previous.usableUntil
           })
           return copy(c)
+        },
+        async lockCustomerCertificates(customerId) {
+          const mine = () =>
+            certificates
+              .filter((c) => c.status === 'activated' && c.activatedByCustomer === customerId)
+              .sort((a, b) => a.id.localeCompare(b.id))
+          for (const c of mine()) await lock(`certificate:${c.id}`)
+          return mine().map(copy)
+        },
+        async lockCertificates(ids) {
+          for (const id of [...new Set(ids)].sort()) await lock(`certificate:${id}`)
+          return certificates
+            .filter((c) => ids.includes(c.id))
+            .sort((a, b) => a.id.localeCompare(b.id))
+            .map(copy)
+        },
+        async setCertificateRemaining(id, expected, next) {
+          await pause()
+          const c = certificates.find((x) => x.id === id)
+          if (!c || c.remainingKopecks !== expected || next < 0 || next > c.amountKopecks)
+            return false
+          c.remainingKopecks = next
+          undo.push(() => (c.remainingKopecks = expected))
+          return true
+        },
+        async extendCertificateUsableUntil(id, until) {
+          await pause()
+          const c = certificates.find((x) => x.id === id)
+          if (!c || (c.usableUntil && c.usableUntil >= until)) return false
+          const previous = c.usableUntil
+          c.usableUntil = until
+          undo.push(() => (c.usableUntil = previous))
+          return true
+        },
+        async detachCertificate(id, customerId, at) {
+          await pause()
+          const c = certificates.find((x) => x.id === id)
+          if (!c || c.status !== 'activated' || c.activatedByCustomer !== customerId) return false
+          const previous = { activatedAt: c.activatedAt, detachedAt: c.detachedAt }
+          c.status = 'issued'
+          c.activatedByCustomer = null
+          c.activatedAt = null
+          c.detachedAt = at
+          undo.push(() => {
+            c.status = 'activated'
+            c.activatedByCustomer = customerId
+            c.activatedAt = previous.activatedAt
+            c.detachedAt = previous.detachedAt
+          })
+          return true
+        },
+        async insertCertificateMove(move) {
+          await pause()
+          if (certificateMoves.some((m) => m.idempotencyKey === move.idempotencyKey)) return false
+          const row = copy(move)
+          certificateMoves.push(row)
+          undo.push(() => certificateMoves.splice(certificateMoves.indexOf(row), 1))
+          return true
+        },
+        async certificateMovesBySource(kind, sourceRef) {
+          await pause()
+          return certificateMoves
+            .filter((m) => m.kind === kind && m.sourceRef === sourceRef)
+            .map(copy)
         },
         async insertCertificate(row) {
           await pause()
@@ -1155,7 +1617,7 @@ export function memoryWalletStore(): WalletStore & {
         async annulCertificate(serial) {
           await pause()
           const c = certificates.find((x) => x.serial === serial)
-          if (!c || c.status !== 'issued') return false
+          if (!c || c.status !== 'issued' || c.detachedAt) return false
           c.status = 'annulled'
           undo.push(() => (c.status = 'issued'))
           return true
@@ -1249,24 +1711,11 @@ export function memoryWalletStore(): WalletStore & {
         .slice(0, limit)
         .map(({ e }) => copy(e))
     },
-    async activatedCertificates(customerId) {
+    async customerCertificates(customerId) {
       return certificates
         .filter((c) => c.status === 'activated' && c.activatedByCustomer === customerId)
-        .flatMap((c) => {
-          const entry = ledger.find((e) => e.idempotencyKey === `certificate:${c.id}`)
-          return entry
-            ? [
-                {
-                  serial: c.serial,
-                  last4: c.last4,
-                  amountKopecks: c.amountKopecks,
-                  activatedAt: c.activatedAt!,
-                  expiresAt: entry.expiresAt!,
-                },
-              ]
-            : []
-        })
-        .sort((a, b) => b.activatedAt.getTime() - a.activatedAt.getTime())
+        .sort((a, b) => b.activatedAt!.getTime() - a.activatedAt!.getTime() || b.serial - a.serial)
+        .map(copy)
     },
     async referralCode(customerId) {
       return referralCodes.find((r) => r.customerId === customerId)?.code ?? null
@@ -1295,6 +1744,7 @@ export function memoryWalletStore(): WalletStore & {
       certificates: certificates.map(copy),
       referrals: referrals.map(copy),
       allocations: allocations.map(copy),
+      certificateMoves: certificateMoves.map(copy),
     }),
   }
 }

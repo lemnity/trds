@@ -71,6 +71,7 @@ export function claimNotificationHandlers({
         percent: claim.decidedPercent,
         cashKopecks: refund?.cashKopecks ?? 0,
         bonusKopecks: refund?.bonusKopecks ?? 0,
+        certificateKopecks: refund?.certificateKopecks ?? 0,
         comment: claim.decisionComment,
         accountUrl: `${siteUrl}/account`,
       }),

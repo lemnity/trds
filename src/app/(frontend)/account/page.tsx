@@ -115,7 +115,7 @@ export default async function AccountPage() {
 
       <section id="certificate" className={styles.section} aria-labelledby="certificate-title">
         <h2 id="certificate-title" className={styles.sectionTitle} {...reveal()}>
-          Сертификат
+          Подарочные сертификаты
         </h2>
         <CertificateSection />
       </section>

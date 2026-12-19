@@ -13,14 +13,16 @@ import {
   activationErrorText,
   activationSuccessText,
   certificateInputError,
+  certificateStatusText,
   formatCertificateInput,
-  formatDate,
 } from './loyalty-view'
 import { activateCertificate, useLoyalty } from './useLoyalty'
 
 /**
- * Раздел «Сертификат» (PRD §5.8): номер подарочного сертификата → номинал на бонусный баланс.
- * Формат и контрольный символ проверяются сразу в браузере; найден ли сертификат — решает сервер.
+ * Раздел «Подарочные сертификаты» (PRD §5.8; пункт 13 юридического аудита): сертификат — отдельный
+ * счёт, не бонусы. Его остатком можно оплатить до 100% стоимости билетов; что не потрачено —
+ * остаётся на следующие покупки до конца срока. Формат и контрольный символ номера проверяются
+ * сразу в браузере; найден ли сертификат — решает сервер.
  */
 export function CertificateSection() {
   const loyalty = useLoyalty()
@@ -77,8 +79,9 @@ export function CertificateSection() {
       <div className={styles.card} {...reveal(1)}>
         <p className={styles.cardLabel}>Активировать {demo && <DemoBadge />}</p>
         <p className={styles.cardText}>
-          Номинал сертификата зачислим на бонусный баланс — им можно оплатить билеты. Бонусы за
-          сертификаты не начисляются.
+          Сертификатом можно оплатить билеты целиком (сервисный сбор — картой или СБП). Что не
+          потратите — останется на сертификате для следующих покупок до конца его срока. Это не
+          бонусы: правило «не больше 30%» и сгорание бонусов к сертификату не относятся.
         </p>
         <form className={styles.form} onSubmit={submit} noValidate>
           <TextField
@@ -126,18 +129,18 @@ export function CertificateSection() {
         </form>
       </div>
       <div className={styles.card} {...reveal(2)}>
-        <p className={styles.cardLabel}>Активированные</p>
+        <p className={styles.cardLabel}>
+          Остаток сертификатов{data ? `: ${formatRub(data.certificateBalanceKopecks ?? 0)}` : ''}
+        </p>
         {data && data.certificates.length > 0 ? (
           <ul className={styles.certs}>
             {data.certificates.map((c) => (
               <li key={`${c.serial}-${c.last4}`}>
                 <span>
-                  {c.serial} · ••••{c.last4}
+                  {c.serial} · ••••{c.last4} · номинал {formatRub(c.amountKopecks)}
                 </span>
-                <b>{formatRub(c.amountKopecks)}</b>
-                <small>
-                  Активирован {formatDate(c.activatedAt)} · действует до {formatDate(c.expiresAt)}
-                </small>
+                <b>{formatRub(c.expired ? 0 : (c.remainingKopecks ?? c.amountKopecks))}</b>
+                <small>{certificateStatusText(c)}</small>
               </li>
             ))}
           </ul>
