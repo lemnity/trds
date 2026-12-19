@@ -100,6 +100,10 @@ describe('payment split rules', () => {
     expect(certificateSettings({ CERTIFICATE_LIFETIME_DAYS: '730' }).lifetimeDays).toBe(730)
     expect(certificateSettings({ CERTIFICATE_LIFETIME_DAYS: '0' }).lifetimeDays).toBe(365)
     expect(certificateSettings({ CERTIFICATE_LIFETIME_DAYS: 'year' }).lifetimeDays).toBe(365)
+    expect(CERTIFICATE_RULES.refundGraceDays).toBe(90)
+    expect(certificateSettings({}).refundGraceDays).toBe(90)
+    expect(certificateSettings({ CERTIFICATE_REFUND_GRACE_DAYS: '180' }).refundGraceDays).toBe(180)
+    expect(certificateSettings({ CERTIFICATE_REFUND_GRACE_DAYS: '0' }).refundGraceDays).toBe(90)
     expect(certificateUsableUntil({ validUntil: null, activatedAt: NOW })).toEqual(at(365))
     expect(certificateUsableUntil({ validUntil: at(30), activatedAt: NOW })).toEqual(at(30))
   })
@@ -215,21 +219,128 @@ describe('certificate account in the wallet', () => {
       { orderId: 'order-1', refundId: 'r1', kopecks: 75_000 },
       NOW,
     )
-    expect(first).toEqual({ returnedKopecks: 75_000, duplicate: false })
+    expect(first).toEqual({
+      returnedKopecks: 75_000,
+      totalReturnedKopecks: 75_000,
+      duplicate: false,
+    })
     expect(
       await wallet.refundCertificateSpend(
         { orderId: 'order-1', refundId: 'r1', kopecks: 75_000 },
         NOW,
       ),
-    ).toEqual({ returnedKopecks: 0, duplicate: true })
+    ).toEqual({ returnedKopecks: 0, totalReturnedKopecks: 75_000, duplicate: true })
     // Больше списанного не вернётся.
     expect(
       await wallet.refundCertificateSpend(
         { orderId: 'order-1', refundId: 'r2', kopecks: 90_000 },
         NOW,
       ),
-    ).toEqual({ returnedKopecks: 75_000, duplicate: false })
+    ).toEqual({ returnedKopecks: 75_000, totalReturnedKopecks: 75_000, duplicate: false })
     expect(await wallet.certificateBalance('alice', NOW)).toBe(200_000)
+    // Повтор недовернутого возврата ничего не добавляет: списание исчерпано.
+    expect(
+      await wallet.refundCertificateSpend(
+        { orderId: 'order-1', refundId: 'r2', kopecks: 90_000 },
+        NOW,
+      ),
+    ).toEqual({ returnedKopecks: 0, totalReturnedKopecks: 75_000, duplicate: true })
+    expect(await wallet.certificateBalance('alice', NOW)).toBe(200_000)
+  })
+
+  it('a refund that found no certificate payment yet tops up once the late payment spends it', async () => {
+    const { wallet, issue } = setup()
+    await wallet.activateCertificate('alice', await issue(100_000), NOW)
+    // Заказ не состоялся — оплата сертификатом компенсирована; поздняя оплата ещё не списала.
+    await wallet.spendCertificates('alice', 60_000, 'order-1', NOW)
+    await wallet.releaseCertificateSpend('order-1', NOW)
+    expect(
+      await wallet.refundCertificateSpend(
+        { orderId: 'order-1', refundId: 'r1', kopecks: 60_000 },
+        NOW,
+      ),
+    ).toEqual({ returnedKopecks: 0, totalReturnedKopecks: 0, duplicate: false })
+    await wallet.spendCertificates('alice', 60_000, 'order-1:late', at(1))
+    expect(await wallet.certificateBalance('alice', at(1))).toBe(40_000)
+    // Повтор того же возврата (сверка) досчитывает недостающее — и только один раз.
+    expect(
+      await wallet.refundCertificateSpend(
+        { orderId: 'order-1', refundId: 'r1', kopecks: 60_000 },
+        at(1),
+      ),
+    ).toEqual({ returnedKopecks: 60_000, totalReturnedKopecks: 60_000, duplicate: false })
+    expect(
+      await wallet.refundCertificateSpend(
+        { orderId: 'order-1', refundId: 'r1', kopecks: 60_000 },
+        at(1),
+      ),
+    ).toEqual({ returnedKopecks: 0, totalReturnedKopecks: 60_000, duplicate: true })
+    expect(await wallet.certificateBalance('alice', at(1))).toBe(100_000)
+  })
+
+  it('a refund to an expired certificate extends its term by the grace period (no money back)', async () => {
+    const { wallet, store, issue } = setup()
+    // Сертификат со сроком 40 дней: билет куплен сразу, возврат (отмена показа) — на 50-й день.
+    await wallet.activateCertificate('alice', await issue(100_000, at(40)), NOW)
+    await wallet.spendCertificates('alice', 80_000, 'order-1', NOW)
+    expect(await wallet.certificateBalance('alice', at(50))).toBe(0)
+    expect(
+      await wallet.refundCertificateSpend(
+        { orderId: 'order-1', refundId: 'cancel-1', kopecks: 80_000 },
+        at(50),
+      ),
+    ).toMatchObject({ returnedKopecks: 80_000, duplicate: false })
+    // Срок продлён до возврат + 90 дней: остатком снова можно платить.
+    expect(await wallet.certificateBalance('alice', at(50))).toBe(100_000)
+    expect((await wallet.summary('alice', at(50))).certificates[0]).toMatchObject({
+      remainingKopecks: 100_000,
+      usableUntil: at(140),
+      expired: false,
+    })
+    expect(await wallet.certificateBalance('alice', at(141))).toBe(0)
+    // Продление записано в движении возврата.
+    const moves = store.dump().certificateMoves
+    expect(moves.find((m) => m.kind === 'refund')).toMatchObject({
+      amountKopecks: 80_000,
+      usableUntilAfter: at(140),
+    })
+    expect(moves.filter((m) => m.kind !== 'refund').every((m) => m.usableUntilAfter === null)).toBe(
+      true,
+    )
+    // Повтор возврата срок не двигает.
+    await wallet.refundCertificateSpend(
+      { orderId: 'order-1', refundId: 'cancel-1', kopecks: 80_000 },
+      at(60),
+    )
+    expect((await wallet.summary('alice', at(60))).certificates[0]!.usableUntil).toEqual(at(140))
+  })
+
+  it('a refund does not shorten a later term; a failed-order release does not extend it', async () => {
+    const { wallet, store, issue } = setup()
+    await wallet.activateCertificate('alice', await issue(100_000), NOW) // до at(365)
+    await wallet.spendCertificates('alice', 30_000, 'order-1', NOW)
+    await wallet.refundCertificateSpend(
+      { orderId: 'order-1', refundId: 'r1', kopecks: 10_000 },
+      NOW,
+    )
+    await wallet.spendCertificates('alice', 20_000, 'order-2', at(300))
+    await wallet.releaseCertificateSpend('order-2', at(300))
+    expect((await wallet.summary('alice', at(300))).certificates[0]!.usableUntil).toEqual(at(365))
+    expect(store.dump().certificateMoves.every((m) => m.usableUntilAfter === null)).toBe(true)
+  })
+
+  it('a detached certificate extended by a refund can be re-activated past its printed date', async () => {
+    const { wallet, issue } = setup()
+    const code = await issue(100_000, at(40))
+    await wallet.activateCertificate('alice', code, NOW)
+    await wallet.spendCertificates('alice', 50_000, 'order-1', NOW)
+    await wallet.refundCertificateSpend(
+      { orderId: 'order-1', refundId: 'r1', kopecks: 50_000 },
+      at(39),
+    )
+    await wallet.detachCertificates('alice', at(45))
+    const again = await wallet.activateCertificate('bob', code, at(60))
+    expect(again).toMatchObject({ ok: true, amountKopecks: 100_000, expiresAt: at(129) })
   })
 
   it('account deletion keeps the rest on the code; the owner re-activates it on a new account', async () => {

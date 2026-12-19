@@ -57,6 +57,14 @@ export const MAX_UNKNOWN_ATTEMPTS = 8
 /** Сколько ждать возврат «в обработке» у банка, прежде чем отдать человеку. */
 export const PENDING_REVIEW_AFTER_MS = 72 * 60 * 60_000
 const RECONCILE_BATCH = 100
+/**
+ * Сколько после успешного возврата сверка повторяет зачисление доли сертификата, если вернулось
+ * меньше нужного (оплата сертификатом по заказу могла появиться позже — поздняя оплата). Потом
+ * шаг закрывается с пометкой для ручного разбора, чтобы не крутиться вечно.
+ */
+export const CERTIFICATE_SHORTFALL_RETRY_MS = 24 * 60 * 60_000
+/** `last_error` успешного возврата: доля сертификата вернулась не целиком — ручной разбор. */
+export const CERTIFICATE_SHORTFALL = 'certificate_shortfall'
 const RECENT_LIMIT = 50
 const CLIENT_KEY = /^[A-Za-z0-9-]{16,100}$/
 const MAX_TICKETS = 20
@@ -771,6 +779,7 @@ export function createRefundService({
     const at = now()
     let note = 'guest'
     let reversal = 0
+    let certificateRetry = false
     if (order.customerId) {
       const [tickets, shares] = await Promise.all([
         store.tickets(order.id),
@@ -798,9 +807,27 @@ export function createRefundService({
           { orderId: order.id, refundId: refund.id, kopecks: refund.certificateKopecks },
           at,
         )
-        note += ` certificate=${cert.returnedKopecks}`
-        if (cert.returnedKopecks < refund.certificateKopecks && !cert.duplicate)
-          log.alert(ALERTS.paymentReview, { refundId, reason: 'REFUND_CERTIFICATE_SHORTFALL' })
+        note += ` certificate=${cert.totalReturnedKopecks}`
+        // Вернулось меньше доли сертификата (оплаты сертификатом по заказу не нашлось целиком,
+        // например поздняя оплата ещё не списала сертификат) — шаг не закрываем: сверка повторит
+        // его (повтор досчитает недостающее, лишнего не даст). Сигнал — один раз (пометка
+        // `last_error`); через CERTIFICATE_SHORTFALL_RETRY_MS шаг закрывается с пометкой для
+        // ручного разбора. Деньги зрителя не теряются молча.
+        const short = refund.certificateKopecks - cert.totalReturnedKopecks
+        if (short > 0) {
+          note += ` certificate_short=${short}`
+          const since = (refund.completedAt ?? refund.updatedAt).getTime()
+          certificateRetry = at.getTime() - since < CERTIFICATE_SHORTFALL_RETRY_MS
+          if (refund.lastError !== CERTIFICATE_SHORTFALL || !certificateRetry)
+            log.alert(ALERTS.paymentReview, {
+              refundId,
+              reason: 'REFUND_CERTIFICATE_SHORTFALL',
+              expectedKopecks: refund.certificateKopecks,
+              returnedKopecks: cert.totalReturnedKopecks,
+              retry: certificateRetry,
+            })
+          else log.warn('refund.certificate_shortfall_retry', { refundId, short })
+        }
       }
       // T-062: покупка друга возвращена целиком — он больше не засчитан (если нет другой
       // действующей покупки и награда за его тройку не выдана; выданную не отбираем).
@@ -813,6 +840,13 @@ export function createRefundService({
         if (referral.unqualified) log.info('wallet.referral_unqualified', { orderId: order.id })
       }
     }
+    if (certificateRetry)
+      return run(async (tx) => {
+        const r = await tx.lockRefund(refund.id)
+        if (!r || r.bonusSettledAt || r.lastError === CERTIFICATE_SHORTFALL) return r
+        await tx.updateRefund(r.id, 'SUCCEEDED', { lastError: CERTIFICATE_SHORTFALL }, at)
+        return { ...r, lastError: CERTIFICATE_SHORTFALL }
+      })
     return run(async (tx) => {
       const r = await tx.lockRefund(refund.id)
       if (!r || r.bonusSettledAt) return r

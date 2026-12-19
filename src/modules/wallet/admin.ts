@@ -1,14 +1,4 @@
-import {
-  and,
-  count,
-  desc,
-  eq,
-  gte,
-  isNull,
-  lt,
-  or,
-  type SQL,
-} from '@payloadcms/db-postgres/drizzle'
+import { and, count, desc, eq, sql, type SQL } from '@payloadcms/db-postgres/drizzle'
 import type { NodePgDatabase } from '@payloadcms/db-postgres/drizzle/node-postgres'
 
 import { walletCertificates } from '@/db/schema/wallet'
@@ -51,15 +41,15 @@ type Db = NodePgDatabase<Record<string, never>>
 
 const filterOf = (status: CertificateListStatus | null, now: Date): SQL | undefined => {
   const c = walletCertificates
-  const live = and(
-    or(isNull(c.validUntil), gte(c.validUntil, now)),
-    or(isNull(c.usableUntil), gte(c.usableUntil, now)),
-  )
+  // Срок использования (после активации) важнее срока в сертификате: возврат на сертификат мог
+  // продлить его дальше `valid_until`.
+  const term = sql`COALESCE(${c.usableUntil}, ${c.validUntil})`
+  const at = sql`${now.toISOString()}::timestamptz`
   switch (status) {
     case 'issued':
-      return and(eq(c.status, 'issued'), live)
+      return and(eq(c.status, 'issued'), sql`(${term} IS NULL OR ${term} >= ${at})`)
     case 'expired':
-      return and(eq(c.status, 'issued'), or(lt(c.validUntil, now), lt(c.usableUntil, now)))
+      return and(eq(c.status, 'issued'), sql`${term} < ${at}`)
     case 'activated':
     case 'annulled':
       return eq(c.status, status)
@@ -106,9 +96,7 @@ export async function listCertificates(
     items: rows.map((r) => ({
       ...r,
       status:
-        r.status === 'issued' &&
-        ((r.validUntil !== null && r.validUntil < now) ||
-          (r.usableUntil !== null && r.usableUntil < now))
+        r.status === 'issued' && (r.usableUntil ?? r.validUntil ?? now) < now
           ? 'expired'
           : r.status,
     })),

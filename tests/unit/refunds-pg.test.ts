@@ -209,6 +209,51 @@ describe.skipIf(!url)('refunds on PostgreSQL', () => {
     ).toBe(1)
   })
 
+  it('a refund to an expired certificate extends its term (90 days); the detached code re-activates past valid_until', async () => {
+    const DAY = 86_400_000
+    const buyer = await customer()
+    const [cert] = await wallet.issueCertificates(
+      {
+        amountKopecks: 100_000,
+        count: 1,
+        issuedBy: 'pg',
+        validUntil: new Date(NOW.getTime() + 10 * DAY),
+      },
+      NOW,
+    )
+    await wallet.activateCertificate(buyer, cert!.code, NOW)
+    await wallet.spendCertificates(buyer, 80_000, 'pg-grace', NOW)
+    const later = new Date(NOW.getTime() + 20 * DAY)
+    expect(await wallet.certificateBalance(buyer, later)).toBe(0)
+    expect(
+      await wallet.refundCertificateSpend(
+        { orderId: 'pg-grace', refundId: 'pg-grace-r1', kopecks: 80_000 },
+        later,
+      ),
+    ).toMatchObject({ returnedKopecks: 80_000, totalReturnedKopecks: 80_000 })
+    const until = new Date(later.getTime() + 90 * DAY)
+    expect(await wallet.certificateBalance(buyer, later)).toBe(100_000)
+    const [row] = (
+      await db.execute<{ usable_until: Date; usable_until_after: Date }>(
+        sql`SELECT c.usable_until, m.usable_until_after FROM wallet_certificates c
+            JOIN wallet_certificate_moves m ON m.certificate_id = c.id AND m.kind = 'refund'
+            WHERE m.source_ref = 'pg-grace'`,
+      )
+    ).rows
+    expect(new Date(row!.usable_until).getTime()).toBe(until.getTime())
+    expect(new Date(row!.usable_until_after).getTime()).toBe(until.getTime())
+    // Удаление кабинета: код снова активируется, хотя срок в самом сертификате прошёл.
+    const deletion = pgDeletionStore(db as unknown as Parameters<typeof pgDeletionStore>[0])
+    expect(await deletion.markRequested(buyer, NOW)).toBe(true)
+    expect(await deletion.anonymize(buyer, later, later)).toBe(true)
+    const again = await customer()
+    expect(await wallet.activateCertificate(again, cert!.code, later)).toMatchObject({
+      ok: true,
+      amountKopecks: 100_000,
+      expiresAt: until,
+    })
+  })
+
   it('double click and parallel requests for one ticket: one refund row, one bank refund', async () => {
     const buyer = await customer()
     const order = await buyPaid(performance('pg-par'), buyer, 2)

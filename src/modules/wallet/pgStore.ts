@@ -8,6 +8,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  lt,
   lte,
   or,
   sql,
@@ -141,8 +142,9 @@ function pgTx(db: Db): WalletTx {
             eq(c.codeHash, codeHash),
             eq(c.status, 'issued'),
             gt(c.remainingKopecks, 0),
-            or(isNull(c.validUntil), gt(c.validUntil, now)),
-            or(isNull(c.usableUntil), gt(c.usableUntil, now)),
+            // Срок использования (если уже был активирован) важнее срока в сертификате: возврат
+            // на сертификат мог продлить его дальше `valid_until`.
+            sql`(COALESCE(${c.usableUntil}, ${c.validUntil}) IS NULL OR COALESCE(${c.usableUntil}, ${c.validUntil}) > ${now.toISOString()}::timestamptz)`,
           ),
         )
         .returning()
@@ -180,6 +182,15 @@ function pgTx(db: Db): WalletTx {
           and(eq(walletCertificates.id, id), eq(walletCertificates.remainingKopecks, expected)),
         )
         .returning({ id: walletCertificates.id })
+      return rows.length === 1
+    },
+    async extendCertificateUsableUntil(id, until) {
+      const c = walletCertificates
+      const rows = await db
+        .update(c)
+        .set({ usableUntil: until })
+        .where(and(eq(c.id, id), or(isNull(c.usableUntil), lt(c.usableUntil, until))))
+        .returning({ id: c.id })
       return rows.length === 1
     },
     async detachCertificate(id, customerId, at) {
