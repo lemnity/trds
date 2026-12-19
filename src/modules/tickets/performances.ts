@@ -12,6 +12,8 @@ export type PerformanceInfo = {
   startsAt: string
   durationMinutes: number | null
   venue: { title: string; address: string } | null
+  /** Возрастное ограничение (ФЗ-436): снимок при покупке, у старых заказов — из афиши. */
+  ageLimit: number | null
 }
 
 export type PerformanceLookup = (performanceId: string) => PerformanceInfo | null
@@ -34,6 +36,7 @@ export const performanceLookupFrom = (data: ShowsData): PerformanceLookup => {
       startsAt: p.startsAt,
       durationMinutes: show.durationMinutes,
       venue: venue ? { title: venue.title, address: venue.address } : null,
+      ageLimit: show.ageLimit,
     }
   }
 }
@@ -66,6 +69,8 @@ export type ShowSnapshot = {
   showSlug: string
   startsAt: Date
   venue: { title: string; address: string } | null
+  /** null — позиция до снимка возраста: берётся из афиши. */
+  ageLimit: number | null
 }
 
 /** Снимок из колонок позиции; неполный (позиции до снимков) — null. */
@@ -75,6 +80,7 @@ export const snapshotFromColumns = (c: {
   startsAtSnapshot: Date | null
   venueTitleSnapshot: string | null
   venueAddressSnapshot: string | null
+  ageLimitSnapshot?: number | null
 }): ShowSnapshot | null =>
   c.showTitleSnapshot && c.startsAtSnapshot
     ? {
@@ -85,12 +91,14 @@ export const snapshotFromColumns = (c: {
           c.venueTitleSnapshot !== null
             ? { title: c.venueTitleSnapshot, address: c.venueAddressSnapshot ?? '' }
             : null,
+        ageLimit: c.ageLimitSnapshot ?? null,
       }
     : null
 
 /**
  * Данные показа для билета: сначала снимок на момент покупки (не зависит от CMS, демо-данных
- * и доступности Payload — так работает worker), длительность — из афиши, если она доступна.
+ * и доступности Payload — так работает worker), длительность — из афиши, если она доступна;
+ * возраст — из снимка, у позиций до снимка возраста — из афиши (worker без афиши — не показан).
  * Снимка нет (старые заказы) — из афиши.
  */
 export const performanceInfoFor = (
@@ -106,6 +114,8 @@ export const performanceInfoFor = (
     startsAt: snapshot.startsAt.toISOString(),
     durationMinutes: live?.durationMinutes ?? null,
     venue: snapshot.venue,
+    // Заказы до снимка возраста — текущее значение спектакля (если показ есть в афише).
+    ageLimit: snapshot.ageLimit ?? live?.ageLimit ?? null,
   }
 }
 

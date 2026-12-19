@@ -16,6 +16,7 @@ import {
   findOrder,
   formatTicketDate,
   ticketPlace,
+  titleWithAge,
   type AccountTickets,
   type TicketView,
 } from './tickets-view'
@@ -59,7 +60,11 @@ function TicketCard({
           <b>{date}</b>
           {time && <span>{time}</span>}
         </p>
-        <p className={styles.title}>{ticket.show?.title ?? 'Спектакль снят с афиши'}</p>
+        <p className={styles.title}>
+          {ticket.show
+            ? titleWithAge(ticket.show.title, ticket.ageLimit)
+            : 'Спектакль снят с афиши'}
+        </p>
         {ticket.venue && (
           <p className={styles.meta}>
             {ticket.venue.title}, {ticket.venue.address}

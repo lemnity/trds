@@ -1,4 +1,4 @@
-import { THEATRE_TIME_ZONE } from '@/modules/shows'
+import { THEATRE_TIME_ZONE, formatAge } from '@/modules/shows'
 import type { AccountTickets, OrderView, TicketState, TicketView } from '@/modules/tickets'
 
 /**
@@ -50,6 +50,12 @@ export const formatTicketDate = (iso: string | null) => {
   if (!iso) return { date: 'Дата уточняется', time: null }
   const d = new Date(iso)
   return { date: dateFormat.format(d), time: timeFormat.format(d) }
+}
+
+/** Название с возрастной маркировкой (ФЗ-436): «Ромео и Джульетта, 16+». */
+export const titleWithAge = (title: string, ageLimit: number | null) => {
+  const age = formatAge(ageLimit)
+  return age ? `${title}, ${age}` : title
 }
 
 export const ticketPlace = (t: Pick<TicketView, 'category' | 'seat'>) =>

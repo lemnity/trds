@@ -32,10 +32,11 @@ const performance = (capacity = 5, id = 'perf-1'): SalePerformance =>
   ({
     id,
     startsAt: '2026-11-23T19:00:00+05:00',
-    show: { slug: 'besy', title: 'Бесы' },
+    show: { slug: 'besy', title: 'Бесы', ageLimit: 18 },
     venue: { id: 'loft', title: 'Лофт', address: '—', kind: 'loft' },
     ticketTypes: [{ id: 'std', title: 'Стандарт', priceKopecks: 150_000, capacity }],
     seating: null,
+    serviceFeeKopecks: 20_000,
   }) as unknown as SalePerformance
 
 const seated = (): SalePerformance => {
@@ -204,18 +205,72 @@ describe('checkout', () => {
       statusSecret: 's',
       log: createLogger({ write: () => {} }),
     })
-    const result = await strict.checkout({
-      clientKey: 'key-0000000000000020',
-      performance: t.perf,
-      selection: { kind: 'tickets', quantities: { std: 1 } },
-      email: 'a@b.ru',
-      customerId: null,
-      requestedBonusKopecks: 0,
-      method: 'card',
-      siteOrigin: ORIGIN,
+    const attempt = (clientKey: string, perf: SalePerformance) =>
+      strict.checkout({
+        clientKey,
+        performance: perf,
+        selection: { kind: 'tickets', quantities: { std: 1 } },
+        email: 'a@b.ru',
+        customerId: null,
+        requestedBonusKopecks: 0,
+        method: 'card',
+        siteOrigin: ORIGIN,
+      })
+    // Цена-заглушка (не утверждена театром) — с настоящим банком не продаём.
+    const draft = {
+      ...t.perf,
+      ticketTypes: t.perf.ticketTypes.map((type) => ({ ...type, placeholder: true })),
+    }
+    expect(await attempt('key-0000000000000020', draft)).toEqual({
+      ok: false,
+      error: 'PRICES_NOT_APPROVED',
     })
-    // Сервисный сбор в коде — заглушка (SERVICE_FEE.placeholder), с настоящим банком не продаём.
-    expect(result).toEqual({ ok: false, error: 'PRICES_NOT_APPROVED' })
+    // Сбор — настройка театра, а не заглушка: утверждённые цены со сбором продаются.
+    expect(await attempt('key-0000000000000021', t.perf)).toMatchObject({
+      ok: true,
+      amountKopecks: 170_000,
+    })
+  })
+
+  it('service fee is the theatre setting from the performance data and is fixed in the order', async () => {
+    const t = setup()
+    const placed = await t.buy('key-fee-000000000001', { quantity: 3 })
+    expect(placed).toMatchObject({ ok: true, amountKopecks: 3 * 150_000 + 3 * 20_000 })
+    if (!placed.ok) return
+    t.fake.bank.decide(t.paymentOf(placed.orderId).id, 'succeeded')
+    await t.notify(t.paymentOf(placed.orderId).id)
+    const view = (await t.orders.getOrder(placed.orderId))!
+    expect(view.order.feeKopecks).toBe(60_000)
+    expect(view.items.map((i) => i.lineFeeKopecks)).toEqual([60_000])
+    expect(view.tickets.map((x) => x.feeKopecks)).toEqual([20_000, 20_000, 20_000])
+
+    // Театр сменил сбор — оформленный заказ не меняется, новый считается по новой настройке.
+    const raised = { ...t.perf, serviceFeeKopecks: 35_000 }
+    const later = await t.buy('key-fee-000000000002', { quantity: 1, perf: raised })
+    expect(later).toMatchObject({ ok: true, amountKopecks: 150_000 + 35_000 })
+    expect((await t.orders.getOrder(placed.orderId))!.order).toMatchObject({
+      feeKopecks: 60_000,
+      cashKopecks: 510_000,
+    })
+  })
+
+  it('no service fee configured (0) — the order has no fee at all', async () => {
+    const t = setup()
+    const free = { ...t.perf, serviceFeeKopecks: 0 }
+    const placed = await t.buy('key-nofee-0000000001', { quantity: 2, perf: free })
+    expect(placed).toMatchObject({ ok: true, amountKopecks: 300_000 })
+    if (!placed.ok) return
+    const view = (await t.orders.getOrder(placed.orderId))!
+    expect(view.order.feeKopecks).toBe(0)
+    expect(view.tickets.every((x) => x.feeKopecks === 0)).toBe(true)
+  })
+
+  it('snapshots the show age limit (ФЗ-436) on the order items', async () => {
+    const t = setup()
+    const placed = await t.buy('key-age-000000000001')
+    if (!placed.ok) throw new Error('checkout failed')
+    const view = (await t.orders.getOrder(placed.orderId))!
+    expect(view.items.map((i) => i.ageLimitSnapshot)).toEqual([18])
   })
 
   it('sells seats from the hall plan with the seat on each ticket', async () => {

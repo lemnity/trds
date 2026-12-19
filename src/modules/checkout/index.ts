@@ -13,7 +13,14 @@ export {
   type ContactErrors,
   type PaymentMethod,
 } from './contact'
-export { SERVICE_FEE, serviceFee } from './fees'
+export {
+  MAX_SERVICE_FEE_RUB,
+  resolveServiceFee,
+  serviceFee,
+  serviceFeeFromEnv,
+  serviceFeeKopecksFromRub,
+  serviceFeeNote,
+} from './fees'
 export { selectionFromSearch, selectionToSearch, type Selection } from './selection'
 export {
   bonusRublesText,

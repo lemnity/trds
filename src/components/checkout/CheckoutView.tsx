@@ -169,7 +169,8 @@ export function CheckoutView({ performance, backHref }: Props) {
     )
   }
 
-  const fee = serviceFee(order.count)
+  // Сбор за билет — из настроек театра в данных показа; сервер при оформлении считает так же.
+  const fee = serviceFee(performance.serviceFeeKopecks, order.count)
   // Суммы — только из applyBonus: введённое зрителем — лишь пожелание, его обрезает правило 30%
   // и баланс. При оплате на сервер уйдёт одно число — желаемое списание; сервер пересчитает всё.
   const bonusInput = parseBonusRubles(bonusText)

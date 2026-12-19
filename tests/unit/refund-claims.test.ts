@@ -219,6 +219,7 @@ const setup = ({
           { id: 'act', title: 'Акция', priceKopecks: 100_000, capacity: 10 },
         ],
         seating: null,
+        serviceFeeKopecks: 20_000,
       } as unknown as SalePerformance,
       selection: { kind: 'tickets', quantities },
       email: 'buyer@example.com',

@@ -1,5 +1,7 @@
 import type { GlobalConfig } from 'payload'
 
+import { MAX_SERVICE_FEE_RUB } from '@/modules/checkout'
+
 import { anyone, isStaffAccess, theatreAdmins } from '../access/roles'
 
 /**
@@ -56,6 +58,29 @@ export const SiteSettings: GlobalConfig = {
           required: true,
           validate: (v: string | null | undefined) =>
             (!!v && /^https:\/\/\S+$/.test(v)) || 'https://…',
+        },
+      ],
+    },
+    {
+      name: 'sales',
+      type: 'group',
+      label: 'Продажа билетов',
+      fields: [
+        {
+          // ЗоЗПП ст. 10, ст. 16 ч. 3.1: сбор виден с первого шага и входит в сумму заказа.
+          name: 'serviceFeeRub',
+          type: 'number',
+          label: 'Сервисный сбор за билет, ₽',
+          min: 0,
+          max: MAX_SERVICE_FEE_RUB,
+          // Без defaultValue: пустое поле — «не задано», действует SERVICE_FEE_PER_TICKET_RUB,
+          // иначе 0. Так запасной вариант окружения работает и после сохранения настроек.
+          admin: {
+            step: 1,
+            placeholder: '0',
+            description:
+              '0 или пусто — сбора нет: на сайте о нём ничего не пишется. Больше 0 — сумма показывается рядом с ценой в афише, на странице спектакля, в оформлении заказа отдельной строкой, в письме и билете. Уже оформленные заказы не меняются: сбор фиксируется в заказе при покупке. Пустое поле берёт значение из настроек сервера (SERVICE_FEE_PER_TICKET_RUB), если оно там задано.',
+          },
         },
       ],
     },

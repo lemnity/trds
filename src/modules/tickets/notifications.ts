@@ -81,11 +81,13 @@ export function ticketNotificationHandlers({
       return {
         number: t.number,
         showTitle: info?.showTitle ?? null,
+        ageLimit: info?.ageLimit ?? null,
         when: info ? formatShowTime(info.startsAt) : null,
         venue: info?.venue ?? null,
         category: t.categoryTitle,
         seat: seatLabel(t.seatId),
         priceKopecks: t.priceKopecks,
+        feeKopecks: t.feeKopecks,
         qrPng: qrPng(tickets.tokenOf(t), 6),
         qrLink: tickets.qrLink(siteUrl, t),
       }

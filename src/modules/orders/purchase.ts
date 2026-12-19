@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 
 import { ALERTS, errorInfo, type Logger } from '@/lib/log'
-import { SERVICE_FEE, quoteOrder, type OrderStatus, type Selection } from '@/modules/checkout'
+import { quoteOrder, serviceFee, type OrderStatus, type Selection } from '@/modules/checkout'
 import {
   capacityFromPerformance,
   type InventoryService,
@@ -72,7 +72,7 @@ type Deps = {
   call?: CallOptions
   holdTtlMs?: number
   /**
-   * Продавать по ценам/сбору-заглушкам (не утверждённым театром). Только учебный банк:
+   * Продавать по ценам-заглушкам (не утверждённым театром). Только учебный банк:
    * с настоящим банком заглушка не уйдёт в платёж.
    */
   allowPlaceholderPrices?: boolean
@@ -157,7 +157,7 @@ type Lines = {
   placeholder: boolean
 }
 
-/** Снимок показа для позиций: название, время, площадка — на момент оформления. */
+/** Снимок показа для позиций: название, время, площадка, возраст — на момент оформления. */
 const snapshotOf = (performance: SalePerformance): OrderLineSnapshot => ({
   showTitle: performance.show.title,
   showSlug: performance.show.slug,
@@ -165,6 +165,7 @@ const snapshotOf = (performance: SalePerformance): OrderLineSnapshot => ({
   venue: performance.venue
     ? { title: performance.venue.title, address: performance.venue.address }
     : null,
+  ageLimit: performance.show.ageLimit,
 })
 
 /**
@@ -475,11 +476,15 @@ export function createPurchaseService({
       return { ok: false, error: 'IDEMPOTENCY_CONFLICT' }
 
     if (!order) {
-      const lines = orderLines(input.performance, input.selection)
+      const { performance } = input
+      const lines = orderLines(performance, input.selection)
       if (!lines) return { ok: false, error: 'INVALID_SELECTION' }
-      if ((lines.placeholder || SERVICE_FEE.placeholder) && !allowPlaceholderPrices)
+      if (lines.placeholder && !allowPlaceholderPrices)
         return { ok: false, error: 'PRICES_NOT_APPROVED' }
-      const fee = SERVICE_FEE.perTicketKopecks * lines.ticketCount
+      // Сбор за билет — из настроек театра в данных показа (сервер, `loadShowsData`), не от
+      // клиента; фиксируется в заказе ниже и дальше настройку не читает.
+      const feePerTicket = performance.serviceFeeKopecks
+      const fee = serviceFee(feePerTicket, lines.ticketCount)
       const balance = input.customerId ? await wallet.balance(input.customerId, now()) : 0
       // Бонусы — только у вошедшего зрителя; сумма — applyBonus по балансу из базы.
       const bonus = applyBonus({
@@ -496,7 +501,7 @@ export function createPurchaseService({
           customerId: input.customerId,
           lines: lines.lines,
           bonusKopecks: bonus.spentKopecks,
-          feePerTicketKopecks: SERVICE_FEE.perTicketKopecks,
+          feePerTicketKopecks: feePerTicket,
           holdTtlMs,
           correlationId: input.correlationId,
         },

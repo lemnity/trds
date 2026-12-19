@@ -1,6 +1,11 @@
 import { formatRub } from '../../src/lib/money'
 import { closeDb, openDb, rows, sql } from './support/db'
-import { PERF_MAIN, SHOW_TITLE, TICKET_PRICE_KOPECKS } from './support/env'
+import {
+  FEE_PER_TICKET_KOPECKS as FEE_PER_TICKET,
+  PERF_MAIN,
+  SHOW_TITLE,
+  TICKET_PRICE_KOPECKS,
+} from './support/env'
 import {
   apiHeaders,
   expect,
@@ -15,8 +20,6 @@ import {
  * 2 билета → оформление вошедшим зрителем со списанием бонусов → «Оплатить» в банке →
  * страница результата берёт статус с сервера → «Мои билеты» с QR → возврат из кабинета.
  */
-
-const FEE_PER_TICKET = 20_000 // сервисный сбор-заглушка, src/modules/checkout/fees.ts
 
 test.describe.configure({ mode: 'serial' })
 
@@ -48,7 +51,9 @@ test('покупка с бонусами, QR в кабинете и возвра
   await page.getByRole('button', { name: 'Добавить билет: Входной билет' }).click()
   const bar = page.getByRole('status').filter({ hasText: 'Оформить заказ' })
   await expect(bar).toContainText('2 билета')
-  await expect(bar).toContainText(formatRub(2 * TICKET_PRICE_KOPECKS))
+  // Сбор виден до оформления: в сумме выбора и отдельной подписью (ЗоЗПП ст. 10).
+  await expect(bar).toContainText(formatRub(2 * (TICKET_PRICE_KOPECKS + FEE_PER_TICKET)))
+  await expect(bar).toContainText(`в том числе сервисный сбор ${formatRub(2 * FEE_PER_TICKET)}`)
   await page.getByRole('link', { name: 'Оформить заказ' }).click()
   await expect(page).toHaveURL(new RegExp(`/checkout/${PERF_MAIN}\\?tickets=standard(:|%3A)2`))
 

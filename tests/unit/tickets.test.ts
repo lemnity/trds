@@ -294,6 +294,27 @@ describe('ticket statuses', () => {
     expect(g.upcoming[1]).toMatchObject({ show: null, startsAt: null, qrUrl: expect.any(String) })
   })
 
+  it('shows the age limit (ФЗ-436) and the fee of the ticket in the account', () => {
+    const snapshot = {
+      showTitle: 'Габи',
+      showSlug: 'gabi',
+      startsAt: new Date('2026-11-20T14:00:00Z'),
+      venue: null,
+      ageLimit: 16,
+    }
+    // Снимок при покупке важнее текущей афиши (там 18+).
+    expect(toTicketView(record({ snapshot, feeKopecks: 20_000 }), lookup, NOW)).toMatchObject({
+      ageLimit: 16,
+      feeKopecks: 20_000,
+    })
+    // Заказ до снимка возраста — значение спектакля из афиши; показ снят с афиши — неизвестно.
+    expect(toTicketView(record(), lookup, NOW).ageLimit).toBe(18)
+    expect(
+      toTicketView(record({ snapshot: { ...snapshot, ageLimit: null } }), lookup, NOW).ageLimit,
+    ).toBe(18)
+    expect(toTicketView(record({ performanceId: 'gone' }), lookup, NOW).ageLimit).toBeNull()
+  })
+
   it('labels seats from the hall plan id', () => {
     const v = toTicketView(record({ seatId: 'r3-s12' }), lookup, NOW)
     expect(v.seat).toBe('Ряд 3, место 12')

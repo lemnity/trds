@@ -57,6 +57,8 @@ export type OrderLineSnapshot = {
   showSlug: string
   startsAt: Date
   venue: { title: string; address: string } | null
+  /** Возрастное ограничение спектакля (ФЗ-436: 0, 6, 12, 16, 18); null — не указано. */
+  ageLimit?: number | null
 }
 
 export type PlaceOrderInput = {
@@ -375,6 +377,7 @@ export function createOrderService({ store, ticketSecret, randomInt, retry }: De
           startsAtSnapshot: l.snapshot?.startsAt ?? null,
           venueTitleSnapshot: l.snapshot?.venue?.title ?? null,
           venueAddressSnapshot: l.snapshot?.venue?.address ?? null,
+          ageLimitSnapshot: l.snapshot?.ageLimit ?? null,
           unitPriceKopecks: l.unitPriceKopecks,
           quantity: l.quantity,
           lineGrossKopecks: grosses[i]!,

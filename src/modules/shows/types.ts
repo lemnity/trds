@@ -125,6 +125,11 @@ export type ShowsData = {
   shows: Show[]
   performances: Performance[]
   archive?: ArchivedShow[]
+  /**
+   * Сервисный сбор за билет, копейки (`resolveServiceFee` из `@/modules/checkout`: настройка CMS →
+   * SERVICE_FEE_PER_TICKET_RUB → 0). Нет — сбора нет.
+   */
+  serviceFeeKopecks?: number
 }
 
 export type AvailabilityLevel = 'many' | 'few' | 'none'
@@ -150,6 +155,8 @@ export type PerformanceView = {
   minPriceKopecks: number | null
   /** Хотя бы одна цена — заглушка, не утверждённая театром. */
   pricePlaceholder: boolean
+  /** Сервисный сбор за билет сверх цены, копейки; 0 — сбора нет (строк про сбор не показываем). */
+  serviceFeeKopecks: number
   salesOpen: boolean
   /** null — продажа на сайте не открыта, остаток неизвестен. */
   availability: Availability | null

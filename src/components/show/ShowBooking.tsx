@@ -11,6 +11,8 @@ import {
   quoteOrder,
   remainingOf,
   selectionToSearch,
+  serviceFee,
+  serviceFeeNote,
 } from '@/modules/checkout'
 import { quoteSeats } from '@/modules/seating'
 import {
@@ -159,6 +161,9 @@ export function ShowBooking({ performances }: Props) {
           ok: true,
         }
       : { count: 0, total: 0, ok: false }
+  // Сервисный сбор (если театр его взимает) — в сумме сразу, до оформления (ЗоЗПП ст. 10).
+  const fee = order.ok ? serviceFee(selected.serviceFeeKopecks, order.count) : 0
+  const feeNote = serviceFeeNote(selected.serviceFeeKopecks)
 
   // Страница оформления получает только выбор; цены и занятость она пересчитывает сама.
   const checkoutHref = `/checkout/${selected.id}?${selectionToSearch(
@@ -201,7 +206,12 @@ export function ShowBooking({ performances }: Props) {
             <span className={styles.orderBarCount}>
               {order.count} {ticketsWord(order.count)}
             </span>
-            <span className={styles.orderBarTotal}>{formatRub(order.total)}</span>
+            <span className={styles.orderBarTotal}>{formatRub(order.total + fee)}</span>
+            {fee > 0 && (
+              <span className={styles.orderBarCount}>
+                в том числе сервисный сбор {formatRub(fee)}
+              </span>
+            )}
           </>
         ) : (
           <span className={styles.orderBarEmpty}>
@@ -392,6 +402,9 @@ export function ShowBooking({ performances }: Props) {
               maxSeats={MAX_TICKETS_PER_ORDER}
               onToggle={toggleSeat}
             />
+            {seatPricesSet && feeNote && (
+              <p className={styles.note}>Цены мест без сервисного сбора: {feeNote}.</p>
+            )}
           </div>
           {seatPricesSet ? orderBar : closedNotice}
         </div>
@@ -454,6 +467,7 @@ export function ShowBooking({ performances }: Props) {
                 )
               })}
             </ul>
+            {feeNote && <p className={styles.note}>Цены без сервисного сбора: {feeNote}.</p>}
             <p className={styles.note}>
               Не больше {MAX_TICKETS_PER_ORDER} билетов в одном заказе. Электронные билеты придут на
               почту.

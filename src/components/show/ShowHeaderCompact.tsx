@@ -1,6 +1,7 @@
 import Image from 'next/image'
 
 import { formatRub } from '@/lib/money'
+import { serviceFeeNote } from '@/modules/checkout'
 import { type SalePerformance, type Show } from '@/modules/shows'
 
 import { minPrice } from './showHeaderParts'
@@ -51,6 +52,9 @@ export function ShowBuy({ performances }: { performances: SalePerformance[] }) {
         <p className={styles.price}>
           от <strong>{formatRub(price.kopecks)}</strong>
           {price.placeholder && <span className={styles.note}> · предварительно</span>}
+          {price.feeKopecks > 0 && (
+            <span className={styles.note}> {serviceFeeNote(price.feeKopecks)}</span>
+          )}
         </p>
       )}
       <a href="#tickets" className={buttonVariants({ fullWidth: true })}>
