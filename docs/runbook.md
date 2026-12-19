@@ -85,9 +85,14 @@ curl -s https://<домен>/api/health
 | `wallet.expire` | раз в час | сгорание бонусных лотов: `WalletService.expireDue` (ключ `expire:<лот>`, SKIP LOCKED) |
 | `accounts.cleanup` | раз в час | удаляет коды входа через сутки после истечения и сессии через 30 дней после истечения/отзыва (пачками по 1000) |
 | `outbox.monitor` | каждый такт | сигнал `ALERT_OUTBOX_STUCK`; пока таблицы `commerce_outbox` в БД нет — ничего не делает |
+| `accounts.deletion_auto_erase` | раз в час | кабинеты, которые сотрудник не удалил до 30-го дня после запроса покупателя (152-ФЗ ст. 21 ч. 5), обезличивает сам; запись `account_deletion.auto_erase` в журнале действий, в логе — `accounts.deletion_auto_erased` (warn, только число) |
+| `leads.retention` | раз в 6 часов | удаляет заявки на корпоративы через `LEADS_RETENTION_DAYS` (365) дней после последнего изменения; история статусов — каскадом, журнал согласий остаётся |
+| `outbox.retention` | раз в 6 часов | удаляет из `commerce_outbox` отправленные (`done`) и окончательно упавшие (`dead`) события старше `OUTBOX_RETENTION_DAYS` (90) дней |
 
 Сроки хранения в `accounts.cleanup` — консервативные значения до утверждения политики театром
-(`src/jobs/tasks/accounts-cleanup.ts`). Heartbeat: `docker compose exec app cat /app/state/worker-heartbeat.json`
+(`src/jobs/tasks/accounts-cleanup.ts`). Платёжные события (`commerce_payment_events`) по сроку
+не удаляются: это учётные данные (сверка с банком), карточных данных в них нет. Логи контейнеров
+ротирует Docker (`x-logging` в `docker-compose.yml`: до 5 файлов по 10 МБ на сервис). Heartbeat: `docker compose exec app cat /app/state/worker-heartbeat.json`
 — время последнего такта и итог (`ok`) последнего запуска каждой задачи.
 
 ## 5. Разбор инцидентов
