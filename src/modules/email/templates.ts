@@ -133,7 +133,14 @@ export type TicketsEmailInput = {
     /** Подписанная ссылка на QR — если почта не показывает картинки. */
     qrLink: string
   }[]
-  amounts: { grossKopecks: number; bonusKopecks: number; feeKopecks: number; cashKopecks: number }
+  amounts: {
+    grossKopecks: number
+    bonusKopecks: number
+    /** Оплачено подарочным сертификатом; нет — 0. */
+    certificateKopecks?: number
+    feeKopecks: number
+    cashKopecks: number
+  }
   accountUrl: string
 }
 
@@ -156,6 +163,14 @@ export function ticketsEmail(input: TicketsEmailInput): Email {
   }))
   const amountRows: [string, string][] = [
     ['Билеты', formatRub(input.amounts.grossKopecks)],
+    ...(input.amounts.certificateKopecks
+      ? [
+          ['Оплачено сертификатом', `−${formatRub(input.amounts.certificateKopecks)}`] as [
+            string,
+            string,
+          ],
+        ]
+      : []),
     ...(input.amounts.bonusKopecks > 0
       ? [['Оплачено бонусами', `−${formatRub(input.amounts.bonusKopecks)}`] as [string, string]]
       : []),
@@ -253,6 +268,8 @@ export type RefundEmailInput = {
   ticketNumbers: string[]
   cashKopecks: number
   bonusKopecks: number
+  /** Вернётся на остаток подарочного сертификата; нет — 0. */
+  certificateKopecks?: number
   /** true — банк подтвердил возврат; false — запрос принят и обрабатывается. */
   completed: boolean
   accountUrl: string
@@ -270,6 +287,9 @@ export function refundEmail(input: RefundEmailInput): Email {
     ? 'Банк подтвердил возврат. Деньги поступят на карту, с которой оплачен заказ; срок зачисления зависит от вашего банка.'
     : 'Мы приняли запрос на возврат и передали его в банк. Сообщим, когда банк подтвердит операцию.'
   const rows: [string, string][] = [
+    ...(input.certificateKopecks
+      ? [['На сертификат', formatRub(input.certificateKopecks)] as [string, string]]
+      : []),
     ...(input.bonusKopecks > 0
       ? [['Бонусами', formatRub(input.bonusKopecks)] as [string, string]]
       : []),
@@ -357,6 +377,8 @@ export type RefundClaimDecisionEmailInput = {
   percent: number | null
   cashKopecks: number
   bonusKopecks: number
+  /** Вернётся на остаток подарочного сертификата; нет — 0. */
+  certificateKopecks?: number
   /** Объяснение театра (для отказа — обязательно). */
   comment: string | null
   accountUrl: string
@@ -378,6 +400,9 @@ export function refundClaimDecisionEmail(input: RefundClaimDecisionEmailInput): 
   const tickets = input.ticketNumbers.join(', ')
   const rows: [string, string][] = approved
     ? [
+        ...(input.certificateKopecks
+          ? [['На сертификат', formatRub(input.certificateKopecks)] as [string, string]]
+          : []),
         ...(input.bonusKopecks > 0
           ? [['Бонусами', formatRub(input.bonusKopecks)] as [string, string]]
           : []),

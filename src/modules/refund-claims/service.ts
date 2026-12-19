@@ -78,7 +78,13 @@ export type ClaimQuote = {
   startsAt: Date
   assessment: ClaimAssessment
   /** Что вернётся при решении «по закону» (0 — по закону не положено). */
-  amounts: { cashKopecks: number; bonusKopecks: number; feeKopecks: number }
+  amounts: {
+    cashKopecks: number
+    bonusKopecks: number
+    /** Вернётся на остаток подарочного сертификата. */
+    certificateKopecks: number
+    feeKopecks: number
+  }
   /** Сбор, который не возвращается. */
   feeKeptKopecks: number
 }
@@ -113,7 +119,12 @@ export type StaffClaimView = ClaimView & {
   customerEmail: string | null
   showTitle: string | null
   /** Что вернётся при решении «по закону» (подсказка сотруднику). */
-  legalAmounts: { cashKopecks: number; bonusKopecks: number; feeKopecks: number }
+  legalAmounts: {
+    cashKopecks: number
+    bonusKopecks: number
+    certificateKopecks: number
+    feeKopecks: number
+  }
   /**
    * Доли билетов (деньги без сбора, бонусы, сбор) и положенный по закону процент за билет —
    * админка пересчитывает сумму при другом %. Процент сотрудника применяется к билетам с
@@ -122,6 +133,7 @@ export type StaffClaimView = ClaimView & {
   ticketAmounts: {
     cashKopecks: number
     bonusKopecks: number
+    certificateKopecks: number
     feeKopecks: number
     legalPercent: number
   }[]
@@ -366,7 +378,7 @@ export function createClaimService(deps: Deps) {
     percents: readonly number[],
     includeFee: boolean,
   ) => {
-    const amounts = { cashKopecks: 0, bonusKopecks: 0, feeKopecks: 0 }
+    const amounts = { cashKopecks: 0, bonusKopecks: 0, certificateKopecks: 0, feeKopecks: 0 }
     let feeKept = 0
     for (const p of new Set(percents)) {
       const group = tickets.filter((_, i) => percents[i] === p)
@@ -377,6 +389,7 @@ export function createClaimService(deps: Deps) {
       const r = refundAmounts(group, { includeFee, percent: p })
       amounts.cashKopecks += r.cashKopecks
       amounts.bonusKopecks += r.bonusKopecks
+      amounts.certificateKopecks += r.certificateKopecks
       amounts.feeKopecks += r.feeKopecks
       if (!includeFee) feeKept += group.reduce((n, t) => n + t.feeKopecks, 0)
     }
@@ -608,6 +621,7 @@ export function createClaimService(deps: Deps) {
       ticketAmounts: rows.map(({ ticket: t, legalPercent }) => ({
         cashKopecks: t.cashKopecks,
         bonusKopecks: t.bonusKopecks,
+        certificateKopecks: t.certificateKopecks,
         feeKopecks: t.feeKopecks,
         legalPercent,
       })),

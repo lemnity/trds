@@ -200,6 +200,12 @@ function OrderDetails({ order }: { order: OrderView }) {
         ))}
       </ul>
       <dl className={styles.orderSum}>
+        {order.certificateKopecks > 0 && (
+          <div>
+            <dt>Оплачено сертификатом</dt>
+            <dd>−{formatRub(order.certificateKopecks)}</dd>
+          </div>
+        )}
         {order.bonusKopecks > 0 && (
           <div>
             <dt>Оплачено бонусами</dt>

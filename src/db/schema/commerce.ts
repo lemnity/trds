@@ -97,7 +97,8 @@ export const commerceInventory = pgTable(
 /**
  * Заказ. `customer_id` пуст у гостя (покупка только по почте). Статус меняет только
  * state-machine `transition` (`@/modules/checkout`) условным UPDATE `WHERE status = <из>`.
- * Сумма: к оплате деньгами = билеты − бонусы + сервисный сбор (как `applyBonus`).
+ * Сумма: к оплате деньгами = билеты − сертификат − бонусы + сервисный сбор (как `applyPayment`).
+ * Сертификат — предоплата покупателя (отдельный счёт), бонусы — скидка программы лояльности.
  */
 export const commerceOrders = pgTable(
   'commerce_orders',
@@ -110,6 +111,8 @@ export const commerceOrders = pgTable(
     status: text('status', { enum: ORDER_STATUSES }).notNull(),
     grossKopecks: bigint('gross_kopecks', { mode: 'number' }).notNull(),
     bonusKopecks: bigint('bonus_kopecks', { mode: 'number' }).notNull(),
+    /** Оплачено подарочным сертификатом (только за билеты; сбор — деньгами). */
+    certificateKopecks: bigint('certificate_kopecks', { mode: 'number' }).notNull().default(0),
     feeKopecks: bigint('fee_kopecks', { mode: 'number' }).notNull(),
     cashKopecks: bigint('cash_kopecks', { mode: 'number' }).notNull(),
     currency: text('currency').notNull().default('RUB'),
@@ -136,12 +139,15 @@ export const commerceOrders = pgTable(
       .where(sql`${t.providerPaymentId} IS NOT NULL`),
     check(
       'commerce_orders_amounts_nonneg',
-      sql`${t.grossKopecks} >= 0 AND ${t.bonusKopecks} >= 0 AND ${t.feeKopecks} >= 0 AND ${t.cashKopecks} >= 0`,
+      sql`${t.grossKopecks} >= 0 AND ${t.bonusKopecks} >= 0 AND ${t.certificateKopecks} >= 0 AND ${t.feeKopecks} >= 0 AND ${t.cashKopecks} >= 0`,
     ),
-    check('commerce_orders_bonus_within_gross', sql`${t.bonusKopecks} <= ${t.grossKopecks}`),
+    check(
+      'commerce_orders_bonus_within_gross',
+      sql`${t.bonusKopecks} + ${t.certificateKopecks} <= ${t.grossKopecks}`,
+    ),
     check(
       'commerce_orders_cash_formula',
-      sql`${t.cashKopecks} = ${t.grossKopecks} - ${t.bonusKopecks} + ${t.feeKopecks}`,
+      sql`${t.cashKopecks} = ${t.grossKopecks} - ${t.bonusKopecks} - ${t.certificateKopecks} + ${t.feeKopecks}`,
     ),
     check('commerce_orders_currency', sql`${t.currency} = 'RUB'`),
     check(
@@ -232,6 +238,9 @@ export const commerceOrderItems = pgTable(
     quantity: integer('quantity').notNull(),
     lineGrossKopecks: bigint('line_gross_kopecks', { mode: 'number' }).notNull(),
     lineBonusKopecks: bigint('line_bonus_kopecks', { mode: 'number' }).notNull(),
+    lineCertificateKopecks: bigint('line_certificate_kopecks', { mode: 'number' })
+      .notNull()
+      .default(0),
     lineCashKopecks: bigint('line_cash_kopecks', { mode: 'number' }).notNull(),
     lineFeeKopecks: bigint('line_fee_kopecks', { mode: 'number' }).notNull(),
   },
@@ -253,7 +262,7 @@ export const commerceOrderItems = pgTable(
     check('commerce_order_items_seat_single', sql`${t.seatId} IS NULL OR ${t.quantity} = 1`),
     check(
       'commerce_order_items_amounts',
-      sql`${t.unitPriceKopecks} >= 0 AND ${t.lineBonusKopecks} >= 0 AND ${t.lineFeeKopecks} >= 0`,
+      sql`${t.unitPriceKopecks} >= 0 AND ${t.lineBonusKopecks} >= 0 AND ${t.lineCertificateKopecks} >= 0 AND ${t.lineFeeKopecks} >= 0`,
     ),
     check(
       'commerce_order_items_gross',
@@ -261,7 +270,7 @@ export const commerceOrderItems = pgTable(
     ),
     check(
       'commerce_order_items_cash',
-      sql`${t.lineBonusKopecks} <= ${t.lineGrossKopecks} AND ${t.lineCashKopecks} = ${t.lineGrossKopecks} - ${t.lineBonusKopecks}`,
+      sql`${t.lineBonusKopecks} + ${t.lineCertificateKopecks} <= ${t.lineGrossKopecks} AND ${t.lineCashKopecks} = ${t.lineGrossKopecks} - ${t.lineBonusKopecks} - ${t.lineCertificateKopecks}`,
     ),
   ],
 )
@@ -291,6 +300,7 @@ export const commerceTickets = pgTable(
     status: text('status', { enum: TICKET_STATUSES }).notNull(),
     priceKopecks: bigint('price_kopecks', { mode: 'number' }).notNull(),
     bonusKopecks: bigint('bonus_kopecks', { mode: 'number' }).notNull(),
+    certificateKopecks: bigint('certificate_kopecks', { mode: 'number' }).notNull().default(0),
     cashKopecks: bigint('cash_kopecks', { mode: 'number' }).notNull(),
     feeKopecks: bigint('fee_kopecks', { mode: 'number' }).notNull(),
     issuedAt: timestamp('issued_at', { withTimezone: true }).notNull(),
@@ -309,7 +319,7 @@ export const commerceTickets = pgTable(
     }),
     check(
       'commerce_tickets_amounts',
-      sql`${t.priceKopecks} >= 0 AND ${t.bonusKopecks} >= 0 AND ${t.feeKopecks} >= 0 AND ${t.bonusKopecks} <= ${t.priceKopecks} AND ${t.cashKopecks} = ${t.priceKopecks} - ${t.bonusKopecks}`,
+      sql`${t.priceKopecks} >= 0 AND ${t.bonusKopecks} >= 0 AND ${t.certificateKopecks} >= 0 AND ${t.feeKopecks} >= 0 AND ${t.bonusKopecks} + ${t.certificateKopecks} <= ${t.priceKopecks} AND ${t.cashKopecks} = ${t.priceKopecks} - ${t.bonusKopecks} - ${t.certificateKopecks}`,
     ),
     check(
       'commerce_tickets_refunded_shape',
@@ -366,6 +376,8 @@ export const commerceRefunds = pgTable(
     kind: text('kind', { enum: REFUND_KINDS }).notNull().default('customer'),
     cashKopecks: bigint('cash_kopecks', { mode: 'number' }).notNull(),
     bonusKopecks: bigint('bonus_kopecks', { mode: 'number' }).notNull(),
+    /** Оплаченное сертификатом — вернётся на остаток сертификата, не на карту. */
+    certificateKopecks: bigint('certificate_kopecks', { mode: 'number' }).notNull().default(0),
     feeKopecks: bigint('fee_kopecks', { mode: 'number' }).notNull(),
     bonusReversalKopecks: bigint('bonus_reversal_kopecks', { mode: 'number' }).notNull().default(0),
     idempotencyKey: text('idempotency_key').notNull().unique(),
@@ -397,7 +409,7 @@ export const commerceRefunds = pgTable(
       .where(sql`${t.providerRefundId} IS NOT NULL`),
     check(
       'commerce_refunds_amounts',
-      sql`${t.cashKopecks} >= 0 AND ${t.bonusKopecks} >= 0 AND ${t.feeKopecks} >= 0 AND ${t.feeKopecks} <= ${t.cashKopecks} AND ${t.bonusReversalKopecks} >= 0`,
+      sql`${t.cashKopecks} >= 0 AND ${t.bonusKopecks} >= 0 AND ${t.certificateKopecks} >= 0 AND ${t.feeKopecks} >= 0 AND ${t.feeKopecks} <= ${t.cashKopecks} AND ${t.bonusReversalKopecks} >= 0`,
     ),
     check('commerce_refunds_attempts_nonneg', sql`${t.attempts} >= 0`),
     check(
@@ -422,6 +434,7 @@ export const commerceRefundTickets = pgTable(
       .references(() => commerceTickets.id, { onDelete: 'restrict' }),
     cashKopecks: bigint('cash_kopecks', { mode: 'number' }).notNull(),
     bonusKopecks: bigint('bonus_kopecks', { mode: 'number' }).notNull(),
+    certificateKopecks: bigint('certificate_kopecks', { mode: 'number' }).notNull().default(0),
     feeKopecks: bigint('fee_kopecks', { mode: 'number' }).notNull(),
     voidedAt: timestamp('voided_at', { withTimezone: true }),
   },
@@ -432,7 +445,7 @@ export const commerceRefundTickets = pgTable(
       .where(sql`${t.voidedAt} IS NULL`),
     check(
       'commerce_refund_tickets_amounts',
-      sql`${t.cashKopecks} >= 0 AND ${t.bonusKopecks} >= 0 AND ${t.feeKopecks} >= 0`,
+      sql`${t.cashKopecks} >= 0 AND ${t.bonusKopecks} >= 0 AND ${t.certificateKopecks} >= 0 AND ${t.feeKopecks} >= 0`,
     ),
   ],
 )

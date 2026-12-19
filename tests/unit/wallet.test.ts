@@ -89,33 +89,42 @@ describe('certificates', () => {
     ).rejects.toThrow(RangeError)
   })
 
-  it('activates: credits the nominal as a 1-year lot, no extra accrual', async () => {
+  it('activates: the nominal becomes a separate certificate balance (not bonuses) for a year', async () => {
     const { wallet, store } = setup()
     const { code } = await issueOne(wallet)
     // Ввод без дефисов, в нижнем регистре и без префикса тоже принимается.
     const typed = code.replace('TRDS-', '').replaceAll('-', ' ').toLowerCase()
     const result = await wallet.activateCertificate('alice', typed, NOW)
+    const year = new Date(NOW.getTime() + 365 * 86_400_000)
     expect(result).toEqual({
       ok: true,
       amountKopecks: 300_000,
-      expiresAt: bonusExpiresAt(NOW),
+      expiresAt: year,
       balanceKopecks: 300_000,
     })
-    const { ledger, certificates } = store.dump()
-    expect(ledger).toHaveLength(1)
-    expect(ledger[0]).toMatchObject({ kind: 'certificate', amountKopecks: 300_000 })
-    expect(ledger.some((e) => e.kind === 'purchase')).toBe(false)
-    expect(certificates[0]).toMatchObject({ status: 'activated', activatedByCustomer: 'alice' })
+    const { ledger, certificates, certificateMoves } = store.dump()
+    // Ни бонусного лота, ни начисления: сертификат — отдельный счёт.
+    expect(ledger).toHaveLength(0)
+    expect(certificates[0]).toMatchObject({
+      status: 'activated',
+      activatedByCustomer: 'alice',
+      remainingKopecks: 300_000,
+      usableUntil: year,
+    })
+    expect(certificateMoves).toMatchObject([{ kind: 'activate', balanceAfterKopecks: 300_000 }])
 
     const summary = await wallet.summary('alice', NOW)
-    expect(summary.balanceKopecks).toBe(300_000)
+    expect(summary.balanceKopecks).toBe(0)
+    expect(summary.certificateBalanceKopecks).toBe(300_000)
     expect(summary.certificates).toEqual([
       {
         serial: 'С-000001',
         last4: code.slice(-4),
         amountKopecks: 300_000,
+        remainingKopecks: 300_000,
         activatedAt: NOW,
-        expiresAt: bonusExpiresAt(NOW),
+        usableUntil: year,
+        expired: false,
       },
     ])
   })
@@ -183,7 +192,9 @@ describe('certificates', () => {
       ok: false,
       error: 'NOT_AVAILABLE',
     })
-    expect(store.dump().ledger.filter((e) => e.kind === 'certificate')).toHaveLength(1)
+    expect(store.dump().certificateMoves.filter((m) => m.kind === 'activate')).toHaveLength(1)
+    const winner = ['alice', 'alice', 'bob', 'carol'][results.findIndex((r) => r.ok)]!
+    expect(await wallet.certificateBalance(winner, NOW)).toBe(300_000)
   })
 })
 

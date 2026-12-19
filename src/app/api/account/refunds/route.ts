@@ -33,6 +33,7 @@ const view = (r: RefundSummary) => ({
   ticketNumbers: r.ticketNumbers,
   cashKopecks: r.cashKopecks,
   bonusKopecks: r.bonusKopecks,
+  certificateKopecks: r.certificateKopecks,
   feeKopecks: r.feeKopecks,
   createdAt: r.createdAt.toISOString(),
   completedAt: r.completedAt?.toISOString() ?? null,

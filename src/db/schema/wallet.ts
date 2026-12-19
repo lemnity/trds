@@ -97,6 +97,12 @@ export const walletSpendAllocations = pgTable(
 /**
  * Подарочные сертификаты. Полный номер не хранится: только HMAC-хеш канонической формы
  * и последние 4 символа. Активация — один условный переход issued → activated.
+ *
+ * Сертификат — отдельный счёт, не бонусы (пункт 13 юридического аудита): деньги за него —
+ * предоплата покупателя. Остаток (`remaining_kopecks`) живёт в строке сертификата, а не в журнале
+ * бонусов: он не сгорает по сроку бонусов и при удалении кабинета остаётся за кодом сертификата
+ * (сертификат снова `issued` без покупателя, `detached_at` — когда отвязан), чтобы владелец мог
+ * активировать его на новый кабинет. Движения остатка — `wallet_certificate_moves`.
  */
 export const walletCertificates = pgTable(
   'wallet_certificates',
@@ -108,8 +114,17 @@ export const walletCertificates = pgTable(
     last4: text('last4').notNull(),
     amountKopecks: bigint('amount_kopecks', { mode: 'number' }).notNull(),
     status: text('status', { enum: ['issued', 'activated', 'annulled'] }).notNull(),
-    /** Срок активации; null — бессрочно (театр ещё не решил, PRD §11 п.5). */
+    /**
+     * Срок действия, указанный в самом сертификате: до него можно активировать и платить.
+     * null — срок считается от активации (CERTIFICATE_RULES.lifetimeDays, `usable_until`).
+     */
     validUntil: timestamp('valid_until', { withTimezone: true }),
+    /** Остаток, которым можно платить за билеты. При выпуске — номинал. */
+    remainingKopecks: bigint('remaining_kopecks', { mode: 'number' }).notNull(),
+    /** До какого момента остатком можно платить; ставится при первой активации и не меняется. */
+    usableUntil: timestamp('usable_until', { withTimezone: true }),
+    /** Когда сертификат отвязан от удалённого кабинета (остаток сохранён за кодом). */
+    detachedAt: timestamp('detached_at', { withTimezone: true }),
     issuedBy: text('issued_by').notNull(),
     comment: text('comment'),
     activatedByCustomer: uuid('activated_by_customer').references(() => customers.id, {
@@ -122,9 +137,51 @@ export const walletCertificates = pgTable(
     index('wallet_certificates_customer_idx').on(t.activatedByCustomer),
     check('wallet_certificates_amount_positive', sql`${t.amountKopecks} > 0`),
     check(
+      'wallet_certificates_remaining',
+      sql`${t.remainingKopecks} >= 0 AND ${t.remainingKopecks} <= ${t.amountKopecks}`,
+    ),
+    check(
       'wallet_certificates_activation_shape',
       sql`(${t.status} = 'activated') = (${t.activatedByCustomer} IS NOT NULL AND ${t.activatedAt} IS NOT NULL)`,
     ),
+  ],
+)
+
+const CERTIFICATE_MOVE_KINDS = ['activate', 'spend', 'release', 'refund', 'detach'] as const
+
+/**
+ * Движения остатка сертификата — только добавление: активация (на чей кабинет), оплата заказа,
+ * компенсация несостоявшегося заказа, возврат доли билета на сертификат, отвязка при удалении
+ * кабинета. `amount_kopecks` со знаком (оплата < 0; компенсация и возврат > 0; активация
+ * и отвязка — 0), `balance_after_kopecks` — остаток после движения.
+ */
+export const walletCertificateMoves = pgTable(
+  'wallet_certificate_moves',
+  {
+    id: uuid('id').primaryKey(),
+    certificateId: uuid('certificate_id')
+      .notNull()
+      .references(() => walletCertificates.id, { onDelete: 'restrict' }),
+    /** Чей кабинет (обезличенный после удаления остаётся тем же id). */
+    customerId: uuid('customer_id').references(() => customers.id, { onDelete: 'restrict' }),
+    kind: text('kind', { enum: CERTIFICATE_MOVE_KINDS }).notNull(),
+    amountKopecks: bigint('amount_kopecks', { mode: 'number' }).notNull(),
+    balanceAfterKopecks: bigint('balance_after_kopecks', { mode: 'number' }).notNull(),
+    /** Заказ (`<orderId>` или `<orderId>:late`) или id возврата. */
+    sourceRef: text('source_ref'),
+    /** Исходное списание (для компенсации и возврата). */
+    relatedMoveId: uuid('related_move_id').references((): AnyPgColumn => walletCertificateMoves.id),
+    idempotencyKey: text('idempotency_key').notNull().unique(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    index('wallet_certificate_moves_certificate_idx').on(t.certificateId, t.createdAt),
+    index('wallet_certificate_moves_source_idx').on(t.sourceRef),
+    check(
+      'wallet_certificate_moves_sign',
+      sql`CASE ${t.kind} WHEN 'spend' THEN ${t.amountKopecks} < 0 WHEN 'release' THEN ${t.amountKopecks} > 0 WHEN 'refund' THEN ${t.amountKopecks} > 0 ELSE ${t.amountKopecks} = 0 END`,
+    ),
+    check('wallet_certificate_moves_balance', sql`${t.balanceAfterKopecks} >= 0`),
   ],
 )
 
@@ -168,6 +225,7 @@ export const walletTables = {
   wallet_ledger: walletLedger,
   wallet_spend_allocations: walletSpendAllocations,
   wallet_certificates: walletCertificates,
+  wallet_certificate_moves: walletCertificateMoves,
   wallet_referral_codes: walletReferralCodes,
   wallet_referrals: walletReferrals,
 }

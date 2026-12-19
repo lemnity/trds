@@ -55,6 +55,8 @@ export type OrderRecord = {
   status: OrderStatus
   grossKopecks: number
   bonusKopecks: number
+  /** Оплачено подарочным сертификатом. */
+  certificateKopecks: number
   feeKopecks: number
   cashKopecks: number
   reviewReason: string | null
@@ -71,6 +73,8 @@ export type RefundNotice = {
   status: string
   cashKopecks: number
   bonusKopecks: number
+  /** Вернётся на остаток сертификата. */
+  certificateKopecks: number
   feeKopecks: number
   order: Pick<OrderNotice, 'id' | 'number' | 'email'>
   ticketNumbers: string[]

@@ -26,8 +26,9 @@ const ERRORS = {
 } as const
 
 /**
- * POST /api/loyalty/certificates/activate — зачислить номинал сертификата на бонусный баланс.
- * 200 `{ ok, amountKopecks, expiresAt, balanceKopecks }`; ошибки `{ code, message, correlationId }`:
+ * POST /api/loyalty/certificates/activate — привязать сертификат к кабинету: его остаток (не бонусы)
+ * можно тратить на билеты до `expiresAt`. 200 `{ ok, amountKopecks, expiresAt, balanceKopecks }`
+ * (`balanceKopecks` — остаток всех сертификатов); ошибки `{ code, message, correlationId }`:
  * 400 `invalid_format | checksum`; 422 `not_available`; 401; 403; 429 `rate_limited`; 503.
  */
 export const POST = guarded('loyalty.certificate_activate', async (req: NextRequest, ctx) => {
