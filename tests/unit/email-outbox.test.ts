@@ -528,6 +528,28 @@ describe('SMTP adapter and configuration', () => {
     ])
   })
 
+  it('drops Reply-To when it is the recipient itself (theatre notifications)', async () => {
+    const calls: Record<string, unknown>[] = []
+    const provider = createSmtpProvider(
+      {
+        provider: 'smtp',
+        host: 'smtp.example.org',
+        port: 587,
+        secure: false,
+        requireTls: true,
+        user: 'u',
+        password: 'p',
+        from: 'TURDUS <no-reply@teatrturdus.ru>',
+        replyTo: 'Театр TURDUS <Theatre@Example.ru>',
+      },
+      { sendMail: async (o) => void calls.push(o) },
+    )
+    await provider.send({ to: 'theatre@example.ru', subject: 's', text: 't' })
+    await provider.send({ to: 'guest@example.com', subject: 's', text: 't' })
+    expect(calls[0]).not.toHaveProperty('replyTo')
+    expect(calls[1]!.replyTo).toBe('Театр TURDUS <Theatre@Example.ru>')
+  })
+
   it('parses env: smtp requires host and from; dev only in development; TLS required off-localhost', () => {
     expect(emailConfigFromEnv({}, { dev: true })).toEqual({ provider: 'dev' })
     expect(emailConfigFromEnv({}, { dev: false })).toEqual({
