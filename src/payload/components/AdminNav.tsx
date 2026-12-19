@@ -72,6 +72,7 @@ const MENU: { label: string; items: Item[] }[] = [
     items: [
       { label: 'Настройки сайта', global: 'site-settings' },
       { label: 'Сотрудники', collection: 'admin-users' },
+      { label: 'Журнал действий', view: 'audit-log', roles: ['admin'] },
       { label: 'Второй фактор', view: 'mfa' },
     ],
   },

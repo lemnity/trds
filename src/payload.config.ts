@@ -18,6 +18,7 @@ import { AdminUsers } from './payload/collections/AdminUsers'
 import { refundEndpoints } from './payload/components/refunds/endpoints'
 import { refundClaimEndpoints } from './payload/components/refunds/claimEndpoints'
 import { accountDeletionEndpoints } from './payload/endpoints/account-deletions'
+import { auditLogEndpoints } from './payload/endpoints/audit-log'
 import { certificateEndpoints } from './payload/endpoints/certificates'
 import { leadEndpoints } from './payload/endpoints/leads'
 import { SiteSettings } from './payload/globals/SiteSettings'
@@ -76,6 +77,12 @@ const config = buildConfig({
           path: '/account-deletions',
           meta: { title: 'Удаление кабинетов' },
         },
+        // Журнал действий (commerce_audit_log): только чтение, только администратор театра.
+        auditLog: {
+          Component: '/payload/components/audit/AuditLogView#AuditLogView',
+          path: '/audit-log',
+          meta: { title: 'Журнал действий' },
+        },
         // Возвраты (T-053): кассир и администратор.
         refunds: {
           Component: '/payload/components/refunds/RefundsView#RefundsView',
@@ -91,6 +98,7 @@ const config = buildConfig({
     ...leadEndpoints(),
     ...certificateEndpoints(),
     ...accountDeletionEndpoints(),
+    ...auditLogEndpoints(),
     ...refundEndpoints(),
     ...refundClaimEndpoints(),
   ],
