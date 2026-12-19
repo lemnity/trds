@@ -34,7 +34,9 @@ const Chevron = ({ dir }: { dir: 'left' | 'right' }) => (
  * «Ближайшие спектакли» — бесконечная лента вбок без автопрокрутки: листается стрелками
  * и свайпом. Список выводится трижды; после прокрутки позиция незаметно возвращается в
  * среднюю копию, поэтому края у ленты нет. Боковые копии скрыты от экранных дикторов
- * и клавиатуры (aria-hidden + inert).
+ * (aria-hidden) и клавиатуры (ссылки с tabIndex -1), но кликаются: они видны на экране,
+ * когда спектаклей меньше, чем помещается в ширину, и после листания. inert здесь нельзя —
+ * он отключает и клики мышью.
  */
 type Props = {
   /** Все предстоящие показы по возрастанию даты; лента берёт ближайший показ каждого спектакля. */
@@ -151,11 +153,10 @@ export function UpcomingRail({ items, title, more, headClassName }: Props) {
               ref={copy === 0 ? middleRef : undefined}
               className={styles.list}
               aria-hidden={copy !== 0 || undefined}
-              inert={copy !== 0 || undefined}
             >
               {shows.map(({ item, posterUrl }) => (
                 <li key={item.id} className={styles.item}>
-                  <ShowCard item={item} posterUrl={posterUrl} />
+                  <ShowCard item={item} posterUrl={posterUrl} duplicate={copy !== 0} />
                 </li>
               ))}
             </ul>
