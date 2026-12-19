@@ -413,6 +413,34 @@ describe('order.paid email over the real order flow', () => {
 })
 
 describe('email templates', () => {
+  it('ticket carries the organizer requisites and its own price (Minculture order 702)', () => {
+    const mail = ticketsEmail({
+      orderNumber: 'TRD-1',
+      tickets: [
+        {
+          number: 'TRD-1-01',
+          showTitle: 'Таро',
+          when: '4 января',
+          venue: { title: 'Бар', address: 'ул. Ленина, 1' },
+          category: 'Стандарт',
+          seat: null,
+          priceKopecks: 250_000,
+          qrPng: Buffer.from('png'),
+          qrLink: 'https://teatrturdus.ru/q/1',
+        },
+      ],
+      amounts: { grossKopecks: 250_000, bonusKopecks: 0, feeKopecks: 0, cashKopecks: 250_000 },
+      accountUrl: 'https://teatrturdus.ru/account',
+    })
+    for (const body of [mail.html, mail.text.replace(/[\u00a0\u202f]/g, ' ')]) {
+      expect(body).toContain('ИП Аксёнов Артём Александрович')
+      expect(body).toContain('660402643447')
+      expect(body).toContain('319665800081898')
+      expect(body).toContain('Березовский')
+    }
+    expect(mail.text.replace(/[\u00a0\u202f]/g, ' ')).toContain('Цена: 2 500 ₽')
+  })
+
   it('escapes HTML in every interpolated value', () => {
     const mail = ticketsEmail({
       orderNumber: 'TRD-<b>',
@@ -424,6 +452,7 @@ describe('email templates', () => {
           venue: { title: 'A & B', address: '"ул."' },
           category: 'Входной',
           seat: null,
+          priceKopecks: 150_000,
           qrPng: Buffer.from('png'),
           qrLink: 'javascript:alert(1)',
         },

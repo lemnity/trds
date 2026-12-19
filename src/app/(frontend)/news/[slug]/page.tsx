@@ -5,11 +5,12 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 
+import { VideoEmbed } from '@/components/news/VideoEmbed'
 import { JsonLd } from '@/components/site/JsonLd'
 import { PageCrumbs } from '@/components/ui/PageCrumbs'
 import { pageOpenGraph, SITE_URL } from '@/lib/site'
 import { breadcrumbsJsonLd, newsArticleJsonLd } from '@/modules/structured-data'
-import { videoEmbedUrl } from '@/modules/content'
+import { foreignVideoService, videoEmbedUrl } from '@/modules/content'
 import { getSiteContent, staticExportOnly, staticSiteContent } from '@/app/(frontend)/site-data'
 
 import head from '../../page-head.module.css'
@@ -69,15 +70,13 @@ const converters: JSXConvertersFunction = ({ defaultConverters }) => ({
       if (!src) return null
       return (
         <figure className={styles.embed}>
-          <div className={styles.embedFrame}>
-            <iframe
-              src={src}
-              title={node.fields.caption || 'Видео'}
-              loading="lazy"
-              allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
-              allowFullScreen
-            />
-          </div>
+          <VideoEmbed
+            src={src}
+            title={node.fields.caption || 'Видео'}
+            foreignService={foreignVideoService(src)}
+            frameClassName={styles.embedFrame}
+            consentClassName={styles.embedConsent}
+          />
           {node.fields.caption && <figcaption>{node.fields.caption}</figcaption>}
         </figure>
       )
