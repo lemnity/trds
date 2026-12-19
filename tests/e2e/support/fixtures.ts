@@ -31,7 +31,7 @@ export const test = base.extend<Options>({
   baseURL: async ({}, provide) => provide(baseUrl()),
   extraHTTPHeaders: async ({}, provide) => provide({ 'x-forwarded-for': randomIp() }),
   context: async ({ context, consent }, provide) => {
-    // Ключ — BETA_SEEN_KEY в src/components/site/BetaNotice.tsx (полоса до закрытия в сессии).
+    // Ключ — BETA_SEEN_KEY в src/components/site/betaSeen.ts (полоса до закрытия в сессии).
     await context.addInitScript(() => sessionStorage.setItem('turdus:beta-notice-seen', '1'))
     if (consent === 'necessary') {
       // Формат и версия — из модуля согласий сайта, как пишет баннер.
