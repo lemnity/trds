@@ -1,6 +1,6 @@
 'use client'
 
-import { Button, Description, FieldError, Input, Label, TextField } from '@heroui/react'
+import { Button, Checkbox, Description, FieldError, Input, Label, TextField } from '@heroui/react'
 import Link from 'next/link'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 
@@ -11,12 +11,21 @@ import { LOYALTY_RULES, type BonusApplication } from '@/modules/loyalty'
 
 import styles from './Checkout.module.css'
 
-/** Бонусный счёт зрителя для корзины. Баланс — только подсказка: списание пересчитает сервер. */
+/**
+ * Бонусный счёт и остаток подарочных сертификатов зрителя для корзины (это разные счета).
+ * Балансы — только подсказка: списание пересчитает сервер.
+ */
 export type BonusAccount =
   | { status: 'guest' }
   | { status: 'loading' }
   | { status: 'unavailable' }
-  | { status: 'ready'; balanceKopecks: number; demo: boolean }
+  | { status: 'ready'; balanceKopecks: number; certificateBalanceKopecks: number; demo: boolean }
+
+const kopecksOf = (data: unknown, key: string) => {
+  const value =
+    data && typeof data === 'object' && key in data ? (data as Record<string, unknown>)[key] : null
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null
+}
 
 // Тот же ключ, что у кабинета на превью; формат — `{"balanceKopecks": N}`.
 const DEMO_KEY = 'turdus:demo-loyalty'
@@ -44,10 +53,15 @@ const loadSummary = async (signal: AbortSignal): Promise<BonusAccount> => {
   if (res.status === 401) return { status: 'guest' }
   if (!res.ok) return { status: 'unavailable' }
   const data: unknown = await res.json()
-  const balance =
-    data && typeof data === 'object' && 'balanceKopecks' in data ? data.balanceKopecks : null
-  return typeof balance === 'number' && Number.isSafeInteger(balance) && balance >= 0
-    ? { status: 'ready', balanceKopecks: balance, demo: false }
+  const balance = kopecksOf(data, 'balanceKopecks')
+  return balance !== null
+    ? {
+        status: 'ready',
+        balanceKopecks: balance,
+        // Старый ответ без поля — сертификатов нет.
+        certificateBalanceKopecks: kopecksOf(data, 'certificateBalanceKopecks') ?? 0,
+        demo: false,
+      }
     : { status: 'unavailable' }
 }
 
@@ -84,7 +98,13 @@ export function useBonusAccount(): BonusAccount {
   }, [email])
 
   if (!session) return { status: 'guest' }
-  if (demo) return { status: 'ready', balanceKopecks: parseDemoBalance(demoRaw), demo: true }
+  if (demo)
+    return {
+      status: 'ready',
+      balanceKopecks: parseDemoBalance(demoRaw),
+      certificateBalanceKopecks: parseDemoBalance(demoRaw, 'certificateBalanceKopecks'),
+      demo: true,
+    }
   return loaded?.email === email ? loaded.account : { status: 'loading' }
 }
 
@@ -204,6 +224,49 @@ export function CheckoutBonus({
           Не списывать
         </Button>
       </div>
+    </section>
+  )
+}
+
+type CertificateProps = {
+  account: BonusAccount
+  /** Оплата сертификатом из `applyPayment`. */
+  certificate: { spentKopecks: number; maxKopecks: number }
+  isSelected: boolean
+  onChange: (value: boolean) => void
+}
+
+/**
+ * «Подарочный сертификат» в корзине — отдельно от бонусов: сертификат — деньги покупателя,
+ * им можно оплатить до 100% стоимости билетов (сервисный сбор — деньгами). Остаток после
+ * покупки остаётся на сертификате для следующих билетов. Блок есть, только если остаток есть.
+ */
+export function CheckoutCertificate({
+  account,
+  certificate,
+  isSelected,
+  onChange,
+}: CertificateProps) {
+  if (account.status !== 'ready' || account.certificateBalanceKopecks === 0) return null
+  const left = account.certificateBalanceKopecks - certificate.spentKopecks
+  return (
+    <section className={styles.bonus} aria-labelledby="checkout-certificate-title">
+      <h2 id="checkout-certificate-title" className={styles.bonusTitle}>
+        Подарочный сертификат {account.demo && <span className={styles.bonusDemo}>Демо</span>}
+      </h2>
+      <Checkbox isSelected={isSelected} onChange={onChange} className={styles.check}>
+        <Checkbox.Content>
+          <Checkbox.Control>
+            <Checkbox.Indicator />
+          </Checkbox.Control>
+          <Label>Оплатить сертификатом {formatRub(certificate.maxKopecks)}</Label>
+        </Checkbox.Content>
+      </Checkbox>
+      <p className={styles.bonusHint}>
+        Остаток сертификатов {formatRub(account.certificateBalanceKopecks)} · можно оплатить до 100%
+        стоимости билетов, сервисный сбор — картой или СБП.
+        {isSelected && left > 0 && ` После покупки останется ${formatRub(left)}.`}
+      </p>
     </section>
   )
 }

@@ -8,7 +8,7 @@ import {
   type Unavailable,
 } from '@/modules/inventory/inventory'
 import type { CommerceStore, OrderRow } from '@/modules/inventory/store'
-import { applyBonus } from '@/modules/loyalty'
+import { applyPayment } from '@/modules/loyalty'
 import { reversalShare } from '@/modules/refunds/amounts'
 import {
   PaymentProviderError,
@@ -30,10 +30,13 @@ import type { OrderLineSnapshot, OrderService, PaymentCheck, PlaceOrderLine } fr
  * Склеивает заказ (`OrderService`), кошелёк и `PaymentProvider`, не держа DB-транзакцию во время
  * обращения к банку:
  *
- *   оформление: выбор → цены показа → applyBonus → placeOrder (заказ + бронь) → spend бонусов
+ *   оформление: выбор → цены показа → applyPayment (сертификат → бонусы → деньги) → placeOrder
+ *   (заказ + бронь) → оплата сертификатом (`certificate-spend:<orderId>:…`) и списание бонусов
  *   (`spend:<orderId>`) → createPayment (`payment:<orderId>`) → attachPayment → адрес банка;
  *   оплата: уведомление/сверка → getPayment у банка (сумма, валюта, заказ) → confirmPayment →
- *   начисление 3% и «Приведи друга»; несостоявшийся заказ → компенсация списания бонусов.
+ *   начисление 3% и «Приведи друга»; несостоявшийся заказ → компенсация списания бонусов
+ *   и оплаты сертификатом. Заказ, целиком оплаченный сертификатом и бонусами (денег 0 ₽),
+ *   подтверждается без банка (провайдер `wallet`).
  *
  * Все шаги идемпотентны по своим ключам, поэтому повтор запроса, дубль webhook и повторный
  * проход worker безопасны; потерянный шаг (падение процесса между ними) доделывает `reconcile`.
@@ -51,8 +54,20 @@ const CLIENT_KEY = /^[A-Za-z0-9-]{16,100}$/
 
 export type PurchaseWallet = Pick<
   WalletService,
-  'balance' | 'spend' | 'releaseSpend' | 'spendStatus' | 'accrue' | 'qualifyReferral'
+  | 'balance'
+  | 'spend'
+  | 'releaseSpend'
+  | 'spendStatus'
+  | 'accrue'
+  | 'qualifyReferral'
+  | 'certificateBalance'
+  | 'spendCertificates'
+  | 'releaseCertificateSpend'
+  | 'certificateSpendStatus'
 >
+
+/** «Провайдер» заказа без денежной части: оплачен целиком сертификатом и бонусами. */
+export const WALLET_PAYMENT_PROVIDER = 'wallet'
 
 type Deps = {
   orders: OrderService
@@ -88,6 +103,8 @@ export type CheckoutInput = {
   customerId: string | null
   /** Пожелание зрителя; сервер ограничит его правилом 30% и балансом. */
   requestedBonusKopecks: number
+  /** Сколько зритель хочет оплатить сертификатом; сервер ограничит остатком и стоимостью билетов. */
+  requestedCertificateKopecks?: number
   method: PaymentMethodHint
   /** Адрес сайта для возврата из банка. */
   siteOrigin: string
@@ -103,6 +120,8 @@ export type CheckoutError =
   | 'IDEMPOTENCY_CONFLICT'
   | 'ORDER_CLOSED'
   | 'BONUS_CHANGED'
+  /** Остаток сертификата изменился (потрачен в другом заказе, истёк срок) — оформить заново. */
+  | 'CERTIFICATE_CHANGED'
   /** Банк отказал окончательно: заказ отменён, бронь и бонусы возвращены. */
   | 'PAYMENT_FAILED'
   /** Исход неизвестен (таймаут): повторить с тем же ключом — второго платежа не будет. */
@@ -294,7 +313,16 @@ export function createPurchaseService({
   }
 
   const releaseBonus = async (order: OrderRow) => {
-    if (!order.customerId || order.bonusKopecks === 0) return
+    if (!order.customerId) return
+    if (order.certificateKopecks > 0) {
+      const back = await wallet.releaseCertificateSpend(order.id, now())
+      if (back.releasedKopecks > 0)
+        log.info('wallet.certificate_released', {
+          orderId: order.id,
+          kopecks: back.releasedKopecks,
+        })
+    }
+    if (order.bonusKopecks === 0) return
     const released = await wallet.releaseSpend(order.id, now())
     if (released.releasedKopecks > 0)
       log.info('wallet.spend_released', {
@@ -346,7 +374,25 @@ export function createPurchaseService({
     if (!order.customerId) return
     const at = now()
     // Повторное списание при поздней оплате — только пока заказ не возвращали: возврат уже
-    // рассчитал бонусы по фактическому списанию.
+    // рассчитал бонусы по фактическому списанию. Так же — оплата сертификатом.
+    if (order.status === 'PAID' && order.certificateKopecks > 0) {
+      const state = await wallet.certificateSpendStatus(order.id)
+      if (state !== 'spent') {
+        const ref = state === 'released' ? `${order.id}:late` : order.id
+        const spent = await wallet.spendCertificates(
+          order.customerId,
+          order.certificateKopecks,
+          ref,
+          at,
+        )
+        if (!spent.ok)
+          log.alert(ALERTS.paymentReview, {
+            orderId: order.id,
+            reason: 'CERTIFICATE_SHORTFALL',
+            error: spent.error,
+          })
+      }
+    }
     if (order.status === 'PAID' && order.bonusKopecks > 0) {
       const state = await wallet.spendStatus(order.id)
       if (state !== 'spent') {
@@ -362,9 +408,10 @@ export function createPurchaseService({
     }
     // Возвраты читаются всегда (под блокировкой покупателя в кошельке): статус мог смениться
     // между чтением заказа и начислением.
+    // База начисления — деньги за билеты: без бонусов и без оплаченного сертификатом (accrualFor).
     const accrued = await wallet.accrue(
       order.customerId,
-      order.grossKopecks - order.bonusKopecks,
+      order.grossKopecks - order.bonusKopecks - order.certificateKopecks,
       order.id,
       at,
       { earlierRefunds: (accrued) => earlierRefunds(order.id, accrued) },
@@ -480,13 +527,23 @@ export function createPurchaseService({
       if ((lines.placeholder || SERVICE_FEE.placeholder) && !allowPlaceholderPrices)
         return { ok: false, error: 'PRICES_NOT_APPROVED' }
       const fee = SERVICE_FEE.perTicketKopecks * lines.ticketCount
-      const balance = input.customerId ? await wallet.balance(input.customerId, now()) : 0
-      // Бонусы — только у вошедшего зрителя; сумма — applyBonus по балансу из базы.
-      const bonus = applyBonus({
+      const [balance, certificateBalance] = input.customerId
+        ? await Promise.all([
+            wallet.balance(input.customerId, now()),
+            wallet.certificateBalance(input.customerId, now()),
+          ])
+        : [0, 0]
+      // Сертификат и бонусы — только у вошедшего зрителя; суммы — applyPayment по балансам из
+      // базы: сначала сертификат (до 100% билетов), потом бонусы (до 30%), остальное — деньгами.
+      const payment = applyPayment({
         ticketsKopecks: lines.ticketsKopecks,
         feeKopecks: fee,
-        balanceKopecks: balance,
-        requestedKopecks: input.customerId ? input.requestedBonusKopecks : 0,
+        certificateBalanceKopecks: certificateBalance,
+        requestedCertificateKopecks: input.customerId
+          ? (input.requestedCertificateKopecks ?? 0)
+          : 0,
+        bonusBalanceKopecks: balance,
+        requestedBonusKopecks: input.customerId ? input.requestedBonusKopecks : 0,
       })
       await ensureInventory(input.performance)
       const placed = await orders.placeOrder(
@@ -495,7 +552,8 @@ export function createPurchaseService({
           email,
           customerId: input.customerId,
           lines: lines.lines,
-          bonusKopecks: bonus.spentKopecks,
+          bonusKopecks: payment.bonus.spentKopecks,
+          certificateKopecks: payment.certificate.spentKopecks,
           feePerTicketKopecks: SERVICE_FEE.perTicketKopecks,
           holdTtlMs,
           correlationId: input.correlationId,
@@ -529,13 +587,48 @@ export function createPurchaseService({
       return done(order.status)
     }
 
-    // Бонусы списываются до создания платежа: платёж на уменьшенную сумму без списания невозможен.
+    // Сертификат и бонусы списываются до создания платежа: платёж на уменьшенную сумму без
+    // списания невозможен. Сначала сертификат — так же, как в applyPayment.
+    if (order.certificateKopecks > 0 && order.customerId) {
+      const spent = await wallet.spendCertificates(
+        order.customerId,
+        order.certificateKopecks,
+        order.id,
+        now(),
+      )
+      if (!spent.ok) {
+        await cancelWithBonus(order, 'certificate_unavailable', 'customer')
+        return { ok: false, error: 'CERTIFICATE_CHANGED' }
+      }
+    }
     if (order.bonusKopecks > 0 && order.customerId) {
       const spent = await wallet.spend(order.customerId, order.bonusKopecks, order.id, now())
       if (!spent.ok) {
         await cancelWithBonus(order, 'bonus_unavailable', 'customer')
         return { ok: false, error: 'BONUS_CHANGED' }
       }
+    }
+
+    // Денег к оплате нет (всё покрыли сертификат и бонусы; сбор 0) — банк не нужен.
+    if (order.cashKopecks === 0) {
+      const paid = await orders.confirmPayment(
+        {
+          orderId: order.id,
+          provider: WALLET_PAYMENT_PROVIDER,
+          providerPaymentId: `wallet:${order.id}`,
+          amountKopecks: 0,
+          currency: order.currency,
+          actor: 'customer',
+          correlationId: input.correlationId,
+        },
+        now(),
+      )
+      if (!paid.ok) {
+        log.alert(ALERTS.paymentReview, { orderId: order.id, reason: 'WALLET_ONLY_CONFIRM_FAILED' })
+        return { ok: false, error: 'PAYMENT_RETRY' }
+      }
+      await afterPaid(order.id)
+      return done('PAID')
     }
 
     // Банк — вне DB-транзакций: заказ, бронь и списание уже зафиксированы.
@@ -743,7 +836,8 @@ export function createPurchaseService({
       SWEEP_LIMIT,
     )
     for (const order of closed) {
-      if (!order.customerId || order.bonusKopecks === 0) continue
+      if (!order.customerId || (order.bonusKopecks === 0 && order.certificateKopecks === 0))
+        continue
       if (await guard('release', order.id, () => releaseBonus(order))) stats.released++
     }
 

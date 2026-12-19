@@ -22,6 +22,7 @@ import {
 import { getSeatingPlan, seatsOf } from '../../src/modules/seating'
 import type { SalePerformance } from '../../src/modules/shows'
 import { createWalletService, memoryWalletStore } from '../../src/modules/wallet/service'
+import { grantBonuses } from './wallet-fixture'
 
 // Покупка end-to-end на памяти и учебном банке (T-043…T-045, T-061, T-062, rules.md §8).
 const NOW = new Date('2026-11-20T10:00:00Z')
@@ -86,6 +87,7 @@ const setup = ({ provider = true, capacity = 5 } = {}) => {
     opts: {
       customerId?: string | null
       bonus?: number
+      certificate?: number
       quantity?: number
       perf?: SalePerformance
     } = {},
@@ -97,6 +99,7 @@ const setup = ({ provider = true, capacity = 5 } = {}) => {
       email: 'Guest@Example.com',
       customerId: opts.customerId ?? null,
       requestedBonusKopecks: opts.bonus ?? 0,
+      requestedCertificateKopecks: opts.certificate ?? 0,
       method: 'card',
       siteOrigin: ORIGIN,
     })
@@ -109,14 +112,9 @@ const setup = ({ provider = true, capacity = 5 } = {}) => {
       rawBody: n.rawBody,
     })
   }
-  /** Покупатель с бонусами: сертификат на `rubles` ₽. */
+  /** Покупатель с бонусами на `rubles` ₽. */
   const customerWith = async (customerId: string, rubles: number) => {
-    const [cert] = await wallet.issueCertificates(
-      { amountKopecks: rubles * 100, count: 1, issuedBy: 'тест' },
-      now(),
-    )
-    const activated = await wallet.activateCertificate(customerId, cert!.code, now())
-    expect(activated.ok).toBe(true)
+    await grantBonuses(walletStore, customerId, rubles * 100, now())
     return customerId
   }
   const ledger = (kind: string) => walletStore.dump().ledger.filter((e) => e.kind === kind)
@@ -368,6 +366,58 @@ describe('payment confirmation', () => {
     expect((await t.purchase.orderStatus(placed.orderId, { customerId: customer }))!.status).toBe(
       'failed',
     )
+  })
+})
+
+describe('gift certificate in checkout (audit item 13)', () => {
+  const withCertificate = async (
+    t: ReturnType<typeof setup>,
+    customerId: string,
+    rubles: number,
+  ) => {
+    const [cert] = await t.wallet.issueCertificates(
+      { amountKopecks: rubles * 100, count: 1, issuedBy: 'тест' },
+      t.now(),
+    )
+    expect((await t.wallet.activateCertificate(customerId, cert!.code, t.now())).ok).toBe(true)
+    return customerId
+  }
+
+  it('certificate first (up to 100%), then bonuses (30%), then cash; fee is cash', async () => {
+    const t = setup()
+    const customer = await withCertificate(t, await t.customerWith('c-cert', 5000), 1000)
+    const placed = await t.buy('key-cert-00000000001', {
+      customerId: customer,
+      certificate: 10_000_000,
+      bonus: 10_000_000,
+    })
+    if (!placed.ok) throw new Error('checkout failed')
+    const order = (await t.orders.getOrder(placed.orderId))!.order
+    // 2 × 1500 ₽: сертификат 1000 ₽, бонусы 900 ₽ (30% от 3000), деньгами 1100 ₽ + 400 ₽ сбора.
+    expect(order).toMatchObject({ certificateKopecks: 100_000, bonusKopecks: 90_000 })
+    expect(order.cashKopecks).toBe(150_000)
+    expect(t.paymentOf(placed.orderId).amountKopecks).toBe(150_000)
+    expect(await t.wallet.certificateBalance(customer, t.now())).toBe(0)
+    expect(await t.wallet.balance(customer, t.now())).toBe(410_000)
+  })
+
+  it('a declined payment gives the certificate money back', async () => {
+    const t = setup()
+    const customer = await withCertificate(t, 'c-cert-decline', 5000)
+    const placed = await t.buy('key-cert-decline-001', {
+      customerId: customer,
+      certificate: 300_000,
+    })
+    if (!placed.ok) throw new Error('checkout failed')
+    // Все билеты — сертификатом, деньгами только сбор.
+    expect(t.paymentOf(placed.orderId).amountKopecks).toBe(40_000)
+    expect(await t.wallet.certificateBalance(customer, t.now())).toBe(200_000)
+    const payment = t.paymentOf(placed.orderId)
+    t.fake.bank.decide(payment.id, 'canceled')
+    await t.notify(payment.id)
+    await t.notify(payment.id)
+    expect((await t.orders.getOrder(placed.orderId))!.order.status).toBe('CANCELLED')
+    expect(await t.wallet.certificateBalance(customer, t.now())).toBe(500_000)
   })
 })
 

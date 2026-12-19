@@ -45,6 +45,8 @@ export type OrderView = {
   paidAt: string | null
   grossKopecks: number
   bonusKopecks: number
+  /** Оплачено подарочным сертификатом (отдельно от бонусов). */
+  certificateKopecks: number
   feeKopecks: number
   cashKopecks: number
   items: {
@@ -134,6 +136,7 @@ export const toOrderView = (
   paidAt: o.paidAt?.toISOString() ?? null,
   grossKopecks: o.grossKopecks,
   bonusKopecks: o.bonusKopecks,
+  certificateKopecks: o.certificateKopecks,
   feeKopecks: o.feeKopecks,
   cashKopecks: o.cashKopecks,
   items: o.items.map((i) => {

@@ -10,6 +10,7 @@ import { accountsTables } from '../../src/db/schema/accounts'
 import { commerceTables } from '../../src/db/schema/commerce'
 import { walletTables } from '../../src/db/schema/wallet'
 import { createLogger } from '../../src/lib/log'
+import { pgDeletionStore } from '../../src/modules/accounts/deletion'
 import { createInventoryService } from '../../src/modules/inventory/inventory'
 import { pgCommerceStore } from '../../src/modules/inventory/pgStore'
 import { createPurchaseService } from '../../src/modules/orders/purchase'
@@ -20,6 +21,8 @@ import { createRefundService } from '../../src/modules/refunds/service'
 import type { SalePerformance } from '../../src/modules/shows'
 import { pgWalletStore } from '../../src/modules/wallet/pgStore'
 import { createWalletService } from '../../src/modules/wallet/service'
+
+import { grantBonuses } from './wallet-fixture'
 
 /**
  * Возвраты на настоящем PostgreSQL (T-052, T-053, T-064): двойной клик и параллельные запросы
@@ -95,13 +98,7 @@ describe.skipIf(!url)('refunds on PostgreSQL', () => {
     await db.execute(
       sql`INSERT INTO accounts_customers (id, email, created_at) VALUES (${id}, ${`${id}@example.com`}, ${NOW})`,
     )
-    if (rubles > 0) {
-      const [cert] = await wallet.issueCertificates(
-        { amountKopecks: rubles * 100, count: 1, issuedBy: 'pg' },
-        now(),
-      )
-      expect((await wallet.activateCertificate(id, cert!.code, now())).ok).toBe(true)
-    }
+    if (rubles > 0) await grantBonuses(walletStore, id, rubles * 100, now())
     return id
   }
 
@@ -111,6 +108,7 @@ describe.skipIf(!url)('refunds on PostgreSQL', () => {
     quantity: number,
     bonus = 0,
     via = purchase,
+    certificate = 0,
   ) => {
     const placed = await via.checkout({
       clientKey: key(),
@@ -119,6 +117,7 @@ describe.skipIf(!url)('refunds on PostgreSQL', () => {
       email: 'buyer@example.com',
       customerId,
       requestedBonusKopecks: bonus,
+      requestedCertificateKopecks: certificate,
       method: 'card',
       siteOrigin: 'https://turdus.test',
     })
@@ -157,6 +156,56 @@ describe.skipIf(!url)('refunds on PostgreSQL', () => {
 
   afterAll(async () => {
     await db.$client.end()
+  })
+
+  it('gift certificate: parallel orders cannot overspend it, refund returns to it, deletion keeps it on the code', async () => {
+    const buyer = await customer()
+    const [cert] = await wallet.issueCertificates(
+      { amountKopecks: 300_000, count: 1, issuedBy: 'pg' },
+      now(),
+    )
+    expect((await wallet.activateCertificate(buyer, cert!.code, now())).ok).toBe(true)
+    // Две параллельные оплаты по 3000 ₽ одним сертификатом на 3000 ₽: проходит одна.
+    const spent = await Promise.all([
+      wallet.spendCertificates(buyer, 300_000, 'pg-cert-a', now()),
+      wallet.spendCertificates(buyer, 300_000, 'pg-cert-b', now()),
+    ])
+    expect(spent.filter((r) => r.ok)).toHaveLength(1)
+    const winner = spent[0]!.ok ? 'pg-cert-a' : 'pg-cert-b'
+    expect(await wallet.releaseCertificateSpend(winner, now())).toMatchObject({
+      releasedKopecks: 300_000,
+    })
+    expect(await wallet.certificateBalance(buyer, now())).toBe(300_000)
+
+    // Билет сертификатом целиком; возврат — на сертификат.
+    const order = await buyPaid(performance('pg-cert'), buyer, 1, 0, purchase, 150_000)
+    expect(order.tickets[0]).toMatchObject({ certificateKopecks: 150_000, cashKopecks: 0 })
+    expect(await wallet.certificateBalance(buyer, now())).toBe(150_000)
+    const refund = await refunds.requestCustomerRefund({
+      customerId: buyer,
+      ticketNumbers: [order.tickets[0]!.number],
+      clientKey: key(),
+    })
+    expect(refund).toMatchObject({ ok: true, refund: { certificateKopecks: 150_000 } })
+    expect(await wallet.certificateBalance(buyer, now())).toBe(300_000)
+
+    // Удаление кабинета: остаток за кодом, сертификат снова свободен.
+    const deletion = pgDeletionStore(db as unknown as Parameters<typeof pgDeletionStore>[0])
+    expect(await deletion.markRequested(buyer, now())).toBe(true)
+    const later = new Date(now().getTime() + 30 * 86_400_000)
+    expect(await deletion.anonymize(buyer, later, later)).toBe(true)
+    expect(await wallet.certificateBalance(buyer, later)).toBe(0)
+    const again = await customer()
+    expect(await wallet.activateCertificate(again, cert!.code, later)).toMatchObject({
+      ok: true,
+      amountKopecks: 300_000,
+      balanceKopecks: 300_000,
+    })
+    expect(
+      await count(
+        sql`SELECT count(*) AS n FROM wallet_certificate_moves WHERE kind = 'detach' AND balance_after_kopecks = 300000`,
+      ),
+    ).toBe(1)
   })
 
   it('double click and parallel requests for one ticket: one refund row, one bank refund', async () => {

@@ -235,6 +235,7 @@ describe('performance delete: by sales, inventory removed with it', () => {
           quantity: 1,
           lineGrossKopecks: 100_000,
           lineBonusKopecks: 0,
+          lineCertificateKopecks: 0,
           lineCashKopecks: 100_000,
           lineFeeKopecks: 0,
         },

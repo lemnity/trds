@@ -26,14 +26,14 @@ import {
 } from '@/modules/checkout'
 import { quoteSeats } from '@/modules/seating'
 import { formatRub } from '@/lib/money'
-import { applyBonus } from '@/modules/loyalty'
+import { applyPayment } from '@/modules/loyalty'
 import { ticketsTelegram } from '@/modules/content'
 import type { SalePerformance } from '@/modules/shows'
 
 import { IS_STATIC_PREVIEW } from '../auth/session'
 import { InlineNotice } from '../ui/InlineNotice'
 import styles from './Checkout.module.css'
-import { CheckoutBonus, useBonusAccount } from './CheckoutBonus'
+import { CheckoutBonus, CheckoutCertificate, useBonusAccount } from './CheckoutBonus'
 import { CheckoutSummary, type OrderLine } from './CheckoutSummary'
 import { newCheckoutKey, submitCheckout } from './checkout-api'
 
@@ -107,6 +107,8 @@ export function CheckoutView({ performance, backHref }: Props) {
   const attempt = useRef<{ fingerprint: string; key: string } | null>(null)
   const bonusAccount = useBonusAccount()
   const [bonusText, setBonusText] = useState('')
+  // Сертификат — по умолчанию да: это уже оплаченные зрителем деньги.
+  const [useCertificate, setUseCertificate] = useState(true)
   const started = useSyncExternalStore(
     noopSubscribe,
     () => Date.parse(performance.startsAt) <= Date.now(),
@@ -170,16 +172,25 @@ export function CheckoutView({ performance, backHref }: Props) {
   }
 
   const fee = serviceFee(order.count)
-  // Суммы — только из applyBonus: введённое зрителем — лишь пожелание, его обрезает правило 30%
-  // и баланс. При оплате на сервер уйдёт одно число — желаемое списание; сервер пересчитает всё.
+  // Суммы — только из applyPayment: сначала сертификат (до 100% билетов), потом бонусы (правило
+  // 30%), остальное — деньгами. Введённое зрителем — лишь пожелание; на сервер уйдут желаемые
+  // суммы, сервер пересчитает всё по балансам из базы.
   const bonusInput = parseBonusRubles(bonusText)
   const requestedBonus = bonusInput.ok ? bonusInput.kopecks : 0
-  const bonus = applyBonus({
+  const ready = bonusAccount.status === 'ready' ? bonusAccount : null
+  const split = applyPayment({
     ticketsKopecks: order.total,
     feeKopecks: fee,
-    balanceKopecks: bonusAccount.status === 'ready' ? bonusAccount.balanceKopecks : 0,
-    requestedKopecks: requestedBonus,
+    certificateBalanceKopecks: ready?.certificateBalanceKopecks ?? 0,
+    requestedCertificateKopecks: useCertificate ? order.total : 0,
+    bonusBalanceKopecks: ready?.balanceKopecks ?? 0,
+    requestedBonusKopecks: requestedBonus,
   })
+  const bonus = {
+    ...split.bonus,
+    cashKopecks: split.cashKopecks,
+    accrualKopecks: split.accrualKopecks,
+  }
   const signedIn = bonusAccount.status !== 'guest'
 
   const submit = (event: FormEvent) => {
@@ -203,6 +214,7 @@ export function CheckoutView({ performance, backHref }: Props) {
       selection,
       contact: { ...contact.contact, consent: true as const, rulesAccepted: true as const },
       bonusKopecks: bonus.spentKopecks,
+      certificateKopecks: split.certificate.spentKopecks,
     }
     const fingerprint = JSON.stringify(request)
     if (attempt.current?.fingerprint !== fingerprint)
@@ -268,6 +280,13 @@ export function CheckoutView({ performance, backHref }: Props) {
             })}
           </div>
         </RadioGroup>
+
+        <CheckoutCertificate
+          account={bonusAccount}
+          certificate={split.certificate}
+          isSelected={useCertificate}
+          onChange={setUseCertificate}
+        />
 
         <CheckoutBonus
           account={bonusAccount}
@@ -368,6 +387,7 @@ export function CheckoutView({ performance, backHref }: Props) {
         lines={order.lines}
         ticketCount={order.count}
         feeKopecks={fee}
+        certificateKopecks={split.certificate.spentKopecks}
         bonusKopecks={bonus.spentKopecks}
         accrualKopecks={signedIn ? bonus.accrualKopecks : null}
         totalKopecks={bonus.cashKopecks}
