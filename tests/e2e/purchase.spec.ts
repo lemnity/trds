@@ -1,14 +1,7 @@
 import { formatRub } from '../../src/lib/money'
-import { closeDb, openDb, rows, sql } from './support/db'
+import { closeDb, openDb, rows, sql, withDb } from './support/db'
 import { PERF_MAIN, SHOW_TITLE, TICKET_PRICE_KOPECKS } from './support/env'
-import {
-  apiHeaders,
-  expect,
-  readCertificate,
-  signUpViaApi,
-  test,
-  uniqueEmail,
-} from './support/fixtures'
+import { expect, signUpViaApi, test, uniqueEmail } from './support/fixtures'
 
 /**
  * Главный путь покупки (T-044…T-046, T-051, T-052) на учебном банке: главная → спектакль →
@@ -24,14 +17,19 @@ test('покупка с бонусами, QR в кабинете и возвра
   const email = uniqueEmail('buyer')
   await signUpViaApi(page, email, 'Анна Покупатель')
 
-  // Бонусный баланс — сертификатом (номинал зачисляется на бонусный счёт, PRD §5.8).
-  const certificate = await readCertificate('purchase')
-  const activated = await page.request.post('/api/loyalty/certificates/activate', {
-    headers: apiHeaders(),
-    data: { code: certificate.code },
-  })
-  expect(activated.status(), await activated.text()).toBe(200)
-  const balance = certificate.amountKopecks
+  // Бонусный баланс — корректировкой в журнале (лот `manual`). Сертификат бонусы больше не
+  // пополняет: это отдельный счёт (пункт 13 аудита, tests/e2e/certificate.spec.ts).
+  const balance = 100_000
+  await withDb((db) =>
+    rows(
+      db,
+      sql`insert into wallet_ledger (id, customer_id, kind, amount_kopecks, lot_remaining_kopecks,
+            expires_at, source_ref, idempotency_key, created_at)
+          select gen_random_uuid(), id, 'manual', ${balance}, ${balance}, now() + interval '365 days',
+            'e2e', 'manual:e2e:' || id, now()
+          from accounts_customers where email = ${email}`,
+    ),
+  )
 
   // Главная → спектакль.
   await page.goto('/')

@@ -39,8 +39,51 @@ const shareInRubles = (kopecks: number, basisPoints: number) =>
   Math.floor((kopecks * basisPoints) / 10_000 / RUBLE) * RUBLE
 
 /**
- * Сколько бонусов начислить за оплаченные деньгами билеты. Часть, оплаченная бонусами
- * (в том числе сертификатными), и сервисный сбор в базу не входят (допущение до ответа театра).
+ * Подарочные сертификаты (пункт 13 юридического аудита; ГК ст. 487, ЗоЗПП): деньги за сертификат —
+ * предоплата покупателя, а не бонусы. Поэтому у сертификата свой остаток (не бонусный баланс),
+ * им можно оплатить до 100% стоимости билетов, он не сгорает по сроку бонусов и не обнуляется
+ * при удалении кабинета. Остаток после покупки переходит на следующие покупки билетов; деньгами
+ * его не возвращают (решение театра 20.12.2026).
+ */
+export type CertificateSettings = {
+  /**
+   * Срок использования после активации, дней, — если у сертификата нет своего срока
+   * (`valid_until`). После срока остаток недоступен для оплаты (строки журнала не удаляются).
+   */
+  lifetimeDays: number
+}
+
+export const CERTIFICATE_RULES: CertificateSettings = { lifetimeDays: 365 }
+
+/** Настройки сертификатов с учётом окружения: CERTIFICATE_LIFETIME_DAYS (целое 1…3650). */
+export const certificateSettings = (
+  env: Record<string, string | undefined> = typeof process === 'undefined' ? {} : process.env,
+): CertificateSettings => {
+  const raw = env.CERTIFICATE_LIFETIME_DAYS?.trim()
+  const days = raw && /^\d{1,4}$/.test(raw) ? Number(raw) : NaN
+  return { lifetimeDays: days >= 1 && days <= 3650 ? days : CERTIFICATE_RULES.lifetimeDays }
+}
+
+/**
+ * До какого момента сертификатом можно платить: собственный срок сертификата, если он задан,
+ * иначе — `lifetimeDays` от активации.
+ */
+export const certificateUsableUntil = (
+  certificate: { validUntil: Date | null; activatedAt: Date },
+  settings = CERTIFICATE_RULES,
+) =>
+  certificate.validUntil ??
+  new Date(certificate.activatedAt.getTime() + settings.lifetimeDays * DAY_MS)
+
+/**
+ * Сколько бонусов начислить за оплаченные деньгами билеты. Часть, оплаченная бонусами,
+ * и сервисный сбор в базу не входят (допущение до ответа театра).
+ *
+ * Часть, оплаченная подарочным сертификатом, тоже не входит: `cashForTicketsKopecks` — только
+ * то, что зритель платит картой/СБП за билеты в этом заказе. Юридически сертификат — деньги, и
+ * начислять на него бонусы допустимо, но так было и до выделения сертификатов из бонусов
+ * (тогда они просто считались бонусами), а начисление при покупке самого сертификата —
+ * отдельный вопрос театру (см. `applyPayment`).
  */
 export const accrualFor = (cashForTicketsKopecks: number, settings = LOYALTY_RULES) => {
   assertKopecks(cashForTicketsKopecks, 'cashForTicketsKopecks')
@@ -97,6 +140,99 @@ export const applyBonus = (
     cashKopecks: cashForTickets + input.feeKopecks,
     accrualKopecks: accrualFor(cashForTickets, settings),
   }
+}
+
+/** Сколько можно оплатить сертификатом: до 100% стоимости билетов, не больше остатка. */
+export const maxCertificateSpend = (ticketsKopecks: number, balanceKopecks: number) => {
+  assertKopecks(ticketsKopecks, 'ticketsKopecks')
+  assertKopecks(balanceKopecks, 'balanceKopecks')
+  return Math.min(ticketsKopecks, balanceKopecks)
+}
+
+export type PaymentApplication = {
+  certificate: {
+    /** Оплачено сертификатом (копейки — это деньги, не округляются до рублей). */
+    spentKopecks: number
+    maxKopecks: number
+  }
+  /** Списание бонусов — по правилу 30% от стоимости билетов, но не больше неоплаченной части. */
+  bonus: { spentKopecks: number; maxKopecks: number }
+  /** К оплате деньгами: билеты − сертификат − бонусы + сервисный сбор. */
+  cashKopecks: number
+  /** Начислится после подтверждённой оплаты (от денежной части билетов, см. `accrualFor`). */
+  accrualKopecks: number
+}
+
+const requestedKopecks = (value: number) => (Number.isSafeInteger(value) && value > 0 ? value : 0)
+
+/**
+ * Оплата заказа: сначала сертификат (до 100% стоимости билетов), потом бонусы (до 30% стоимости
+ * билетов — лимит считается от полной стоимости, как раньше, но не больше того, что осталось
+ * после сертификата), остальное — деньгами. Сервисный сбор — только деньгами: сбор — отдельная
+ * позиция чека банка (T-002), а оплата его сертификатом потребовала бы делить сбор при
+ * частичных возвратах; решение театра (см. отчёт по пункту 13 аудита).
+ *
+ * Клиент присылает только желаемые суммы; сервер обрезает их по правилам и балансам.
+ */
+export const applyPayment = (
+  input: {
+    ticketsKopecks: number
+    feeKopecks: number
+    certificateBalanceKopecks: number
+    requestedCertificateKopecks: number
+    bonusBalanceKopecks: number
+    requestedBonusKopecks: number
+  },
+  settings = LOYALTY_RULES,
+): PaymentApplication => {
+  assertKopecks(input.feeKopecks, 'feeKopecks')
+  const certMax = maxCertificateSpend(input.ticketsKopecks, input.certificateBalanceKopecks)
+  const certSpent = Math.min(requestedKopecks(input.requestedCertificateKopecks), certMax)
+  const left = input.ticketsKopecks - certSpent
+  const bonusMax = Math.min(
+    maxBonusSpend(input.ticketsKopecks, input.bonusBalanceKopecks, settings),
+    Math.floor(left / RUBLE) * RUBLE,
+  )
+  const bonusRequested = Math.floor(requestedKopecks(input.requestedBonusKopecks) / RUBLE) * RUBLE
+  const bonusSpent = Math.min(bonusRequested, bonusMax)
+  const cashForTickets = left - bonusSpent
+  return {
+    certificate: { spentKopecks: certSpent, maxKopecks: certMax },
+    bonus: { spentKopecks: bonusSpent, maxKopecks: bonusMax },
+    cashKopecks: cashForTickets + input.feeKopecks,
+    accrualKopecks: accrualFor(cashForTickets, settings),
+  }
+}
+
+/** Остаток одного активированного сертификата. */
+export type CertificateBalance = { id: string; remainingKopecks: number; usableUntil: Date }
+
+/** Сколько сертификатами можно заплатить сейчас: остатки сертификатов, срок которых не прошёл. */
+export const usableCertificateBalance = (certificates: readonly CertificateBalance[], now: Date) =>
+  certificates.reduce((sum, c) => (c.usableUntil > now ? sum + c.remainingKopecks : sum), 0)
+
+/**
+ * С каких сертификатов списать сумму: сначала с тех, чей срок кончится раньше. Просроченные
+ * не используются: их остаток для оплаты недоступен. `null` — не хватает остатка.
+ */
+export const planCertificateSpend = (
+  certificates: readonly CertificateBalance[],
+  amountKopecks: number,
+  now: Date,
+): { certificateId: string; kopecks: number }[] | null => {
+  assertKopecks(amountKopecks, 'amountKopecks')
+  const live = certificates
+    .filter((c) => c.usableUntil > now && c.remainingKopecks > 0)
+    .sort((a, b) => a.usableUntil.getTime() - b.usableUntil.getTime() || a.id.localeCompare(b.id))
+  const plan: { certificateId: string; kopecks: number }[] = []
+  let left = amountKopecks
+  for (const c of live) {
+    if (left === 0) break
+    const take = Math.min(left, c.remainingKopecks)
+    plan.push({ certificateId: c.id, kopecks: take })
+    left -= take
+  }
+  return left === 0 ? plan : null
 }
 
 /** Дата сгорания начисления, сделанного в момент `at`. */

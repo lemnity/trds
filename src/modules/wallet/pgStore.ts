@@ -5,6 +5,7 @@ import {
   eq,
   gt,
   gte,
+  inArray,
   isNotNull,
   isNull,
   lte,
@@ -14,6 +15,7 @@ import {
 import type { NodePgDatabase } from '@payloadcms/db-postgres/drizzle/node-postgres'
 
 import {
+  walletCertificateMoves,
   walletCertificates,
   walletLedger,
   walletReferralCodes,
@@ -21,7 +23,7 @@ import {
   walletSpendAllocations,
 } from '@/db/schema/wallet'
 
-import type { CertificateRow, LedgerEntry, WalletStore, WalletTx } from './service'
+import type { CertificateMove, CertificateRow, LedgerEntry, WalletStore, WalletTx } from './service'
 
 type Db = NodePgDatabase<Record<string, never>>
 
@@ -39,7 +41,14 @@ const lotColumns = {
   expiresAt: sql<Date>`${walletLedger.expiresAt}`.mapWith(walletLedger.expiresAt),
 }
 
-/** Операции одной транзакции (READ COMMITTED + явные блокировки строк). */
+/**
+ * Операции одной транзакции (READ COMMITTED + явные блокировки строк). Экспортируется для
+ * удаления кабинета: отвязка сертификатов идёт в транзакции обезличивания (accounts/deletion).
+ */
+export function pgWalletTx(db: Db): WalletTx {
+  return pgTx(db)
+}
+
 function pgTx(db: Db): WalletTx {
   return {
     async insertEntry(entry) {
@@ -115,21 +124,98 @@ function pgTx(db: Db): WalletTx {
         .returning({ id: walletLedger.id })
       return rows.length === 1
     },
-    async activateCertificate(codeHash, customerId, now) {
+    async activateCertificate(codeHash, customerId, now, defaultUsableUntil) {
       // Один условный переход: параллельная активация того же номера ждёт блокировку строки,
       // затем перепроверяет WHERE и ничего не находит.
+      const c = walletCertificates
       const [row] = await db
-        .update(walletCertificates)
-        .set({ status: 'activated', activatedByCustomer: customerId, activatedAt: now })
+        .update(c)
+        .set({
+          status: 'activated',
+          activatedByCustomer: customerId,
+          activatedAt: now,
+          usableUntil: sql`COALESCE(${c.usableUntil}, ${c.validUntil}, ${defaultUsableUntil.toISOString()}::timestamptz)`,
+        })
         .where(
           and(
-            eq(walletCertificates.codeHash, codeHash),
-            eq(walletCertificates.status, 'issued'),
-            or(isNull(walletCertificates.validUntil), gt(walletCertificates.validUntil, now)),
+            eq(c.codeHash, codeHash),
+            eq(c.status, 'issued'),
+            gt(c.remainingKopecks, 0),
+            or(isNull(c.validUntil), gt(c.validUntil, now)),
+            or(isNull(c.usableUntil), gt(c.usableUntil, now)),
           ),
         )
         .returning()
       return (row as CertificateRow | undefined) ?? null
+    },
+    async lockCustomerCertificates(customerId) {
+      const rows = await db
+        .select()
+        .from(walletCertificates)
+        .where(
+          and(
+            eq(walletCertificates.activatedByCustomer, customerId),
+            eq(walletCertificates.status, 'activated'),
+          ),
+        )
+        .orderBy(asc(walletCertificates.id))
+        .for('update')
+      return rows as CertificateRow[]
+    },
+    async lockCertificates(ids) {
+      if (!ids.length) return []
+      const rows = await db
+        .select()
+        .from(walletCertificates)
+        .where(inArray(walletCertificates.id, [...new Set(ids)]))
+        .orderBy(asc(walletCertificates.id))
+        .for('update')
+      return rows as CertificateRow[]
+    },
+    async setCertificateRemaining(id, expected, next) {
+      const rows = await db
+        .update(walletCertificates)
+        .set({ remainingKopecks: next })
+        .where(
+          and(eq(walletCertificates.id, id), eq(walletCertificates.remainingKopecks, expected)),
+        )
+        .returning({ id: walletCertificates.id })
+      return rows.length === 1
+    },
+    async detachCertificate(id, customerId, at) {
+      const rows = await db
+        .update(walletCertificates)
+        .set({ status: 'issued', activatedByCustomer: null, activatedAt: null, detachedAt: at })
+        .where(
+          and(
+            eq(walletCertificates.id, id),
+            eq(walletCertificates.status, 'activated'),
+            eq(walletCertificates.activatedByCustomer, customerId),
+          ),
+        )
+        .returning({ id: walletCertificates.id })
+      return rows.length === 1
+    },
+    async insertCertificateMove(move) {
+      const rows = await db
+        .insert(walletCertificateMoves)
+        .values(move)
+        .onConflictDoNothing({ target: walletCertificateMoves.idempotencyKey })
+        .returning({ id: walletCertificateMoves.id })
+      return rows.length === 1
+    },
+    async certificateMovesBySource(kind, sourceRef) {
+      const rows = await db
+        .select()
+        .from(walletCertificateMoves)
+        .where(
+          and(
+            eq(walletCertificateMoves.kind, kind),
+            eq(walletCertificateMoves.sourceRef, sourceRef),
+          ),
+        )
+        .orderBy(asc(walletCertificateMoves.createdAt), asc(walletCertificateMoves.id))
+      return rows as CertificateMove[]
     },
     async insertCertificate(row) {
       const [inserted] = await db
@@ -143,7 +229,14 @@ function pgTx(db: Db): WalletTx {
       const rows = await db
         .update(walletCertificates)
         .set({ status: 'annulled' })
-        .where(and(eq(walletCertificates.serial, serial), eq(walletCertificates.status, 'issued')))
+        .where(
+          and(
+            eq(walletCertificates.serial, serial),
+            eq(walletCertificates.status, 'issued'),
+            // Отвязанный от удалённого кабинета — деньги владельца: не аннулируется.
+            isNull(walletCertificates.detachedAt),
+          ),
+        )
         .returning({ id: walletCertificates.id })
       return rows.length === 1
     },
@@ -272,28 +365,18 @@ export function pgWalletStore(db: Db): WalletStore {
         .limit(limit)
       return rows as LedgerEntry[]
     },
-    async activatedCertificates(customerId) {
+    async customerCertificates(customerId) {
       const rows = await db
-        .select({
-          serial: walletCertificates.serial,
-          last4: walletCertificates.last4,
-          amountKopecks: walletCertificates.amountKopecks,
-          activatedAt: walletCertificates.activatedAt,
-          expiresAt: walletLedger.expiresAt,
-        })
+        .select()
         .from(walletCertificates)
-        .innerJoin(
-          walletLedger,
-          eq(walletLedger.idempotencyKey, sql`'certificate:' || ${walletCertificates.id}`),
-        )
         .where(
           and(
             eq(walletCertificates.activatedByCustomer, customerId),
             eq(walletCertificates.status, 'activated'),
           ),
         )
-        .orderBy(desc(walletCertificates.activatedAt))
-      return rows.map((r) => ({ ...r, activatedAt: r.activatedAt!, expiresAt: r.expiresAt! }))
+        .orderBy(desc(walletCertificates.activatedAt), desc(walletCertificates.serial))
+      return rows as CertificateRow[]
     },
     async referralCode(customerId) {
       const [row] = await db

@@ -22,6 +22,7 @@ import { createFakeProvider, fakeBankState } from '../../src/modules/payments'
 import type { SalePerformance } from '../../src/modules/shows'
 import { pgWalletStore } from '../../src/modules/wallet/pgStore'
 import { createWalletService } from '../../src/modules/wallet/service'
+import { grantBonuses } from './wallet-fixture'
 
 /**
  * Покупка на настоящем PostgreSQL (T-044, T-045, T-061): оформление, списание и компенсация
@@ -74,13 +75,7 @@ describe.skipIf(!url)('purchase on PostgreSQL', () => {
     await db.execute(
       sql`INSERT INTO accounts_customers (id, email, created_at) VALUES (${id}, ${`${id}@example.com`}, ${NOW})`,
     )
-    if (rubles > 0) {
-      const [cert] = await wallet.issueCertificates(
-        { amountKopecks: rubles * 100, count: 1, issuedBy: 'pg' },
-        now(),
-      )
-      expect((await wallet.activateCertificate(id, cert!.code, now())).ok).toBe(true)
-    }
+    if (rubles > 0) await grantBonuses(walletStore, id, rubles * 100, now())
     return id
   }
   const buy = (

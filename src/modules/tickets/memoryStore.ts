@@ -54,6 +54,7 @@ export function memoryTicketsStore(source: Pick<MemoryCommerceStore, 'dump'>): T
     status: o.status,
     grossKopecks: o.grossKopecks,
     bonusKopecks: o.bonusKopecks,
+    certificateKopecks: o.certificateKopecks,
     feeKopecks: o.feeKopecks,
     cashKopecks: o.cashKopecks,
     reviewReason: o.reviewReason,
@@ -116,6 +117,7 @@ export function memoryTicketsStore(source: Pick<MemoryCommerceStore, 'dump'>): T
         status: refund.status,
         cashKopecks: refund.cashKopecks,
         bonusKopecks: refund.bonusKopecks,
+        certificateKopecks: refund.certificateKopecks,
         feeKopecks: refund.feeKopecks,
         order: { id: order.id, number: order.number, email: order.email },
         ticketNumbers: d.refundTickets

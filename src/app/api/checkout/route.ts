@@ -38,8 +38,10 @@ const requestSchema = z.object({
     }),
   ]),
   contact: z.unknown(),
-  /** Желаемое списание бонусов; итог посчитает сервер (applyBonus по балансу из базы). */
+  /** Желаемое списание бонусов; итог посчитает сервер (applyPayment по балансу из базы). */
   bonusKopecks: z.number().int().min(0).max(100_000_000_000).default(0),
+  /** Желаемая оплата сертификатом; итог посчитает сервер (остаток сертификатов из базы). */
+  certificateKopecks: z.number().int().min(0).max(100_000_000_000).default(0),
 })
 
 const ERRORS: Record<CheckoutError, [number, string, string]> = {
@@ -51,6 +53,11 @@ const ERRORS: Record<CheckoutError, [number, string, string]> = {
   IDEMPOTENCY_CONFLICT: [409, 'idempotency_conflict', 'Заказ изменился — отправьте ещё раз.'],
   ORDER_CLOSED: [409, 'order_closed', 'Бронь истекла — оформите заказ заново.'],
   BONUS_CHANGED: [409, 'bonus_changed', 'Бонусный баланс изменился — проверьте сумму.'],
+  CERTIFICATE_CHANGED: [
+    409,
+    'certificate_changed',
+    'Остаток сертификата изменился — проверьте сумму.',
+  ],
   PAYMENT_FAILED: [502, 'payment_failed', 'Банк не принял платёж. Деньги не списаны.'],
   PAYMENT_RETRY: [
     503,
@@ -61,13 +68,13 @@ const ERRORS: Record<CheckoutError, [number, string, string]> = {
 
 /**
  * POST /api/checkout — бронь и платёж (T-044, architecture.md §9, §11).
- * Тело: `{ idempotencyKey, performanceId, selection, contact, bonusKopecks }` — только выбор
- * и пожелание по бонусам; цены, сбор, списание и сумму сервер считает сам по данным показа.
+ * Тело: `{ idempotencyKey, performanceId, selection, contact, bonusKopecks,
+ * certificateKopecks }` — только выбор и пожелания по бонусам и сертификату; цены, сбор, списание и сумму сервер считает сам по данным показа.
  * 200 `{ ok, orderId, orderNumber, status, amountKopecks, holdUntil, redirectUrl, replay }` —
  * перейти на `redirectUrl` (страница банка или результата). Ошибки — `{ code, message,
  * correlationId }`: 400 invalid/invalid_contact/invalid_selection,
  * 403 forbidden, 404 performance_unavailable, 409 unavailable/idempotency_conflict/order_closed/
- * bonus_changed, 413, 429, 502 payment_failed, 503 payment_unavailable/payment_retry.
+ * bonus_changed/certificate_changed, 413, 429, 502 payment_failed, 503 payment_unavailable/payment_retry.
  */
 export const POST = withCorrelation('checkout.create', async (req: NextRequest, ctx) => {
   const fail = (status: number, code: string, message: string, headers?: Record<string, string>) =>
@@ -124,6 +131,7 @@ export const POST = withCorrelation('checkout.create', async (req: NextRequest, 
     email: contact.contact.email,
     customerId: await sessionCustomerId(req),
     requestedBonusKopecks: parsed.data.bonusKopecks,
+    requestedCertificateKopecks: parsed.data.certificateKopecks,
     method,
     siteOrigin: siteOrigin(req),
     correlationId: ctx.correlationId,

@@ -4,8 +4,12 @@ import { Button } from '@heroui/react'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 
+import { formatRub } from '@/lib/money'
+
 import { endSession } from '../auth/session'
 import styles from './Account.module.css'
+import { certificatesKeptOnDeletion, formatDate } from './loyalty-view'
+import { useLoyalty } from './useLoyalty'
 
 type Status = {
   requestedAt: string
@@ -32,6 +36,21 @@ export function AccountDeletion() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const router = useRouter()
+  const loyalty = useLoyalty()
+  // Остаток сертификатов не сгорает при удалении: предупреждаем, что он останется за кодом.
+  const kept =
+    loyalty.status === 'ready' ? certificatesKeptOnDeletion(loyalty.data.certificates) : []
+  const keptNote = kept.length > 0 && (
+    <p>
+      {kept.map((c) => (
+        <span key={`${c.serial}-${c.last4}`}>
+          На сертификате {c.serial} (••••{c.last4}) остаётся {formatRub(c.remainingKopecks)} — его
+          можно будет активировать заново по коду сертификата до {formatDate(c.expiresAt)}.{' '}
+        </span>
+      ))}
+      Сохраните номер сертификата: после удаления кабинета театр не сможет его подсказать.
+    </p>
+  )
 
   useEffect(() => {
     let alive = true
@@ -83,6 +102,7 @@ export function AccountDeletion() {
                   Вы попросили удалить кабинет. Восстановить его можно до {day(status.restoreUntil)}
                   , потом театр удалит его вместе с бонусами.
                 </p>
+                {keptNote}
                 <div className={styles.securityActions}>
                   <Button isPending={busy} onPress={() => void send('DELETE')}>
                     {busy ? 'Восстанавливаем…' : 'Восстановить кабинет'}
@@ -106,8 +126,10 @@ export function AccountDeletion() {
               Кабинет закроется на всех устройствах. 25 дней его можно восстановить — просто войдите
               снова. Потом театр удалит кабинет (не позже 30 дней с запроса): имя, почту, пароль,
               привязку Яндекс ID и бонусы. Билеты и чеки по уже оплаченным заказам театр хранит, как
-              требует закон.
+              требует закон. Остаток подарочных сертификатов не сгорает — он останется за кодом
+              сертификата.
             </p>
+            {keptNote}
             {error && (
               <p className={styles.securityError} role="alert">
                 {error}

@@ -21,7 +21,10 @@ import type { CertificateStatus } from './service'
  * отдаётся; из данных покупателя — только его id (кто активировал), без почты и имени.
  */
 
-/** «Сгорел» — выпущен, но срок активации прошёл (в базе статус остаётся `issued`). */
+/**
+ * «Срок истёк» — выпущен (или отвязан от удалённого кабинета), но срок прошёл: активировать
+ * нельзя (в базе статус остаётся `issued`, остаток не обнуляется).
+ */
 export type CertificateListStatus = CertificateStatus | 'expired'
 
 export type CertificateListItem = {
@@ -30,6 +33,12 @@ export type CertificateListItem = {
   amountKopecks: number
   status: CertificateListStatus
   validUntil: Date | null
+  /** Остаток для оплаты билетов (отдельный счёт, не бонусы). */
+  remainingKopecks: number
+  /** До какого момента остатком можно платить (с первой активации). */
+  usableUntil: Date | null
+  /** Отвязан от удалённого кабинета: остаток сохранён за кодом, аннулировать нельзя. */
+  detachedAt: Date | null
   activatedAt: Date | null
   activatedByCustomer: string | null
   comment: string | null
@@ -42,12 +51,15 @@ type Db = NodePgDatabase<Record<string, never>>
 
 const filterOf = (status: CertificateListStatus | null, now: Date): SQL | undefined => {
   const c = walletCertificates
-  const live = or(isNull(c.validUntil), gte(c.validUntil, now))
+  const live = and(
+    or(isNull(c.validUntil), gte(c.validUntil, now)),
+    or(isNull(c.usableUntil), gte(c.usableUntil, now)),
+  )
   switch (status) {
     case 'issued':
       return and(eq(c.status, 'issued'), live)
     case 'expired':
-      return and(eq(c.status, 'issued'), lt(c.validUntil, now))
+      return and(eq(c.status, 'issued'), or(lt(c.validUntil, now), lt(c.usableUntil, now)))
     case 'activated':
     case 'annulled':
       return eq(c.status, status)
@@ -75,6 +87,9 @@ export async function listCertificates(
         amountKopecks: c.amountKopecks,
         status: c.status,
         validUntil: c.validUntil,
+        remainingKopecks: c.remainingKopecks,
+        usableUntil: c.usableUntil,
+        detachedAt: c.detachedAt,
         activatedAt: c.activatedAt,
         activatedByCustomer: c.activatedByCustomer,
         comment: c.comment,
@@ -91,7 +106,11 @@ export async function listCertificates(
     items: rows.map((r) => ({
       ...r,
       status:
-        r.status === 'issued' && r.validUntil !== null && r.validUntil < now ? 'expired' : r.status,
+        r.status === 'issued' &&
+        ((r.validUntil !== null && r.validUntil < now) ||
+          (r.usableUntil !== null && r.usableUntil < now))
+          ? 'expired'
+          : r.status,
     })),
     total: Number(totals?.n ?? 0),
     page: safePage,

@@ -25,6 +25,7 @@ import { ticketNotificationHandlers } from '../../src/modules/tickets/notificati
 import { noPerformanceLookup } from '../../src/modules/tickets/performances'
 import { createTicketsService } from '../../src/modules/tickets/service'
 import { createWalletService, memoryWalletStore } from '../../src/modules/wallet/service'
+import { grantBonuses } from './wallet-fixture'
 
 // Возвраты (T-052, T-053, T-064): правила, state-machine, деньги один раз, бонусы и долг,
 // таймаут банка и сверка, сквозной сценарий покупка → возврат → письмо на учебном банке.
@@ -101,6 +102,7 @@ const setup = (policy: Partial<RefundPolicy> = { customerRefundsEnabled: true })
       customerId?: string | null
       quantity?: number
       bonus?: number
+      certificate?: number
       perf?: SalePerformance
     } = {},
   ) => {
@@ -111,6 +113,7 @@ const setup = (policy: Partial<RefundPolicy> = { customerRefundsEnabled: true })
       email: 'buyer@example.com',
       customerId: opts.customerId === undefined ? 'alice' : opts.customerId,
       requestedBonusKopecks: opts.bonus ?? 0,
+      requestedCertificateKopecks: opts.certificate ?? 0,
       method: 'card',
       siteOrigin: 'https://turdus.test',
     })
@@ -129,13 +132,9 @@ const setup = (policy: Partial<RefundPolicy> = { customerRefundsEnabled: true })
     return { orderId: placed.orderId, orderNumber: placed.orderNumber, payment, tickets }
   }
 
-  const certificate = async (customerId: string, rubles: number) => {
-    const [cert] = await wallet.issueCertificates(
-      { amountKopecks: rubles * 100, count: 1, issuedBy: 'test' },
-      clock,
-    )
-    expect((await wallet.activateCertificate(customerId, cert!.code, clock)).ok).toBe(true)
-  }
+  /** Бонусы на `rubles` ₽ (сертификат теперь отдельный счёт — см. wallet-fixture). */
+  const certificate = async (customerId: string, rubles: number) =>
+    grantBonuses(walletStore, customerId, rubles * 100, clock)
 
   const customerRefund = (numbers: string[], clientKey = key(), customerId = 'alice') =>
     refunds.requestCustomerRefund({ customerId, ticketNumbers: numbers, clientKey })
@@ -553,6 +552,38 @@ describe('bank failures and reconciliation', () => {
     expect(job.name).toBe('refunds.reconcile')
     await job.run()
     expect(runs).toBe(1)
+  })
+})
+
+describe('gift certificate on refund (audit item 13)', () => {
+  it('a ticket paid by certificate returns its share to the certificate; bonuses stay apart', async () => {
+    const s = setup()
+    await s.ready
+    const [cert] = await s.wallet.issueCertificates(
+      { amountKopecks: 400_000, count: 1, issuedBy: 'test' },
+      s.now(),
+    )
+    expect((await s.wallet.activateCertificate('alice', cert!.code, s.now())).ok).toBe(true)
+    // 2 × 1500 ₽ целиком сертификатом (до 100%); бонусов нет; деньгами — только сервисный сбор.
+    const { tickets, orderId } = await s.buyPaid({ quantity: 2, certificate: 300_000 })
+    const order = s.order(orderId)
+    expect(order).toMatchObject({ certificateKopecks: 300_000, bonusKopecks: 0 })
+    expect(order.cashKopecks).toBe(order.feeKopecks)
+    expect(tickets.map((t) => [t.certificateKopecks, t.cashKopecks])).toEqual([
+      [150_000, 0],
+      [150_000, 0],
+    ])
+    expect(await s.wallet.certificateBalance('alice', s.now())).toBe(100_000)
+    // Оплаченное сертификатом — не деньги на карту: бонусы за него не начисляются.
+    expect(await s.wallet.balance('alice', s.now())).toBe(0)
+
+    const first = await s.customerRefund([tickets[0]!.number])
+    expect(first).toMatchObject({ ok: true, refund: { certificateKopecks: 150_000 } })
+    expect(first.ok && first.refund.cashKopecks).toBe(first.ok ? first.refund.feeKopecks : -1)
+    expect(await s.wallet.certificateBalance('alice', s.now())).toBe(250_000)
+    // Повтор компенсации ничего не удваивает.
+    if (first.ok) await s.refunds.settleBonuses(first.refund.id)
+    expect(await s.wallet.certificateBalance('alice', s.now())).toBe(250_000)
   })
 })
 
