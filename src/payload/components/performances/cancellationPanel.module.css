@@ -1,0 +1,85 @@
+/* Панель «Отмена показа» в карточке показа. Токены темы Payload (--theme-*). */
+.root {
+  display: grid;
+  gap: 12px;
+  margin: 24px 0;
+  padding: 16px;
+  border: 1px solid var(--theme-elevation-150);
+  border-radius: var(--style-radius-m, 6px);
+  background: var(--theme-elevation-50);
+  color: var(--theme-text);
+}
+
+.title {
+  margin: 0;
+  font-size: 16px;
+}
+
+.muted {
+  margin: 0;
+  color: var(--theme-elevation-600);
+}
+
+.error {
+  margin: 0;
+  color: var(--theme-error-500);
+}
+
+.notice,
+.done {
+  margin: 0;
+  color: var(--theme-success-750, var(--theme-text));
+}
+
+.running {
+  margin: 0;
+  color: var(--theme-warning-800, var(--theme-text));
+}
+
+.form {
+  display: grid;
+  gap: 12px;
+}
+
+.field {
+  display: grid;
+  gap: 4px;
+}
+
+.input {
+  padding: 8px 12px;
+  font: inherit;
+  border: 1px solid var(--theme-elevation-150);
+  border-radius: var(--style-radius-s, 4px);
+  background: var(--theme-input-bg, var(--theme-elevation-0));
+  color: var(--theme-text);
+}
+
+.actions {
+  display: flex;
+  gap: 12px;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.table th,
+.table td {
+  padding: 8px;
+  border-bottom: 1px solid var(--theme-elevation-100);
+  text-align: left;
+  vertical-align: top;
+}
+
+.table tr[data-status='ERROR'] td {
+  background: var(--theme-error-50);
+}
+
+.reason {
+  display: block;
+  color: var(--theme-elevation-600);
+  font-size: 13px;
+}

@@ -57,6 +57,15 @@ export const CLAIM_REASON_CODES = [
   'OTHER',
 ] as const
 export const OUTBOX_STATUSES = ['pending', 'processing', 'done', 'dead'] as const
+export const CANCELLATION_STATUSES = ['RUNNING', 'DONE'] as const
+export const CANCELLATION_ORDER_STATUSES = [
+  'PENDING',
+  'REFUNDING',
+  'DONE',
+  'SKIPPED',
+  'ERROR',
+  'REVIEW',
+] as const
 
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull()
 const updatedAt = () => timestamp('updated_at', { withTimezone: true }).notNull()
@@ -591,6 +600,91 @@ export const commerceRefundClaimFiles = pgTable(
   ],
 )
 
+/**
+ * Отмена показа театром (ст. 52.1 Закона о культуре: при отмене — 100 % стоимости билета и
+ * сервисный сбор). Одна строка на показ (`performance_id` — код показа, как в билетах). Снимок
+ * спектакля, даты и площадки — для писем worker'а (без Payload). Возвраты по заказам делает
+ * worker (`performances.cancellation`), прогресс — в `commerce_performance_cancellation_orders`.
+ */
+export const commercePerformanceCancellations = pgTable(
+  'commerce_performance_cancellations',
+  {
+    performanceId: text('performance_id').primaryKey(),
+    status: text('status', { enum: CANCELLATION_STATUSES }).notNull(),
+    showTitle: text('show_title').notNull(),
+    startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
+    venueTitle: text('venue_title'),
+    /** Причина отмены (видна зрителям и в письме). */
+    reason: text('reason').notNull(),
+    /** Текст для зрителей (необязательный). */
+    publicNote: text('public_note'),
+    /** Кто отменил: `admin-users:<id>`. */
+    requestedBy: text('requested_by').notNull(),
+    /** id сотрудника — постоянная часть ключей возвратов (повтор не вернёт деньги дважды). */
+    staffId: text('staff_id').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+  },
+  (t) => [
+    index('commerce_performance_cancellations_status_idx').on(t.status, t.updatedAt),
+    check(
+      'commerce_performance_cancellations_finished_shape',
+      sql`(${t.status} = 'DONE') = (${t.finishedAt} IS NOT NULL)`,
+    ),
+  ],
+)
+
+/**
+ * Заказ в массовом возврате по отмене: один на (показ, заказ). `round` — номер попытки после
+ * отказа банка (входит в ключ возврата: повтор того же раунда — тот же возврат). Суммы — из
+ * открытого возврата. `notified_at` — письмо зрителю поставлено в outbox.
+ */
+export const commercePerformanceCancellationOrders = pgTable(
+  'commerce_performance_cancellation_orders',
+  {
+    performanceId: text('performance_id').notNull(),
+    orderId: uuid('order_id').notNull(),
+    status: text('status', { enum: CANCELLATION_ORDER_STATUSES }).notNull(),
+    round: integer('round').notNull().default(0),
+    refundId: uuid('refund_id'),
+    cashKopecks: bigint('cash_kopecks', { mode: 'number' }).notNull().default(0),
+    bonusKopecks: bigint('bonus_kopecks', { mode: 'number' }).notNull().default(0),
+    feeKopecks: bigint('fee_kopecks', { mode: 'number' }).notNull().default(0),
+    attempts: integer('attempts').notNull().default(0),
+    nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }),
+    lastError: text('last_error'),
+    notifiedAt: timestamp('notified_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    primaryKey({ name: 'commerce_perf_cancel_orders_pk', columns: [t.performanceId, t.orderId] }),
+    // Явные имена: сгенерированные длиннее 63 символов и обрезались бы PostgreSQL.
+    foreignKey({
+      name: 'commerce_perf_cancel_orders_cancellation_fk',
+      columns: [t.performanceId],
+      foreignColumns: [commercePerformanceCancellations.performanceId],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'commerce_perf_cancel_orders_order_fk',
+      columns: [t.orderId],
+      foreignColumns: [commerceOrders.id],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'commerce_perf_cancel_orders_refund_fk',
+      columns: [t.refundId],
+      foreignColumns: [commerceRefunds.id],
+    }).onDelete('restrict'),
+    index('commerce_perf_cancel_orders_status_idx').on(t.status, t.nextAttemptAt),
+    index('commerce_perf_cancel_orders_order_idx').on(t.orderId),
+    check(
+      'commerce_perf_cancel_orders_amounts',
+      sql`${t.cashKopecks} >= 0 AND ${t.bonusKopecks} >= 0 AND ${t.feeKopecks} >= 0 AND ${t.attempts} >= 0 AND ${t.round} >= 0`,
+    ),
+  ],
+)
+
 export const commerceTables = {
   commerce_inventory: commerceInventory,
   commerce_orders: commerceOrders,
@@ -604,6 +698,8 @@ export const commerceTables = {
   commerce_refund_claims: commerceRefundClaims,
   commerce_refund_claim_tickets: commerceRefundClaimTickets,
   commerce_refund_claim_files: commerceRefundClaimFiles,
+  commerce_performance_cancellations: commercePerformanceCancellations,
+  commerce_performance_cancellation_orders: commercePerformanceCancellationOrders,
   commerce_outbox: commerceOutbox,
   commerce_settings: commerceSettings,
   commerce_audit_log: commerceAuditLog,

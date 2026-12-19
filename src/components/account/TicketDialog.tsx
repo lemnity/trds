@@ -12,6 +12,7 @@ import {
   TICKET_STATE_HINTS,
   TICKET_STATE_LABELS,
   canAddToCalendar,
+  cancellationNotice,
   formatTicketDate,
   mapUrl,
   orderStatusLabel,
@@ -102,9 +103,11 @@ export function TicketDialog({
                 </figure>
               ) : (
                 <p className={styles.qrMissing} role="status">
-                  {ticket.state === 'valid'
-                    ? 'Показ уже прошёл — QR-код больше не нужен.'
-                    : `${TICKET_STATE_LABELS[ticket.state]}. ${hint ?? ''}`}
+                  {ticket.cancellation
+                    ? cancellationNotice(ticket)
+                    : ticket.state === 'valid'
+                      ? 'Показ уже прошёл — QR-код больше не нужен.'
+                      : `${TICKET_STATE_LABELS[ticket.state]}. ${hint ?? ''}`}
                 </p>
               )}
 

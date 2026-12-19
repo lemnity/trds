@@ -13,6 +13,7 @@ import { TicketDialog } from './TicketDialog'
 import styles from './Tickets.module.css'
 import {
   TICKET_STATE_LABELS,
+  cancellationNotice,
   findOrder,
   formatTicketDate,
   ticketPlace,
@@ -66,10 +67,17 @@ function TicketCard({
           </p>
         )}
         <p className={styles.meta}>{ticketPlace(ticket)}</p>
+        {ticket.cancellation && <p className={styles.meta}>{cancellationNotice(ticket)}</p>}
         <p className={styles.status}>
-          <span className={styles.chip} data-state={ticket.state}>
-            {TICKET_STATE_LABELS[ticket.state]}
-          </span>
+          {ticket.cancellation && ticket.state !== 'refunded' ? (
+            <span className={styles.chip} data-state="cancelled">
+              Показ отменён
+            </span>
+          ) : (
+            <span className={styles.chip} data-state={ticket.state}>
+              {TICKET_STATE_LABELS[ticket.state]}
+            </span>
+          )}
           <span className={styles.number}>{ticket.number}</span>
           {demo && <DemoBadge />}
         </p>
