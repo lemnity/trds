@@ -51,18 +51,35 @@ export type CertificateSettings = {
    * (`valid_until`). После срока остаток недоступен для оплаты (строки журнала не удаляются).
    */
   lifetimeDays: number
+  /**
+   * Сколько дней остаток можно потратить после возврата на сертификат (возврат билета или отмена
+   * показа): срок продлевается до «сейчас + refundGraceDays», если он кончается раньше. Деньгами
+   * остаток не возвращают — поэтому возвращённое должно быть чем потратить.
+   */
+  refundGraceDays: number
 }
 
-export const CERTIFICATE_RULES: CertificateSettings = { lifetimeDays: 365 }
+export const CERTIFICATE_RULES: CertificateSettings = { lifetimeDays: 365, refundGraceDays: 90 }
 
-/** Настройки сертификатов с учётом окружения: CERTIFICATE_LIFETIME_DAYS (целое 1…3650). */
+const daysFromEnv = (raw: string | undefined, fallback: number) => {
+  const value = raw?.trim()
+  const days = value && /^\d{1,4}$/.test(value) ? Number(value) : NaN
+  return days >= 1 && days <= 3650 ? days : fallback
+}
+
+/**
+ * Настройки сертификатов с учётом окружения: CERTIFICATE_LIFETIME_DAYS и
+ * CERTIFICATE_REFUND_GRACE_DAYS (целые 1…3650).
+ */
 export const certificateSettings = (
   env: Record<string, string | undefined> = typeof process === 'undefined' ? {} : process.env,
-): CertificateSettings => {
-  const raw = env.CERTIFICATE_LIFETIME_DAYS?.trim()
-  const days = raw && /^\d{1,4}$/.test(raw) ? Number(raw) : NaN
-  return { lifetimeDays: days >= 1 && days <= 3650 ? days : CERTIFICATE_RULES.lifetimeDays }
-}
+): CertificateSettings => ({
+  lifetimeDays: daysFromEnv(env.CERTIFICATE_LIFETIME_DAYS, CERTIFICATE_RULES.lifetimeDays),
+  refundGraceDays: daysFromEnv(
+    env.CERTIFICATE_REFUND_GRACE_DAYS,
+    CERTIFICATE_RULES.refundGraceDays,
+  ),
+})
 
 /**
  * До какого момента сертификатом можно платить: собственный срок сертификата, если он задан,

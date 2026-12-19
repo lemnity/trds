@@ -17,7 +17,12 @@ import {
   parseRefundPolicy,
   type RefundPolicy,
 } from '../../src/modules/refunds/policy'
-import { MAX_UNKNOWN_ATTEMPTS, createRefundService } from '../../src/modules/refunds/service'
+import {
+  CERTIFICATE_SHORTFALL,
+  CERTIFICATE_SHORTFALL_RETRY_MS,
+  MAX_UNKNOWN_ATTEMPTS,
+  createRefundService,
+} from '../../src/modules/refunds/service'
 import { refundTransition } from '../../src/modules/refunds/state'
 import type { SalePerformance } from '../../src/modules/shows'
 import { memoryTicketsStore } from '../../src/modules/tickets/memoryStore'
@@ -585,6 +590,80 @@ describe('gift certificate on refund (audit item 13)', () => {
     // Повтор компенсации ничего не удваивает.
     if (first.ok) await s.refunds.settleBonuses(first.refund.id)
     expect(await s.wallet.certificateBalance('alice', s.now())).toBe(250_000)
+  })
+})
+
+describe('certificate share shortfall on refund', () => {
+  it('is not marked settled while short: the worker retries, alerts once, then gives up for manual review', async () => {
+    const s = setup()
+    await s.ready
+    const [cert] = await s.wallet.issueCertificates(
+      { amountKopecks: 400_000, count: 1, issuedBy: 'test' },
+      s.now(),
+    )
+    await s.wallet.activateCertificate('alice', cert!.code, s.now())
+    const { tickets } = await s.buyPaid({ quantity: 2, certificate: 300_000 })
+    // Кошелёк «не находит» оплату сертификатом, пока `blocked` (как поздняя оплата, ещё не
+    // списавшая сертификат).
+    const gate = { blocked: true }
+    const refunds = createRefundService({
+      store: s.store,
+      provider: s.fake.provider,
+      wallet: {
+        ...s.wallet,
+        refundCertificateSpend: (input, at) =>
+          gate.blocked
+            ? Promise.resolve({ returnedKopecks: 0, totalReturnedKopecks: 0, duplicate: false })
+            : s.wallet.refundCertificateSpend(input, at),
+      },
+      log: s.log,
+      now: s.now,
+      call: { sleep: async () => {}, timeoutMs: 1_000 },
+    })
+    const alerts = () => s.lines.filter((l) => l.includes('REFUND_CERTIFICATE_SHORTFALL')).length
+    const opened = await refunds.requestCustomerRefund({
+      customerId: 'alice',
+      ticketNumbers: [tickets[0]!.number],
+      clientKey: key(),
+    })
+    if (!opened.ok) throw new Error('refund failed')
+    const id = opened.refund.id
+    const row = () => s.store.dump().refunds.find((r) => r.id === id)!
+    expect(row()).toMatchObject({
+      status: 'SUCCEEDED',
+      bonusSettledAt: null,
+      lastError: CERTIFICATE_SHORTFALL,
+    })
+    expect(alerts()).toBe(1)
+    // Сверка повторяет — без нового сигнала, шаг по-прежнему открыт.
+    await refunds.reconcile()
+    expect(row().bonusSettledAt).toBeNull()
+    expect(alerts()).toBe(1)
+    // Оплата нашлась — повтор досчитывает долю сертификата и закрывает шаг.
+    gate.blocked = false
+    await refunds.reconcile()
+    expect(row().bonusSettledAt).not.toBeNull()
+    expect(await s.wallet.certificateBalance('alice', s.now())).toBe(250_000)
+
+    // Другой билет: оплата так и не нашлась — через окно повторов шаг закрывается с сигналом.
+    gate.blocked = true
+    const second = await refunds.requestCustomerRefund({
+      customerId: 'alice',
+      ticketNumbers: [tickets[1]!.number],
+      clientKey: key(),
+    })
+    if (!second.ok) throw new Error('refund failed')
+    const secondRow = () => s.store.dump().refunds.find((r) => r.id === second.refund.id)!
+    expect(secondRow().bonusSettledAt).toBeNull()
+    expect(alerts()).toBe(2)
+    s.tick(CERTIFICATE_SHORTFALL_RETRY_MS + 60_000)
+    await refunds.reconcile()
+    expect(secondRow().bonusSettledAt).not.toBeNull()
+    expect(secondRow().lastError).toBe(CERTIFICATE_SHORTFALL)
+    expect(alerts()).toBe(3)
+    expect(
+      s.audit('refund.bonus_settled').find((a) => a.entityId === second.refund.id)?.result,
+    ).toContain('certificate_short=150000')
   })
 })
 

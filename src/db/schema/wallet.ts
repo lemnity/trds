@@ -121,7 +121,11 @@ export const walletCertificates = pgTable(
     validUntil: timestamp('valid_until', { withTimezone: true }),
     /** Остаток, которым можно платить за билеты. При выпуске — номинал. */
     remainingKopecks: bigint('remaining_kopecks', { mode: 'number' }).notNull(),
-    /** До какого момента остатком можно платить; ставится при первой активации и не меняется. */
+    /**
+     * До какого момента остатком можно платить; ставится при первой активации. Меняется только
+     * возвратом на сертификат: продлевается до «возврат + CERTIFICATE_RULES.refundGraceDays»
+     * (новый срок записан в движении `refund`, `usable_until_after`).
+     */
     usableUntil: timestamp('usable_until', { withTimezone: true }),
     /** Когда сертификат отвязан от удалённого кабинета (остаток сохранён за кодом). */
     detachedAt: timestamp('detached_at', { withTimezone: true }),
@@ -172,6 +176,11 @@ export const walletCertificateMoves = pgTable(
     /** Исходное списание (для компенсации и возврата). */
     relatedMoveId: uuid('related_move_id').references((): AnyPgColumn => walletCertificateMoves.id),
     idempotencyKey: text('idempotency_key').notNull().unique(),
+    /**
+     * Возврат, продливший срок сертификата: новый `usable_until`. null — срок не менялся
+     * (у остальных движений всегда null).
+     */
+    usableUntilAfter: timestamp('usable_until_after', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
   },
   (t) => [
