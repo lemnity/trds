@@ -151,6 +151,11 @@
 }
 
 .docs li {
+  min-width: 0;
+}
+
+/* До замера (и без JS) длинное название переносится, а не раздувает страницу на 360 px. */
+.docs[data-fit] li {
   white-space: nowrap;
 }
 
@@ -210,6 +215,8 @@
   right: 0;
   z-index: 40;
   min-width: 16rem;
+  /* Длинные названия переносятся внутри меню, а не выводят его за край экрана. */
+  max-width: calc(100vw - 2rem);
   background: var(--color-surface);
   box-shadow:
     0 0 0 1px var(--color-hairline),
@@ -237,7 +244,6 @@
   font-size: var(--step--1);
   text-align: left;
   text-decoration: none;
-  white-space: nowrap;
   cursor: pointer;
 }
 

@@ -12,11 +12,14 @@ import s from './refunds.module.css'
  * Очередь заявок на возврат (/admin/refunds, вкладка «Заявки»). Каждую заявку решает сотрудник:
  * одобрить с процентом номинала (подставлено, что положено по закону) — деньги уходят через банк
  * обычным возвратом; или отказать с объяснением, которое увидит зритель. На карточке — главное для
- * решения: сколько дней было до спектакля при подаче (шкала сроков закона) и сумма к возврату,
- * которая пересчитывается сразу при смене процента.
+ * решения: сколько дней было до спектакля при подаче (шкала сроков закона), сколько осталось на
+ * ответ (10 дней от подачи, ЗоЗПП ст. 22) и сумма к возврату, которая пересчитывается сразу при
+ * смене процента. Администратор может досрочно удалить документы, если зритель отозвал согласие
+ * на обработку сведений о здоровье.
  */
 
 type Amounts = { cashKopecks: number; bonusKopecks: number; feeKopecks: number }
+type TicketAmounts = Amounts & { legalPercent: number }
 
 type Claim = {
   id: string
@@ -24,6 +27,7 @@ type Claim = {
   status: 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'CANCELLED'
   orderNumber: string
   ticketNumbers: string[]
+  reason: string
   reasonLabel: string
   comment: string | null
   startsAt: string
@@ -36,7 +40,9 @@ type Claim = {
   documentDeadline: string | null
   files: { id: string; name: string; mimeType: string; sizeBytes: number; uploadedAt: string }[]
   legalAmounts: Amounts
-  ticketAmounts: Amounts[]
+  ticketAmounts: TicketAmounts[]
+  eventChanged: boolean
+  review: { dueAt: string; daysLeft: number; overdue: boolean; label: string }
   decidedPercent: number | null
   decisionComment: string | null
   decidedBy: string | null
@@ -81,10 +87,19 @@ const span = (ms: number) => {
   return `${d} ${plural(d, 'день', 'дня', 'дней')}`
 }
 
+/**
+ * Билеты, к которым применяется процент сотрудника — как на сервере: с положенным по закону
+ * возвратом (акционный при «передумал» — нет); если таких нет — все (решение сверх закона).
+ */
+const refundable = (tickets: TicketAmounts[]) => {
+  const due = tickets.filter((t) => t.legalPercent > 0)
+  return due.length ? due : tickets
+}
+
 /** Сумма как на сервере (refundAmounts): по билету, копейки вниз; сбор — целиком или нет. */
-const amountsAt = (tickets: Amounts[], percent: number, includeFee: boolean): Amounts => {
+const amountsAt = (tickets: TicketAmounts[], percent: number, includeFee: boolean): Amounts => {
   const part = (k: number) => Math.floor((k * percent) / 100)
-  return tickets.reduce(
+  return refundable(tickets).reduce(
     (sum, t) => {
       const fee = includeFee ? t.feeKopecks : 0
       return {
@@ -153,12 +168,14 @@ function ClaimCard({
   apiUrl,
   dialog,
   now,
+  canPurgeDocuments,
   onDone,
 }: {
   claim: Claim
   apiUrl: string
   dialog: ReturnType<typeof useAdminDialog>
   now: number
+  canPurgeDocuments: boolean
   onDone: (message: string) => void
 }) {
   const [percent, setPercent] = useState(claim.legalPercent > 0 ? claim.legalPercent : 0)
@@ -172,7 +189,8 @@ function ClaimCard({
     () => amountsAt(claim.ticketAmounts, shown, open ? includeFee : claim.includeFee),
     [claim.ticketAmounts, claim.includeFee, shown, includeFee, open],
   )
-  const feeTotal = claim.ticketAmounts.reduce((n, t) => n + t.feeKopecks, 0)
+  const feeTotal = refundable(claim.ticketAmounts).reduce((n, t) => n + t.feeKopecks, 0)
+  const promoKept = claim.ticketAmounts.length - refundable(claim.ticketAmounts).length
   const valid = Number.isInteger(percent) && percent >= 1 && percent <= 100
   const below = claim.legalPercent > 0 && percent < claim.legalPercent
 
@@ -245,6 +263,24 @@ function ClaimCard({
     if (await post('reject', { comment })) onDone(`По заявке ${claim.number} — отказ.`)
   }
 
+  const purgeDocuments = async () => {
+    const ok = await dialog.confirm({
+      title: `Удалить документы заявки ${claim.number}?`,
+      body: (
+        <p style={{ margin: 0 }}>
+          Зритель отозвал согласие на обработку сведений о состоянии здоровья. Все документы заявки
+          ({claim.files.length}) будут удалены без возможности восстановления, запись об уничтожении
+          попадёт в журнал действий. Заявка останется — решение по ней принимается без документов.
+        </p>
+      ),
+      confirmLabel: 'Удалить документы',
+      danger: true,
+    })
+    if (!ok) return
+    if (await post('purge-documents', {}))
+      onDone(`Документы заявки ${claim.number} удалены по отзыву согласия.`)
+  }
+
   const status = STATUS[claim.status]
   const presets = [...new Set([claim.legalPercent, 50, 100].filter((p) => p > 0))]
 
@@ -256,6 +292,14 @@ function ClaimCard({
       <header className={s.claimHead}>
         <span className={s.claimNumber}>{claim.number}</span>
         <span className={`${s.chip} ${status.className}`}>{status.label}</span>
+        {open && (
+          <span
+            className={`${s.chip} ${claim.review.overdue ? s.chipBad : claim.review.daysLeft <= 2 ? s.chipWarn : ''}`}
+            title={`Срок ответа — 10 дней от подачи (ЗоЗПП ст. 22): до ${dateTime(claim.review.dueAt)}`}
+          >
+            Ответ: {claim.review.label}
+          </span>
+        )}
         <span className={s.meta}>подана {dateTime(claim.createdAt)}</span>
       </header>
 
@@ -276,6 +320,20 @@ function ClaimCard({
               Причина: <b>{claim.reasonLabel}</b>
             </p>
             {claim.comment && <p className={s.quote}>«{claim.comment}»</p>}
+            {claim.eventChanged && (
+              <p className={s.meta}>
+                По афише показ перенесён или заменён
+                {claim.reason === 'EVENT_CHANGED'
+                  ? ' — отказать нельзя, возврат полной стоимости со сбором.'
+                  : '.'}
+              </p>
+            )}
+            {promoKept > 0 && (
+              <p className={s.meta}>
+                Акционных билетов: {promoKept} — по закону не возвращаются, процент применяется к
+                остальным.
+              </p>
+            )}
           </div>
           <Timeline claim={claim} now={now} />
           {(claim.documentRequired || claim.files.length > 0) && (
@@ -297,6 +355,16 @@ function ClaimCard({
                     {f.mimeType === 'application/pdf' ? 'PDF' : 'Фото'} · {f.name}
                   </a>
                 ))
+              )}
+              {canPurgeDocuments && claim.files.length > 0 && (
+                <Button
+                  buttonStyle="secondary"
+                  size="small"
+                  disabled={busy}
+                  onClick={purgeDocuments}
+                >
+                  Удалить документы (отзыв согласия)
+                </Button>
               )}
             </div>
           )}
@@ -388,7 +456,14 @@ function ClaimCard({
   )
 }
 
-export function RefundClaimsQueue({ apiUrl }: { apiUrl: string }) {
+export function RefundClaimsQueue({
+  apiUrl,
+  canPurgeDocuments = false,
+}: {
+  apiUrl: string
+  /** Администратор: может досрочно удалить документы по отзыву согласия. */
+  canPurgeDocuments?: boolean
+}) {
   const dialog = useAdminDialog()
   const [data, setData] = useState<List | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -455,6 +530,7 @@ export function RefundClaimsQueue({ apiUrl }: { apiUrl: string }) {
           apiUrl={apiUrl}
           dialog={dialog}
           now={now}
+          canPurgeDocuments={canPurgeDocuments}
           onDone={(m) => {
             setNotice(m)
             void load()
@@ -498,7 +574,11 @@ export function RefundClaimsQueue({ apiUrl }: { apiUrl: string }) {
                         apiUrl={apiUrl}
                         dialog={dialog}
                         now={now}
-                        onDone={() => {}}
+                        canPurgeDocuments={canPurgeDocuments}
+                        onDone={(m) => {
+                          setNotice(m)
+                          void load()
+                        }}
                       />
                     </div>
                   )}

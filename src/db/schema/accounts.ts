@@ -1,4 +1,5 @@
 import {
+  boolean,
   index,
   integer,
   pgTable,
@@ -75,7 +76,29 @@ export const consents = pgTable('accounts_consents', {
   givenAt: timestamp('given_at', { withTimezone: true }).notNull(),
   ip: text('ip'),
   userAgent: text('user_agent'),
+  /**
+   * К какому объекту относится согласие, без персональных данных: для сведений о здоровье —
+   * номер заявки на возврат (`refund-claim:ВЗ-…`), чтобы согласие было связано с целью.
+   */
+  subjectRef: text('subject_ref'),
 })
+
+/**
+ * Журнал решений о файлах cookie (152-ФЗ ст. 9 ч. 3): доказательство согласия на аналитику и
+ * отказа от неё. Без почты и без связи с кабинетом: версия текста, выбор, время, IP, браузер.
+ */
+export const cookieConsents = pgTable(
+  'accounts_cookie_consents',
+  {
+    id: uuid('id').primaryKey(),
+    version: text('version').notNull(),
+    analytics: boolean('analytics').notNull(),
+    decidedAt: timestamp('decided_at', { withTimezone: true }).notNull(),
+    ip: text('ip'),
+    userAgent: text('user_agent'),
+  },
+  (t) => [index('accounts_cookie_consents_decided_idx').on(t.decidedAt)],
+)
 
 /**
  * Внешние способы входа (T-056): какой аккаунт провайдера привязан к покупателю. `subject` —
@@ -104,5 +127,6 @@ export const accountsTables = {
   accounts_auth_codes: authCodes,
   accounts_sessions: sessions,
   accounts_consents: consents,
+  accounts_cookie_consents: cookieConsents,
   accounts_identities: identities,
 }

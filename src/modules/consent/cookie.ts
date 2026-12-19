@@ -33,6 +33,20 @@ export function parseCookieConsent(
   return { version: match[1], analytics: match[2] === 'a', at: new Date(Number(match[3]) * 1000) }
 }
 
+/** Решение, которое баннер отправляет на сервер для журнала (152-ФЗ ст. 9 ч. 3). */
+export type CookieDecision = { version: string; analytics: boolean }
+
+/** Тело запроса `POST /api/consent/cookies`: только текущая версия текста и выбор да/нет. */
+export function parseCookieDecision(
+  body: unknown,
+  version = COOKIE_CONSENT_VERSION,
+): CookieDecision | null {
+  if (!body || typeof body !== 'object') return null
+  const { version: v, analytics } = body as Record<string, unknown>
+  if (v !== version || typeof analytics !== 'boolean') return null
+  return { version, analytics }
+}
+
 /** Значение нужной cookie из строки `document.cookie`. */
 export function readCookie(cookieHeader: string, name: string): string | null {
   for (const part of cookieHeader.split(';')) {

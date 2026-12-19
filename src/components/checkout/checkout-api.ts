@@ -20,8 +20,6 @@ export type CheckoutRequest = {
   selection: Selection
   contact: {
     email: string
-    name?: string
-    phone?: string
     payment: PaymentMethod
     consent: true
     rulesAccepted: true
@@ -49,7 +47,6 @@ const MESSAGES: Record<string, string> = {
   payment_retry: 'Банк не ответил вовремя. Повторите — второго платежа не будет.',
   performance_unavailable: 'Продажа на этот показ закрыта.',
   too_many: 'Слишком много попыток. Подождите несколько минут.',
-  method_unavailable: 'Этот способ оплаты пока недоступен.',
 }
 
 const httpUrl = (raw: unknown): string | null => {

@@ -1,5 +1,6 @@
 import type { ClaimReason } from '@/modules/refunds/claims-policy'
 import type { CLAIM_STATUSES } from '@/db/schema/commerce'
+import type { AuditRow } from '@/modules/inventory/store'
 
 export type ClaimStatus = (typeof CLAIM_STATUSES)[number]
 
@@ -26,6 +27,9 @@ export type ClaimRow = {
   updatedAt: Date
 }
 
+/** Билет заявки и что положено за него по закону (null — заявки до расчёта по билетам). */
+export type ClaimTicketRow = { ticketId: string; legalPercent: number | null }
+
 export type ClaimFileRow = {
   id: string
   claimId: string
@@ -44,9 +48,13 @@ export type ClaimDecision = Pick<
 /** Хранилище заявок на возврат (PostgreSQL; в тестах и dev без базы — память). */
 export interface ClaimStore {
   /** false — один из билетов уже в открытой заявке. */
-  insertClaim(claim: ClaimRow, ticketIds: readonly string[]): Promise<boolean>
+  insertClaim(
+    claim: ClaimRow,
+    tickets: readonly { ticketId: string; legalPercent: number }[],
+  ): Promise<boolean>
   claim(id: string): Promise<ClaimRow | null>
   ticketIds(claimId: string): Promise<string[]>
+  claimTickets(claimId: string): Promise<ClaimTicketRow[]>
   /** Открытая заявка, в которой уже есть билет. */
   openClaimOfTicket(ticketId: string): Promise<ClaimRow | null>
   claimsOfCustomer(customerId: string, limit: number): Promise<ClaimRow[]>
@@ -59,22 +67,29 @@ export interface ClaimStore {
   /** Файлы заявок, закрытых (решена или отменена) раньше `before`, — к удалению. */
   closedClaimFilesBefore(before: Date, limit: number): Promise<ClaimFileRow[]>
   deleteFile(id: string): Promise<void>
+  /** Запись в журнал действий (`commerce_audit_log`): удаление документов и т. п. */
+  insertAudit(row: AuditRow): Promise<void>
 }
 
-export function memoryClaimStore(): ClaimStore {
+export function memoryClaimStore(): ClaimStore & { audit: AuditRow[] } {
   const claims = new Map<string, ClaimRow>()
-  const tickets = new Map<string, { ticketId: string; open: boolean }[]>()
+  const tickets = new Map<
+    string,
+    { ticketId: string; legalPercent: number | null; open: boolean }[]
+  >()
+  const audit: AuditRow[] = []
   const files = new Map<string, ClaimFileRow>()
   const copy = <T extends object>(v: T): T => ({ ...v })
   return {
-    async insertClaim(claim, ticketIds) {
-      for (const id of ticketIds)
+    audit,
+    async insertClaim(claim, rows) {
+      for (const { ticketId } of rows)
         for (const list of tickets.values())
-          if (list.some((t) => t.ticketId === id && t.open)) return false
+          if (list.some((t) => t.ticketId === ticketId && t.open)) return false
       claims.set(claim.id, copy(claim))
       tickets.set(
         claim.id,
-        ticketIds.map((ticketId) => ({ ticketId, open: true })),
+        rows.map((r) => ({ ticketId: r.ticketId, legalPercent: r.legalPercent, open: true })),
       )
       return true
     },
@@ -84,6 +99,12 @@ export function memoryClaimStore(): ClaimStore {
     },
     async ticketIds(claimId) {
       return (tickets.get(claimId) ?? []).map((t) => t.ticketId)
+    },
+    async claimTickets(claimId) {
+      return (tickets.get(claimId) ?? []).map((t) => ({
+        ticketId: t.ticketId,
+        legalPercent: t.legalPercent,
+      }))
     },
     async openClaimOfTicket(ticketId) {
       for (const [claimId, list] of tickets)
@@ -135,6 +156,9 @@ export function memoryClaimStore(): ClaimStore {
     },
     async deleteFile(id) {
       files.delete(id)
+    },
+    async insertAudit(row) {
+      audit.push({ ...row })
     },
   }
 }

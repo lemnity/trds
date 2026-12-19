@@ -22,7 +22,7 @@ const trackMetrika = async (page: Page) => {
 test('без согласия Метрика не загружается; «Только необходимые» — тоже', async ({ page }) => {
   const hits = await trackMetrika(page)
   await page.goto('/')
-  const banner = page.getByRole('region', { name: 'Cookie на сайте' })
+  const banner = page.getByRole('region', { name: 'Файлы куки на сайте' })
   await expect(banner).toBeVisible()
   // Баннер не модальный: страница доступна, переходы работают.
   await page.getByRole('link', { name: 'Афиша' }).first().click()
@@ -31,7 +31,7 @@ test('без согласия Метрика не загружается; «То
   await banner.getByRole('button', { name: 'Только необходимые' }).click()
   await expect(banner).toBeHidden()
   await page.reload()
-  await expect(page.getByRole('region', { name: 'Cookie на сайте' })).toBeHidden()
+  await expect(page.getByRole('region', { name: 'Файлы куки на сайте' })).toBeHidden()
   await page.goto('/contacts')
   await page.waitForLoadState('networkidle')
   expect(hits).toEqual([])
@@ -42,17 +42,17 @@ test('после «Принять» загружается счётчик; ре�
   await page.goto('/')
   await page.waitForLoadState('networkidle')
   expect(hits).toEqual([])
-  const banner = page.getByRole('region', { name: 'Cookie на сайте' })
+  const banner = page.getByRole('region', { name: 'Файлы куки на сайте' })
   await banner.getByRole('button', { name: 'Принять' }).click()
   await expect.poll(() => hits.some((u) => u.includes('/metrika/tag.js'))).toBe(true)
   await expect(banner).toBeHidden()
 
-  // Отзыв: «Настройки cookie» → снять аналитику → страница перезагружается без счётчика.
+  // Отзыв: «Настройки файлов куки» → снять аналитику → страница перезагружается без счётчика.
   // В подвале кнопка может быть в меню «⋯», если строка документов не помещается.
   const more = page.getByRole('button', { name: 'Ещё документы' })
   if (await more.isVisible()) await more.click()
-  await page.getByRole('button', { name: 'Настройки cookie' }).click()
-  const settings = page.getByRole('region', { name: 'Cookie на сайте' })
+  await page.getByRole('button', { name: 'Настройки файлов куки' }).click()
+  const settings = page.getByRole('region', { name: 'Файлы куки на сайте' })
   await settings.getByText('Аналитика — Яндекс Метрика').click()
   hits.length = 0
   await Promise.all([

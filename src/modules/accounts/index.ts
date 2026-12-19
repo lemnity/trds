@@ -2,11 +2,12 @@ import config from '@payload-config'
 import { createHmac, randomUUID } from 'node:crypto'
 import { getPayload } from 'payload'
 
-import { CONSENT_DOCUMENTS, type ConsentDocument } from '@/modules/consent'
+import { CONSENT_DOCUMENTS, type ConsentDocument, type CookieDecision } from '@/modules/consent'
 import { codeEmail, getEmailProvider } from '@/modules/email'
 
+import { consentEntry, type ConsentMeta } from './consent'
 import { createDeletionService, pgDeletionStore, type DeletionService } from './deletion'
-import { pgAuthStore, recordConsent } from './pgStore'
+import { pgAuthStore, recordAnonymousConsent, recordConsent, recordCookieConsent } from './pgStore'
 import { createAuthService, memoryAuthStore, type AuthService } from './service'
 
 export {
@@ -42,8 +43,10 @@ export {
 } from './yandex'
 export { EmailNotConfiguredError } from '@/modules/email'
 export {
-  DELETION_GRACE_DAYS,
-  deleteAfterOf,
+  DELETION_DEADLINE_DAYS,
+  DELETION_RESTORE_DAYS,
+  deleteByOf,
+  restoreUntilOf,
   type DeletionService,
   type DueDeletion,
 } from './deletion'
@@ -51,10 +54,9 @@ export {
 /** Имя cookie сессии кабинета (HttpOnly). */
 export const SESSION_COOKIE = 'turdus_session'
 
-/** Версия документа «Согласие на обработку ПД», под которой даётся согласие. */
-/** Откуда дано согласие — для журнала (доказательство по 152-ФЗ ст. 9 ч. 3). */
-export type ConsentMeta = { ip?: string | null; userAgent?: string | null }
+export type { ConsentMeta } from './consent'
 
+/** Версия документа «Согласие на обработку ПД», под которой даётся согласие. */
 export const CONSENT_VERSION = CONSENT_DOCUMENTS['personal-data'].version
 
 const memoryStore = globalThis as typeof globalThis & {
@@ -72,6 +74,17 @@ let service:
         document?: ConsentDocument,
         meta?: ConsentMeta,
       ) => Promise<void>
+      /**
+       * Согласие человека, не оставившего контакт (обращение без почты): журнал без ПД,
+       * ссылка на объект — `subjectRef` (например `support:<uuid>`).
+       */
+      anonymousConsent: (
+        subjectRef: string,
+        context: string,
+        document?: ConsentDocument,
+      ) => Promise<void>
+      /** Решение о файлах cookie: версия текста, выбор, время, IP, браузер — без почты. */
+      cookieConsent: (decision: CookieDecision, meta?: ConsentMeta) => Promise<void>
     }>
   | undefined
 
@@ -94,7 +107,13 @@ export function getAccounts() {
         sendCode: async ({ email: to, code, purpose }) =>
           email.send({ to, ...codeEmail(code, purpose) }),
       })
-      return { auth, deletion: null, consent: async () => undefined }
+      return {
+        auth,
+        deletion: null,
+        consent: async () => undefined,
+        anonymousConsent: async () => undefined,
+        cookieConsent: async () => undefined,
+      }
     }
     const payload = await getPayload({ config })
     const db = payload.db.drizzle as unknown as Parameters<typeof pgAuthStore>[0]
@@ -115,21 +134,36 @@ export function getAccounts() {
       document: ConsentDocument = 'personal-data',
       meta: ConsentMeta = {},
     ) =>
-      recordConsent(db, {
-        ip: meta.ip ?? null,
-        userAgent: meta.userAgent?.slice(0, 300) ?? null,
+      recordConsent(
+        db,
+        consentEntry({ id: randomUUID(), email: to, context, document, meta, at: new Date() }),
+      )
+    const anonymousConsent = (
+      subjectRef: string,
+      context: string,
+      document: ConsentDocument = 'personal-data',
+    ) =>
+      recordAnonymousConsent(db, {
         id: randomUUID(),
-        email: to.trim().toLowerCase(),
         document,
         version: CONSENT_DOCUMENTS[document].version,
         context,
+        subjectRef,
         givenAt: new Date(),
+      })
+    const cookieConsent = (decision: CookieDecision, meta: ConsentMeta = {}) =>
+      recordCookieConsent(db, {
+        id: randomUUID(),
+        ...decision,
+        decidedAt: new Date(),
+        ip: meta.ip ?? null,
+        userAgent: meta.userAgent?.slice(0, 300) ?? null,
       })
     const deletion = createDeletionService({
       store: pgDeletionStore(db),
       revokeSessions: (customerId, at) => store.revokeCustomerSessions(customerId, at),
     })
-    return { auth, deletion, consent }
+    return { auth, deletion, consent, anonymousConsent, cookieConsent }
   })()
   // Не запоминаем неудачу (база была недоступна) — следующий запрос попробует снова.
   service.catch(() => {
