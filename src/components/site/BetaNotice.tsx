@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { SUPPORT_EMAIL } from '@/modules/support'
 
 import styles from './BetaNotice.module.css'
+import { openSupport } from './SupportTab'
 
 /** Ключ sessionStorage: полоса закрыта в этой сессии браузера. */
 export const BETA_SEEN_KEY = 'turdus:beta-notice-seen'
@@ -17,7 +18,8 @@ export const betaSeenScript = `try{if(sessionStorage.getItem('${BETA_SEEN_KEY}')
 
 /**
  * Полоса «бета-версия» над шапкой: не перекрывает страницу, закрывается крестиком до конца
- * сессии браузера. «Помощь» — письмо в техподдержку с готовой темой.
+ * сессии браузера. «Сообщить о проблеме» открывает окно техподдержки (тема «Ошибка на сайте»);
+ * без JS или без окна на странице — письмо в техподдержку с готовой темой.
  */
 export function BetaNotice() {
   const [closed, setClosed] = useState(false)
@@ -43,6 +45,9 @@ export function BetaNotice() {
           <a
             className={styles.help}
             href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('Помощь: проблема на сайте')}`}
+            onClick={(event) => {
+              if (openSupport('error')) event.preventDefault()
+            }}
           >
             Сообщить о проблеме
           </a>
