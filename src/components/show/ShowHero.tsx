@@ -47,7 +47,7 @@ export function ShowHero({ show, performances }: Props) {
   const from = first ? formatPerformanceDate(first.startsAt) : null
   const to = last ? formatPerformanceDate(last.startsAt) : null
   const venues = [...new Set(performances.map((p) => p.venue.title))]
-  const duration = formatDuration(show.durationMinutes)
+  const duration = formatDuration(show.durationMinutes, show.intermission)
   const age = formatAge(show.ageLimit)
   const salesOpen = performances.some((p) => p.salesOpen)
 

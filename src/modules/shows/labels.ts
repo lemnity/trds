@@ -14,12 +14,13 @@ export const VENUE_KIND_LABELS: Record<VenueKind, string> = {
   city: 'Город',
 }
 
-export const formatDuration = (minutes: number | null): string | null => {
+/** «2 ч 40 мин»; с антрактом — «2 ч 40 мин + антракт». Без длительности — null (антракт один не пишем). */
+export const formatDuration = (minutes: number | null, intermission = false): string | null => {
   if (minutes === null) return null
   const h = Math.floor(minutes / 60)
   const m = minutes % 60
-  if (h === 0) return `${m} мин`
-  return m === 0 ? `${h} ч` : `${h} ч ${m} мин`
+  const time = h === 0 ? `${m} мин` : m === 0 ? `${h} ч` : `${h} ч ${m} мин`
+  return intermission ? `${time} + антракт` : time
 }
 
 export const formatAge = (age: number | null): string | null => (age === null ? null : `${age}+`)
