@@ -43,6 +43,24 @@ function save(analytics: boolean) {
     window.location.protocol === 'https:',
   )
   window.dispatchEvent(new Event(CHANGE_EVENT))
+  journal(analytics)
+}
+
+/**
+ * Решение — ещё и в журнал на сервере (152-ФЗ ст. 9 ч. 3): cookie в браузере доказательством не
+ * служит. `sendBeacon` не задерживает страницу и доходит, даже если посетитель сразу ушёл; сбой
+ * журнала выбор не отменяет. В статическом превью сервера нет — не отправляем.
+ */
+function journal(analytics: boolean) {
+  if (process.env.NEXT_PUBLIC_STATIC_PREVIEW === '1') return
+  const url = `${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/api/consent/cookies`
+  const body = JSON.stringify({ version: COOKIE_CONSENT_VERSION, analytics })
+  try {
+    if (navigator.sendBeacon?.(url, body)) return
+    void fetch(url, { method: 'POST', body, keepalive: true }).catch(() => undefined)
+  } catch {
+    // Журнал — не повод ломать баннер.
+  }
 }
 
 /**
