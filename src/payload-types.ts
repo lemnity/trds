@@ -518,6 +518,15 @@ export interface Performance {
    * Пусто — до начала показа.
    */
   salesEndAt?: string | null;
+  /**
+   * Показ снят с продажи, на сайте помечен «Отменён». Деньги возвращаются всем автоматически — прогресс ниже.
+   */
+  cancellation?: {
+    status?: ('scheduled' | 'cancelled') | null;
+    cancelledAt?: string | null;
+    reason?: string | null;
+    publicNote?: string | null;
+  };
   updatedAt: string;
   createdAt: string;
   _status?: ('draft' | 'published') | null;
@@ -1055,6 +1064,14 @@ export interface PerformancesSelect<T extends boolean = true> {
   ticketTypes?: T;
   salesStartAt?: T;
   salesEndAt?: T;
+  cancellation?:
+    | T
+    | {
+        status?: T;
+        cancelledAt?: T;
+        reason?: T;
+        publicNote?: T;
+      };
   updatedAt?: T;
   createdAt?: T;
   _status?: T;

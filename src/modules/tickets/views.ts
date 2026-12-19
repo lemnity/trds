@@ -38,8 +38,10 @@ export type TicketView = {
   /** Сервисный сбор за этот билет (снимок заказа); 0 — сбора не было. */
   feeKopecks: number
   refundedAt: string | null
-  /** Картинка QR (сессия владельца); null — билет недействителен или показ прошёл. */
+  /** Картинка QR (сессия владельца); null — билет недействителен, показ прошёл или отменён. */
   qrUrl: string | null
+  /** Показ отменён театром: деньги возвращаются автоматически (100 % и сбор). */
+  cancellation?: { reason: string; note: string | null } | null
 }
 
 export type OrderView = {
@@ -103,7 +105,9 @@ export const toTicketView = (t: TicketRecord, lookup: PerformanceLookup, now: Da
     priceKopecks: t.priceKopecks,
     feeKopecks: t.feeKopecks,
     refundedAt: t.refundedAt?.toISOString() ?? null,
-    qrUrl: state === 'valid' && !past ? qrPath(t.number) : null,
+    // Отменённый показ: проходить некуда, возврат — автоматически (не кнопкой «Вернуть»).
+    qrUrl: state === 'valid' && !past && !info?.cancelled ? qrPath(t.number) : null,
+    cancellation: info?.cancelled ?? null,
   }
 }
 

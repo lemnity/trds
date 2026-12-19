@@ -71,6 +71,8 @@ export default async function ShowPage({ params }: { params: Promise<Params> }) 
   const page = getShowPage(data, slug, now)
   if (!page) notFound()
   const { show, performances } = page
+  // Шапка и «Купить» — по действующим датам; отменённые видны в «Даты и билеты» с пометкой.
+  const scheduled = performances.filter((p) => !p.cancelled)
   const reviews = allReviews.filter((r) => r.showSlug === show.slug)
 
   const posters = new Map(data.shows.map((s) => [s.slug, s.previewUrl ?? s.posterUrl]))
@@ -96,14 +98,10 @@ export default async function ShowPage({ params }: { params: Promise<Params> }) 
       <JsonLd data={structured} />
       {/* Обложка первой, под ней крошки, название и факты. */}
       <ShowCover show={show} />
-      <ShowHero show={show} performances={performances} />
+      <ShowHero show={show} performances={scheduled} />
 
       <section id="about" className={`container ${styles.about}`} aria-label="О спектакле">
-        <ShowAbout
-          show={show}
-          photos={personPhotos}
-          buy={<ShowBuy performances={performances} />}
-        />
+        <ShowAbout show={show} photos={personPhotos} buy={<ShowBuy performances={scheduled} />} />
       </section>
 
       <section id="tickets" className={`container ${styles.section}`} aria-label="Даты и билеты">

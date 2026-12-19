@@ -14,6 +14,8 @@ export type PerformanceInfo = {
   venue: { title: string; address: string } | null
   /** Возрастное ограничение (ФЗ-436): снимок при покупке, у старых заказов — из афиши. */
   ageLimit: number | null
+  /** Показ отменён театром (из афиши): причина и текст для зрителей. */
+  cancelled?: { reason: string; note: string | null } | null
 }
 
 export type PerformanceLookup = (performanceId: string) => PerformanceInfo | null
@@ -37,6 +39,7 @@ export const performanceLookupFrom = (data: ShowsData): PerformanceLookup => {
       durationMinutes: show.durationMinutes,
       venue: venue ? { title: venue.title, address: venue.address } : null,
       ageLimit: show.ageLimit,
+      cancelled: p.cancelled ? { reason: p.cancelled.reason, note: p.cancelled.note } : null,
     }
   }
 }
@@ -116,6 +119,7 @@ export const performanceInfoFor = (
     venue: snapshot.venue,
     // Заказы до снимка возраста — текущее значение спектакля (если показ есть в афише).
     ageLimit: snapshot.ageLimit ?? live?.ageLimit ?? null,
+    cancelled: live?.cancelled ?? null,
   }
 }
 

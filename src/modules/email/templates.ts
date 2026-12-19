@@ -446,3 +446,108 @@ export function refundClaimNewEmail(input: RefundClaimNewEmailInput): Email {
   const text = [subject, '', lead, '', `Заявки: ${input.adminUrl}`].join('\n')
   return { subject, text, html, attachments: [LOGO] }
 }
+
+/**
+ * Срок поступления денег в письме об отмене показа. ЗАГЛУШКА до подтверждения театром и банком
+ * (эквайринг): возврат банк проводит сразу, зачисление на карту — по правилам банка-эмитента.
+ */
+export const CANCELLATION_REFUND_TERM =
+  'Обычно деньги поступают на карту в течение 10 рабочих дней — срок зачисления зависит от банка, выпустившего карту.'
+
+export type PerformanceCancelledEmailInput = {
+  orderNumber: string
+  ticketNumbers: string[]
+  showTitle: string
+  /** «20 ноября 2026 г., пт, 19:00 GMT+5» — время театра. */
+  when: string
+  venue: string | null
+  /** Причина отмены (видна зрителю). */
+  reason: string
+  /** Текст театра для зрителей (необязательный). */
+  publicNote: string | null
+  /** Деньги на карту: номинал + сервисный сбор. */
+  cashKopecks: number
+  /** Сервисный сбор в составе `cashKopecks`. */
+  feeKopecks: number
+  /** Потраченные бонусы и сертификаты — вернутся на бонусный счёт. */
+  bonusKopecks: number
+  /** Банк уже подтвердил возврат. */
+  completed: boolean
+  accountUrl: string
+}
+
+/**
+ * Зрителю: показ отменён театром, деньги возвращаются полностью — 100 % стоимости билетов и
+ * сервисный сбор (ст. 52.1 Закона о культуре). Делать ничего не нужно: возврат уже оформлен.
+ * Подтверждение банка — отдельным письмом «Возврат выполнен» (`refundEmail`).
+ *
+ * Обмена на другой показ нет: театр его ещё не выбрал. Если решит предлагать — второй вариант
+ * (ссылка на выбор даты и срок выбора) добавляется сюда, а возврат ждёт решения зрителя
+ * (см. `@/modules/performance-cancellations` service).
+ */
+export function performanceCancelledEmail(input: PerformanceCancelledEmailInput): Email {
+  const subject = `Показ «${input.showTitle}» ${input.when.split(',')[0]} отменён — возвращаем деньги`
+  const lead = `Театр отменил показ. Мы полностью вернём стоимость билетов по заказу ${input.orderNumber}, включая сервисный сбор. Делать ничего не нужно — возврат уже оформлен.`
+  const status = input.completed
+    ? 'Банк уже подтвердил возврат.'
+    : 'Возврат передан в банк; когда он подтвердит операцию, придёт письмо «Возврат выполнен».'
+  const rows: [string, string][] = [
+    ...(input.bonusKopecks > 0
+      ? [
+          ['Бонусами и сертификатами — на бонусный счёт', formatRub(input.bonusKopecks)] as [
+            string,
+            string,
+          ],
+        ]
+      : []),
+    ...(input.feeKopecks > 0
+      ? [['В том числе сервисный сбор', formatRub(input.feeKopecks)] as [string, string]]
+      : []),
+    ['На карту', formatRub(input.cashKopecks)],
+  ]
+  const tickets = input.ticketNumbers.join(', ')
+  const place = [input.when, input.venue].filter(Boolean).join(' · ')
+  const html = layout(
+    subject,
+    lead,
+    h1('Показ отменён') +
+      p(escapeHtml(lead)) +
+      section('01', 'Отменённый показ') +
+      `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border:1px solid ${C.hairline}"><tr><td style="padding:16px 20px">` +
+      `<p style="margin:0 0 4px;font-weight:700">${escapeHtml(input.showTitle)}</p>` +
+      `<p style="margin:0 0 8px;font-size:14px;color:${C.muted}">${escapeHtml(place)}</p>` +
+      `<p style="margin:0 0 4px;font-size:14px"><span style="color:${C.muted}">Причина:</span> ${escapeHtml(input.reason)}</p>` +
+      (input.publicNote
+        ? `<p style="margin:8px 0 0;font-size:14px">${escapeHtml(input.publicNote)}</p>`
+        : '') +
+      `</td></tr></table>` +
+      section('02', 'Возврат') +
+      p(
+        `<span style="color:${C.muted}">Заказ ${escapeHtml(input.orderNumber)}, билеты:</span> ${escapeHtml(tickets)}. Билеты больше не действуют.`,
+      ) +
+      amountsRows(rows) +
+      note(`${escapeHtml(status)} ${escapeHtml(CANCELLATION_REFUND_TERM)}`) +
+      button(input.accountUrl, 'Открыть личный кабинет') +
+      note('Приносим извинения. Будем рады видеть вас на других спектаклях театра.'),
+  )
+  const text = [
+    subject,
+    '',
+    lead,
+    '',
+    `${input.showTitle}, ${place}.`,
+    `Причина: ${input.reason}`,
+    ...(input.publicNote ? [input.publicNote] : []),
+    '',
+    `Заказ ${input.orderNumber}, билеты: ${tickets}. Билеты больше не действуют.`,
+    ...rows.map(([label, value]) => `${label}: ${value}`),
+    '',
+    status,
+    CANCELLATION_REFUND_TERM,
+    '',
+    `Личный кабинет: ${input.accountUrl}`,
+    '',
+    `Вопросы по билетам: ${contacts.phone.display}, ${contacts.email}`,
+  ].join('\n')
+  return { subject, text, html, attachments: [LOGO] }
+}

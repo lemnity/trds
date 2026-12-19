@@ -8,6 +8,8 @@ import {
 } from '@/modules/email'
 import { pgOutboxQueue } from '@/modules/email/pgOutbox'
 import { pgCommerceStore } from '@/modules/inventory/pgStore'
+import { cancellationNotificationHandlers } from '@/modules/performance-cancellations/notifications'
+import { pgCancellationStore } from '@/modules/performance-cancellations/pgStore'
 import { claimNotificationHandlers } from '@/modules/refund-claims/notifications'
 import { pgClaimStore } from '@/modules/refund-claims/pgStore'
 import { ticketNotificationHandlers } from '@/modules/tickets/notifications'
@@ -95,6 +97,13 @@ export function emailOutboxJobs({
         provider,
         siteUrl,
         theatreEmail,
+      }),
+      // Отмена показа театром: зрителю — отмена и возврат 100 % со сбором.
+      ...cancellationNotificationHandlers({
+        cancellations: pgCancellationStore(db as Parameters<typeof pgCancellationStore>[0]),
+        commerce: pgCommerceStore(db as Parameters<typeof pgCommerceStore>[0]),
+        provider,
+        siteUrl,
       }),
     },
     log: log.child({ job: 'outbox.email' }),

@@ -16,6 +16,7 @@ import { emailOutboxJobs } from './tasks/outbox-email'
 import { leadOutboxJobs } from './tasks/outbox-leads'
 import { outboxMonitorJob } from './tasks/outbox-monitor'
 import { paymentsReconcileJob, workerPurchase } from './tasks/payments-reconcile'
+import { performanceCancellationsJob, workerCancellations } from './tasks/performance-cancellations'
 import { refundClaimsPurgeJob } from './tasks/refund-claims-purge'
 import { refundsReconcileJob, workerRefunds } from './tasks/refunds-reconcile'
 import { cookieConsentRetentionJob, leadsRetentionJob, outboxRetentionJob } from './tasks/retention'
@@ -45,6 +46,9 @@ const wallet = createWalletService({
   secret: createHmac('sha256', env.PAYLOAD_SECRET).update('turdus:certificate').digest('hex'),
 })
 
+// Один сервис возвратов на worker: сверка и массовый возврат по отменённым показам.
+const refunds = workerRefunds({ db, wallet, log })
+
 // Задачи — идемпотентные, каждая со своим расписанием (src/jobs/tasks). Новые (outbox, expiry
 // броней, reconciliation) подключаются по мере реализации T-045/T-047/T-048.
 const jobs: Job[] = [
@@ -72,7 +76,9 @@ const jobs: Job[] = [
     log,
   }),
   // Возвраты: повтор с тем же ключом банка, статус «в обработке», компенсация бонусов (T-052/T-064).
-  refundsReconcileJob({ refunds: workerRefunds({ db, wallet, log }), log }),
+  refundsReconcileJob({ refunds, log }),
+  // Отмена показа театром: возврат 100 % и сбора по каждому заказу, письма зрителям.
+  performanceCancellationsJob({ cancellations: workerCancellations({ db, refunds, log }), log }),
   // Письма из outbox (T-047): только при настроенной почте (EMAIL_PROVIDER=smtp).
   ...emailOutboxJobs({ db, log }),
   // Письма театру о новых заявках на корпоратив (outbox lead.created, T-034/T-065).

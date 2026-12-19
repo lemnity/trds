@@ -1,0 +1,748 @@
+import type { Endpoint, PayloadRequest } from 'payload'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+
+import { performanceCancellationsJob } from '../../src/jobs/tasks/performance-cancellations'
+import { createLogger } from '../../src/lib/log'
+import { performanceCancelledEmail, type EmailMessage } from '../../src/modules/email'
+import { createInventoryService } from '../../src/modules/inventory/inventory'
+import { memoryCommerceStore } from '../../src/modules/inventory/memoryStore'
+import { createPurchaseService } from '../../src/modules/orders/purchase'
+import { createOrderService } from '../../src/modules/orders/service'
+import { createFakeProvider, fakeBankState } from '../../src/modules/payments'
+import { cancellationNotificationHandlers } from '../../src/modules/performance-cancellations/notifications'
+import {
+  CANCELLATION_EVENT_KIND,
+  cancellationClientKey,
+  createCancellationService,
+  refundKey,
+} from '../../src/modules/performance-cancellations/service'
+import { memoryCancellationStore } from '../../src/modules/performance-cancellations/store'
+import { DEFAULT_REFUND_POLICY, REFUND_POLICY_KEY } from '../../src/modules/refunds/policy'
+import { createRefundService } from '../../src/modules/refunds/service'
+import {
+  cancelledPerformance,
+  findPerformance,
+  getShowPage,
+  heroSlides,
+  listUpcoming,
+  type SalePerformance,
+  type ShowsData,
+} from '../../src/modules/shows'
+import { performanceFromCms } from '../../src/modules/shows/cms'
+import { performanceLookupFrom } from '../../src/modules/tickets/performances'
+import { createWalletService, memoryWalletStore } from '../../src/modules/wallet/service'
+import type { StaffRole, StaffUser } from '../../src/payload/access/roles'
+import type { CmsAuditEntry } from '../../src/payload/audit'
+import { MFA_COOKIE, deriveMfaKeys, signMfaCookie } from '../../src/payload/auth/mfa'
+import {
+  performanceCancellationEndpoints,
+  type PerformanceDoc,
+} from '../../src/payload/endpoints/performance-cancellations'
+import {
+  CANCELLATION_CONTEXT,
+  keepPerformanceCancellation,
+  writePerformanceCancellation,
+} from '../../src/payload/hooks/performanceCancellation'
+
+// Пункт 14 юридического аудита: отмена показа театром → 100 % стоимости билета и сервисный сбор
+// (ст. 52.1 Закона о культуре) каждому покупателю, в фоне, один раз, с письмом и прогрессом.
+const NOW = new Date('2026-11-20T10:00:00Z')
+const MIN = 60_000
+const STARTS = '2026-11-23T19:00:00+05:00'
+const PERF = 'besy-1123-1900'
+
+const performance = (id = PERF): SalePerformance =>
+  ({
+    id,
+    startsAt: STARTS,
+    show: { slug: 'besy', title: 'Бесы' },
+    venue: { id: 'loft', title: 'Лофт', address: 'ул. Ленина, 1', kind: 'loft' },
+    ticketTypes: [{ id: 'std', title: 'Стандарт', priceKopecks: 150_000, capacity: 20 }],
+    seating: null,
+  }) as unknown as SalePerformance
+
+let keySeq = 0
+const key = () => `key-${String(++keySeq).padStart(16, '0')}`
+
+const setup = () => {
+  let clock = NOW
+  const now = () => clock
+  const lines: string[] = []
+  const log = createLogger({ level: 'debug', write: (l) => lines.push(l) })
+  const store = memoryCommerceStore()
+  const orders = createOrderService({ store, ticketSecret: 'test-ticket-secret' })
+  const walletStore = memoryWalletStore()
+  const wallet = createWalletService({ store: walletStore, secret: 'test-wallet-secret-0123' })
+  const bankState = fakeBankState()
+  const fake = createFakeProvider({ secret: 'fake-bank-secret', state: bankState, now })
+  const call = { sleep: async () => {}, timeoutMs: 1_000 }
+  const purchase = createPurchaseService({
+    orders,
+    inventory: createInventoryService({ store }),
+    stock: store,
+    wallet,
+    provider: fake.provider,
+    statusSecret: 'status-secret',
+    log,
+    now,
+    call,
+    allowPlaceholderPrices: true,
+  })
+  const refunds = createRefundService({ store, provider: fake.provider, wallet, log, now, call })
+  const cancellations = memoryCancellationStore(store)
+  const service = createCancellationService({ store: cancellations, refunds, log, now })
+  const ready = store.transaction((tx) =>
+    tx.upsertSetting({
+      key: REFUND_POLICY_KEY,
+      value: { ...DEFAULT_REFUND_POLICY, customerRefundsEnabled: true },
+      updatedBy: 'test',
+      updatedAt: clock,
+    }),
+  )
+
+  const buyPaid = async (
+    opts: { customerId?: string | null; quantity?: number; bonus?: number; perf?: string } = {},
+  ) => {
+    const placed = await purchase.checkout({
+      clientKey: key(),
+      performance: performance(opts.perf),
+      selection: { kind: 'tickets', quantities: { std: opts.quantity ?? 2 } },
+      email: 'buyer@example.com',
+      customerId: opts.customerId === undefined ? 'alice' : opts.customerId,
+      requestedBonusKopecks: opts.bonus ?? 0,
+      method: 'card',
+      siteOrigin: 'https://turdus.test',
+    })
+    if (!placed.ok) throw new Error(`checkout failed: ${placed.error}`)
+    const payment = [...bankState.payments.values()].find((p) => p.orderId === placed.orderId)!
+    fake.bank.decide(payment.id, 'succeeded')
+    const n = fake.bank.notification(payment.id)!
+    await purchase.handleNotification('fake', {
+      headers: new Headers(n.headers),
+      rawBody: n.rawBody,
+    })
+    const tickets = store
+      .dump()
+      .tickets.filter((t) => t.orderId === placed.orderId)
+      .sort((a, b) => (a.number < b.number ? -1 : 1))
+    return { orderId: placed.orderId, orderNumber: placed.orderNumber, tickets }
+  }
+
+  const certificate = async (customerId: string, rubles: number) => {
+    const [cert] = await wallet.issueCertificates(
+      { amountKopecks: rubles * 100, count: 1, issuedBy: 'test' },
+      clock,
+    )
+    expect((await wallet.activateCertificate(customerId, cert!.code, clock)).ok).toBe(true)
+  }
+
+  const cancel = () =>
+    service.cancel({
+      performanceId: PERF,
+      showTitle: 'Бесы',
+      startsAt: new Date(STARTS),
+      venueTitle: 'Лофт',
+      reason: 'Болезнь исполнителя главной роли',
+      publicNote: 'Приносим извинения.',
+      staff: { staffId: '42', role: 'admin' },
+    })
+
+  return {
+    store,
+    wallet,
+    fake,
+    bankState,
+    refunds,
+    cancellations,
+    service,
+    log,
+    lines,
+    ready,
+    buyPaid,
+    certificate,
+    cancel,
+    order: (id: string) => store.dump().orders.find((o) => o.id === id)!,
+    ticket: (id: string) => store.dump().tickets.find((t) => t.id === id)!,
+    bankRefunds: () => [...bankState.refunds.values()],
+    outbox: (kind = CANCELLATION_EVENT_KIND) => store.dump().outbox.filter((o) => o.kind === kind),
+    audit: (action: string) => store.dump().audit.filter((a) => a.action === action),
+    tick: (ms: number) => (clock = new Date(clock.getTime() + ms)),
+    now,
+  }
+}
+
+describe('cancelled performance is off sale and marked on the site', () => {
+  const data: ShowsData = {
+    venues: [{ id: 'loft', title: 'Лофт', address: 'ул. Ленина, 1', kind: 'loft' }],
+    shows: [
+      {
+        slug: 'besy',
+        title: 'Бесы',
+        genre: null,
+        ageLimit: 16,
+        durationMinutes: 120,
+        lead: '',
+        description: [],
+        credits: [],
+        eventType: 'spectacle',
+        gallery: [],
+        posterUrl: '/p.jpg',
+        status: 'published',
+      },
+    ],
+    performances: [
+      {
+        id: PERF,
+        showSlug: 'besy',
+        venueId: 'loft',
+        startsAt: STARTS,
+        ticketTypes: [{ id: 'std', title: 'Стандарт', priceKopecks: 150_000, capacity: 20 }],
+        cancelled: { at: null, reason: 'Болезнь актёра', note: 'Деньги вернём' },
+      },
+      {
+        id: 'besy-1124-1900',
+        showSlug: 'besy',
+        venueId: 'loft',
+        startsAt: '2026-11-24T19:00:00+05:00',
+        ticketTypes: [{ id: 'std', title: 'Стандарт', priceKopecks: 150_000, capacity: 20 }],
+      },
+    ],
+  }
+
+  it('checkout refuses it with a clear reason; other dates still sell', () => {
+    expect(findPerformance(data, PERF, NOW)).toBeNull()
+    expect(cancelledPerformance(data, PERF)).toMatchObject({ reason: 'Болезнь актёра' })
+    expect(findPerformance(data, 'besy-1124-1900', NOW)).not.toBeNull()
+    expect(cancelledPerformance(data, 'besy-1124-1900')).toBeNull()
+  })
+
+  it('afisha and the show page keep it with the reason; «soon» and slides do not', () => {
+    expect(listUpcoming(data, NOW).map((p) => p.id)).toEqual(['besy-1124-1900'])
+    const all = listUpcoming(data, NOW, { includeCancelled: true })
+    expect(all.map((p) => p.id)).toEqual([PERF, 'besy-1124-1900'])
+    expect(all[0]).toMatchObject({ salesOpen: false, availability: null })
+    expect(all[0]!.cancelled).toMatchObject({ reason: 'Болезнь актёра', note: 'Деньги вернём' })
+    expect(getShowPage(data, 'besy', NOW)!.performances.map((p) => p.id)).toEqual([
+      PERF,
+      'besy-1124-1900',
+    ])
+    expect(heroSlides(data, NOW, 5).map((p) => p.id)).toEqual(['besy-1124-1900'])
+  })
+
+  it('the account sees the cancellation of the ticket performance', () => {
+    expect(performanceLookupFrom(data)(PERF)?.cancelled).toEqual({
+      reason: 'Болезнь актёра',
+      note: 'Деньги вернём',
+    })
+  })
+
+  it('CMS field «Показ отменён» maps to the site model', () => {
+    const doc = {
+      id: 1,
+      code: PERF,
+      show: { slug: 'besy' },
+      venue: { code: 'loft' },
+      startsAt: '2026-11-23T14:00:00.000Z',
+      cancellation: {
+        status: 'cancelled',
+        cancelledAt: '2026-11-20T10:00:00.000Z',
+        reason: ' Болезнь актёра ',
+        publicNote: '',
+      },
+    }
+    const p = performanceFromCms(doc as never, [])
+    expect(p?.cancelled).toMatchObject({ reason: 'Болезнь актёра', note: null })
+    expect(p?.cancelled?.at).toMatch(/^2026-11-20T15:00:00/)
+    const scheduled = performanceFromCms(
+      { ...doc, cancellation: { status: 'scheduled' } } as never,
+      [],
+    )
+    expect(scheduled?.cancelled).toBeUndefined()
+  })
+})
+
+describe('mass refund on cancellation', () => {
+  it('preview counts paid orders, 100 % face value and the service fee', async () => {
+    const s = setup()
+    await s.ready
+    await s.buyPaid({ quantity: 2 })
+    await s.buyPaid({ quantity: 1, customerId: null })
+    await s.buyPaid({ quantity: 3, perf: 'other-show' })
+    const p = await s.service.preview(PERF)
+    // 3 билета × (1500 ₽ + сбор 200 ₽).
+    expect(p).toMatchObject({
+      orders: 2,
+      tickets: 3,
+      cashKopecks: 3 * 170_000,
+      feeKopecks: 3 * 20_000,
+      bonusKopecks: 0,
+      unrefundable: [],
+    })
+  })
+
+  it('refunds every order in full with the fee, sends one email each, audit names the admin', async () => {
+    const s = setup()
+    await s.ready
+    const a = await s.buyPaid({ quantity: 2 })
+    const b = await s.buyPaid({ quantity: 1, customerId: null })
+    const other = await s.buyPaid({ quantity: 1, perf: 'other-show' })
+
+    const started = await s.cancel()
+    expect(started).toMatchObject({ ok: true, duplicate: false })
+    // Запрос админки денег не двигает: только очередь.
+    expect(s.bankRefunds()).toHaveLength(0)
+    expect((await s.service.view(PERF))!.totals).toMatchObject({ orders: 2, PENDING: 2 })
+    expect(s.audit('performance.cancelled')).toEqual([
+      expect.objectContaining({ actor: 'staff:42', entityId: PERF }),
+    ])
+
+    const stats = await s.service.run()
+    expect(stats).toMatchObject({ refunded: 2, errors: 0, notified: 2 })
+    expect(
+      s
+        .bankRefunds()
+        .map((r) => r.amountKopecks)
+        .sort(),
+    ).toEqual([170_000, 340_000])
+    for (const t of [...a.tickets, ...b.tickets]) expect(s.ticket(t.id).status).toBe('REFUNDED')
+    expect(s.order(a.orderId).status).toBe('REFUNDED')
+    expect(s.order(b.orderId).status).toBe('REFUNDED')
+    // Чужой показ не тронут.
+    expect(s.ticket(other.tickets[0]!.id).status).toBe('ISSUED')
+
+    const view = (await s.service.view(PERF))!
+    expect(view.status).toBe('DONE')
+    expect(view.totals).toMatchObject({ orders: 2, DONE: 2, cashKopecks: 510_000 })
+    expect(view.orders.every((o) => o.notified && o.feeKopecks > 0)).toBe(true)
+    expect(s.outbox()).toHaveLength(2)
+    expect(s.audit('performance.cancellation_done')).toHaveLength(1)
+    // Обычное подтверждение банка — тоже по каждому возврату.
+    expect(s.outbox('refund.succeeded')).toHaveLength(2)
+  })
+
+  it('is idempotent: a second run, a second worker and a repeated click refund nothing twice', async () => {
+    const s = setup()
+    await s.ready
+    await s.buyPaid({ quantity: 2 })
+    await s.buyPaid({ quantity: 1 })
+    await s.cancel()
+    await Promise.all([s.service.run(), s.service.run()])
+    await s.service.run()
+    s.tick(10 * MIN)
+    await s.service.run()
+    expect(s.bankRefunds()).toHaveLength(2)
+    expect(s.store.dump().refunds).toHaveLength(2)
+    expect(s.outbox()).toHaveLength(2)
+    const again = await s.cancel()
+    expect(again).toMatchObject({ ok: true, duplicate: true })
+    expect(s.audit('performance.cancelled')).toHaveLength(1)
+  })
+
+  it('a crash after the bank call does not open a second refund: the same key is picked up', async () => {
+    const s = setup()
+    await s.ready
+    const { orderId } = await s.buyPaid({ quantity: 2 })
+    await s.cancel()
+    // Банк вернул деньги, а запись строки упала.
+    s.cancellations.failNextUpdates(1)
+    const first = await s.service.run()
+    expect(first.errors).toBe(1)
+    expect(s.bankRefunds()).toHaveLength(1)
+    const known = s.store
+      .dump()
+      .refunds.find(
+        (r) => r.idempotencyKey === refundKey('42', cancellationClientKey(PERF, orderId, 0)),
+      )
+    expect(known).toBeDefined()
+    await s.service.run()
+    expect(s.bankRefunds()).toHaveLength(1)
+    expect((await s.service.view(PERF))!.orders[0]).toMatchObject({
+      status: 'DONE',
+      refundId: known!.id,
+      cashKopecks: 340_000,
+      notified: true,
+    })
+  })
+
+  it('one bank refusal does not stop the others; staff sees it and retries in a new round', async () => {
+    const s = setup()
+    await s.ready
+    await s.buyPaid({ quantity: 1 })
+    await s.buyPaid({ quantity: 1 })
+    await s.buyPaid({ quantity: 1 })
+    await s.cancel()
+    s.fake.bank.faults.refund = { kind: 'rejected' }
+    await s.service.run()
+    const view = (await s.service.view(PERF))!
+    expect(view.totals).toMatchObject({ DONE: 2, ERROR: 1 })
+    expect(view.status).toBe('RUNNING')
+    const failed = view.orders.find((o) => o.status === 'ERROR')!
+    expect(failed).toMatchObject({ lastError: 'REFUND_FAILED', notified: false })
+    // Автоматически банк второй раз не дёргаем — ждём решения сотрудника.
+    s.tick(2 * 60 * MIN)
+    await s.service.run()
+    expect(s.bankRefunds()).toHaveLength(2)
+
+    expect(await s.service.retryErrors(PERF, { staffId: '42', role: 'admin' })).toBe(1)
+    await s.service.run()
+    const done = (await s.service.view(PERF))!
+    expect(done.totals).toMatchObject({ DONE: 3, ERROR: 0 })
+    expect(done.status).toBe('DONE')
+    expect(s.bankRefunds()).toHaveLength(3)
+    expect(s.outbox()).toHaveLength(3)
+    expect(s.audit('performance.cancellation_retry')).toHaveLength(1)
+  })
+
+  it('a crashing order is retried with backoff while the rest complete', async () => {
+    const s = setup()
+    await s.ready
+    await s.buyPaid({ quantity: 1 })
+    await s.buyPaid({ quantity: 1 })
+    await s.cancel()
+    const original = s.refunds.requestStaffRefund
+    let calls = 0
+    s.refunds.requestStaffRefund = async (input) => {
+      if (calls++ === 0) throw new Error('ECONNRESET')
+      return original(input)
+    }
+    await s.service.run()
+    let view = (await s.service.view(PERF))!
+    expect(view.totals).toMatchObject({ DONE: 1, ERROR: 1 })
+    expect(view.orders.find((o) => o.status === 'ERROR')!.lastError).toBe('EXCEPTION:Error')
+    // До паузы — не повторяем.
+    await s.service.run()
+    expect(s.bankRefunds()).toHaveLength(1)
+    s.tick(5 * MIN)
+    await s.service.run()
+    view = (await s.service.view(PERF))!
+    expect(view.totals).toMatchObject({ DONE: 2, ERROR: 0 })
+  })
+
+  it('spent bonuses and certificates come back to the balance like a normal full refund', async () => {
+    const s = setup()
+    await s.ready
+    await s.certificate('alice', 1000)
+    const { orderId } = await s.buyPaid({ quantity: 2, bonus: 90_000 })
+    expect(await s.wallet.balance('alice', s.now())).toBe(10_000 + 6_300)
+    expect((await s.service.preview(PERF)).bonusKopecks).toBe(90_000)
+    await s.cancel()
+    await s.service.run()
+    // Деньги: 3000 − 900 + сбор 400 = 2500 ₽; бонусы 900 ₽ — обратно, начисление 63 ₽ — сторно.
+    expect(s.bankRefunds()[0]!.amountKopecks).toBe(250_000)
+    expect(await s.wallet.balance('alice', s.now())).toBe(100_000)
+    expect(s.order(orderId).status).toBe('REFUNDED')
+  })
+
+  it('tickets returned earlier by the buyer are skipped, not refunded twice', async () => {
+    const s = setup()
+    await s.ready
+    const a = await s.buyPaid({ quantity: 1 })
+    await s.buyPaid({ quantity: 1 })
+    const own = await s.refunds.requestCustomerRefund({
+      customerId: 'alice',
+      ticketNumbers: [a.tickets[0]!.number],
+      clientKey: key(),
+    })
+    expect(own.ok).toBe(true)
+    await s.cancel()
+    await s.service.run()
+    const view = (await s.service.view(PERF))!
+    expect(view.totals).toMatchObject({ orders: 1, DONE: 1 })
+    expect(s.bankRefunds()).toHaveLength(2)
+  })
+
+  it('a booking paid after the cancellation is refunded too (late payment window)', async () => {
+    const s = setup()
+    await s.ready
+    await s.buyPaid({ quantity: 1 })
+    await s.cancel()
+    await s.service.run()
+    expect((await s.service.view(PERF))!.status).toBe('DONE')
+    // Бронь, сделанная до отмены, оплачена позже.
+    await s.buyPaid({ quantity: 1 })
+    s.tick(MIN)
+    await s.service.run()
+    const view = (await s.service.view(PERF))!
+    expect(view.totals).toMatchObject({ orders: 2, DONE: 2 })
+    expect(view.status).toBe('DONE')
+    expect(s.bankRefunds()).toHaveLength(2)
+  })
+
+  it('validates the reason; worker job logs the run', async () => {
+    const s = setup()
+    await s.ready
+    expect(
+      await s.service.cancel({
+        performanceId: PERF,
+        showTitle: 'Бесы',
+        startsAt: new Date(STARTS),
+        venueTitle: null,
+        reason: ' a ',
+        publicNote: null,
+        staff: { staffId: '42', role: 'admin' },
+      }),
+    ).toEqual({ ok: false, error: 'INVALID_REASON' })
+    await s.buyPaid({ quantity: 1 })
+    await s.cancel()
+    const job = performanceCancellationsJob({ cancellations: async () => s.service, log: s.log })
+    expect(job.name).toBe('performances.cancellation')
+    await job.run()
+    expect(s.lines.some((l) => l.includes('performances.cancellation_run'))).toBe(true)
+  })
+})
+
+describe('cancellation email', () => {
+  it('names the order, the full amount with the fee and when the money arrives', async () => {
+    const s = setup()
+    await s.ready
+    const { orderNumber, tickets } = await s.buyPaid({ quantity: 2 })
+    await s.cancel()
+    await s.service.run()
+    const sent: EmailMessage[] = []
+    const handlers = cancellationNotificationHandlers({
+      cancellations: s.cancellations,
+      commerce: s.store,
+      provider: { send: async (m) => void sent.push(m) },
+      siteUrl: 'https://teatrturdus.ru',
+    })
+    const [event] = s.outbox()
+    expect(event!.payload).toEqual({ performanceId: PERF, orderId: expect.any(String) })
+    await handlers[CANCELLATION_EVENT_KIND]!({
+      id: event!.id,
+      kind: event!.kind,
+      dedupeKey: event!.dedupeKey,
+      aggregateId: event!.aggregateId,
+      payload: event!.payload,
+      attempts: 1,
+      createdAt: event!.createdAt,
+    })
+    expect(sent).toHaveLength(1)
+    const mail = sent[0]!
+    expect(mail.to).toBe('buyer@example.com')
+    expect(mail.idempotencyKey).toBe(event!.dedupeKey)
+    expect(mail.subject).toContain('отменён')
+    expect(mail.text).toContain(orderNumber)
+    expect(mail.text).toContain(tickets[0]!.number)
+    expect(mail.text).toMatch(/3\s400/)
+    expect(mail.text).toMatch(/сервисный сбор: 400/)
+    expect(mail.text).toContain('Болезнь исполнителя главной роли')
+    expect(mail.text).toContain('10 рабочих дней')
+    expect(mail.text).not.toMatch(/обмен/i)
+    expect(mail.html).toContain('Показ отменён')
+  })
+
+  it('escapes theatre text in HTML', () => {
+    const mail = performanceCancelledEmail({
+      orderNumber: 'TRD-ABCDEFGH',
+      ticketNumbers: ['TRD-ABCDEFGH-01'],
+      showTitle: 'Бесы',
+      when: '23 ноября 2026 г., пн, 19:00 GMT+5',
+      venue: 'Лофт',
+      reason: '<script>x</script>',
+      publicNote: null,
+      cashKopecks: 170_000,
+      feeKopecks: 20_000,
+      bonusKopecks: 0,
+      completed: true,
+      accountUrl: 'https://teatrturdus.ru/account',
+    })
+    expect(mail.html).not.toContain('<script>')
+    expect(mail.subject).toBe('Показ «Бесы» 23 ноября 2026 г. отменён — возвращаем деньги')
+  })
+})
+
+describe('CMS: performance cancellation field', () => {
+  it('a form save cannot undo the cancellation; the admin action can write it', () => {
+    const originalDoc = { cancellation: { status: 'cancelled', reason: 'Болезнь' } }
+    const data = { title: 'x', cancellation: { status: 'scheduled' } }
+    const kept = keepPerformanceCancellation({
+      data,
+      originalDoc,
+      req: { context: {} },
+    } as never) as typeof data
+    expect(kept.cancellation).toEqual(originalDoc.cancellation)
+    const action = keepPerformanceCancellation({
+      data,
+      originalDoc,
+      req: { context: { [CANCELLATION_CONTEXT]: true } },
+    } as never) as typeof data
+    expect(action.cancellation).toEqual({ status: 'scheduled' })
+  })
+
+  it('a pending draft does not unpublish the performance: published and draft saved in full', async () => {
+    const updates: { draft: boolean; data: Record<string, unknown> }[] = []
+    const docs = {
+      published: { id: 1, code: PERF, _status: 'published', updatedAt: 'a', startsAt: STARTS },
+      latest: { id: 1, code: PERF, _status: 'draft', updatedAt: 'b', startsAt: '2026-11-24' },
+    }
+    const payload = {
+      findByID: async ({ draft }: { draft: boolean }) => (draft ? docs.latest : docs.published),
+      update: async (args: { draft: boolean; data: Record<string, unknown> }) =>
+        void updates.push({ draft: args.draft, data: args.data }),
+    }
+    const fields = {
+      status: 'cancelled' as const,
+      cancelledAt: NOW.toISOString(),
+      reason: 'Болезнь',
+      publicNote: null,
+    }
+    await writePerformanceCancellation(payload as never, 1, fields)
+    expect(updates).toEqual([
+      {
+        draft: false,
+        data: { code: PERF, startsAt: STARTS, cancellation: fields, _status: 'published' },
+      },
+      { draft: true, data: { code: PERF, startsAt: '2026-11-24', cancellation: fields } },
+    ])
+    updates.length = 0
+    docs.latest = docs.published
+    await writePerformanceCancellation(payload as never, 1, fields)
+    expect(updates).toEqual([{ draft: false, data: { cancellation: fields } }])
+  })
+})
+
+describe('admin endpoints', () => {
+  const SECRET = 'cancel-endpoints-test-secret-0123456789ab'
+  beforeAll(() => vi.stubEnv('PAYLOAD_SECRET', SECRET))
+  afterAll(() => vi.unstubAllEnvs())
+
+  let nextId = 300
+  const staff = (role: StaffRole): StaffUser => {
+    const id = nextId++
+    return {
+      id,
+      email: `${role}${id}@example.com`,
+      role,
+      collection: 'admin-users',
+      _sid: `s${id}`,
+    }
+  }
+  const reqOf = (user: StaffUser, body: unknown = {}) => {
+    const headers = new Headers({ host: 'cms.test', origin: 'https://cms.test' })
+    headers.set(
+      'cookie',
+      `${MFA_COOKIE}=${signMfaCookie(
+        { userId: String(user.id), sid: user._sid!, expiresAt: new Date(Date.now() + 3600_000) },
+        deriveMfaKeys(SECRET).cookie,
+      )}`,
+    )
+    return {
+      user,
+      headers,
+      context: {},
+      routeParams: { id: '7' },
+      searchParams: new URLSearchParams(),
+      json: async () => body,
+    } as unknown as PayloadRequest
+  }
+  const call = async (endpoints: Endpoint[], method: string, path: string, req: PayloadRequest) => {
+    const ep = endpoints.find((e) => e.method === method && e.path === path)!
+    const res = await ep.handler(req)
+    return { status: res.status, body: (await res.json()) as Record<string, unknown> }
+  }
+
+  const build = async () => {
+    const s = setup()
+    await s.ready
+    await s.buyPaid({ quantity: 2 })
+    const doc: PerformanceDoc = {
+      id: 7,
+      code: PERF,
+      title: 'Бесы · 23 ноября 19:00 · Лофт',
+      startsAt: STARTS,
+      showTitle: 'Бесы',
+      venueTitle: 'Лофт',
+      cancellation: null,
+    }
+    const audit: CmsAuditEntry[] = []
+    const marked: unknown[] = []
+    const endpoints = performanceCancellationEndpoints({
+      cancellations: async () => s.service,
+      performance: async () => doc,
+      markCancelled: async (_req, _id, fields) => {
+        marked.push(fields)
+        doc.cancellation = fields
+      },
+      audit: async (_req, entry) => void audit.push(entry),
+      now: () => NOW,
+    })
+    return { s, endpoints, audit, marked }
+  }
+  const CANCEL = '/cms/performances/:id/cancel'
+  const STATUS = '/cms/performances/:id/cancellation'
+
+  it('only the theatre admin cancels; the cashier sees progress, the editor nothing', async () => {
+    const { s, endpoints, audit, marked } = await build()
+    const body = { reason: 'Болезнь', expectedOrders: 1, expectedCashKopecks: 340_000 }
+    for (const role of ['editor', 'cashier'] as const) {
+      const r = await call(endpoints, 'post', CANCEL, reqOf(staff(role), body))
+      expect(r.status).toBe(403)
+    }
+    expect(marked).toHaveLength(0)
+    expect(audit.filter((a) => a.result === 'denied')).toHaveLength(2)
+    expect((await call(endpoints, 'get', STATUS, reqOf(staff('editor')))).status).toBe(403)
+    const seen = await call(endpoints, 'get', STATUS, reqOf(staff('cashier')))
+    expect(seen.status).toBe(200)
+    expect(seen.body).toMatchObject({
+      canCancel: false,
+      preview: { orders: 1, cashKopecks: 340_000 },
+      progress: null,
+    })
+    expect(s.bankRefunds()).toHaveLength(0)
+  })
+
+  it('confirmation must match the current numbers; then the show is marked and queued', async () => {
+    const { s, endpoints, audit, marked } = await build()
+    const admin = staff('admin')
+    const stale = await call(
+      endpoints,
+      'post',
+      CANCEL,
+      reqOf(admin, { reason: 'Болезнь', expectedOrders: 0, expectedCashKopecks: 0 }),
+    )
+    expect(stale).toMatchObject({ status: 409, body: { error: 'preview_changed' } })
+    expect(marked).toHaveLength(0)
+
+    const ok = await call(
+      endpoints,
+      'post',
+      CANCEL,
+      reqOf(admin, {
+        reason: 'Болезнь',
+        publicNote: 'Извините',
+        expectedOrders: 1,
+        expectedCashKopecks: 340_000,
+      }),
+    )
+    expect(ok.status).toBe(200)
+    expect(marked).toEqual([
+      {
+        status: 'cancelled',
+        cancelledAt: NOW.toISOString(),
+        reason: 'Болезнь',
+        publicNote: 'Извините',
+      },
+    ])
+    expect(ok.body.progress).toMatchObject({ status: 'RUNNING', totals: { orders: 1, PENDING: 1 } })
+    // HTTP-запрос денег не двигает.
+    expect(s.bankRefunds()).toHaveLength(0)
+    expect(audit).toContainEqual(
+      expect.objectContaining({ action: 'cms.performance.cancel', result: 'ok', entityId: '7' }),
+    )
+    expect(s.audit('performance.cancelled')[0]!.actor).toBe(`staff:${admin.id}`)
+
+    const again = await call(
+      endpoints,
+      'post',
+      CANCEL,
+      reqOf(admin, { reason: 'Болезнь', expectedOrders: 1, expectedCashKopecks: 340_000 }),
+    )
+    expect(again.body).toMatchObject({ duplicate: true })
+  })
+
+  it('rejects a missing reason', async () => {
+    const { endpoints } = await build()
+    const r = await call(endpoints, 'post', CANCEL, reqOf(staff('admin'), { reason: ' ' }))
+    expect(r).toMatchObject({ status: 400, body: { error: 'reason_required' } })
+  })
+})

@@ -6,7 +6,7 @@ import { errorInfo } from '@/lib/log'
 import { sharedRateLimiter } from '@/lib/rate-limit'
 import { MAX_TICKETS_PER_ORDER, parseContact } from '@/modules/checkout'
 import { PaymentConfigError, getPurchase, type CheckoutError } from '@/modules/orders'
-import { findPerformance } from '@/modules/shows'
+import { cancelledPerformance, findPerformance } from '@/modules/shows'
 import { loadShowsData } from '@/modules/site-data'
 
 import { getAccounts } from '@/modules/accounts'
@@ -100,7 +100,15 @@ export const POST = withCorrelation('checkout.create', async (req: NextRequest, 
     )
   const method = contact.contact.payment
 
-  const performance = findPerformance(await loadShowsData(), parsed.data.performanceId, new Date())
+  const shows = await loadShowsData()
+  // Отменённый показ — понятный отказ, а не «продажа закрыта»: деньги за купленные билеты вернутся.
+  if (cancelledPerformance(shows, parsed.data.performanceId))
+    return fail(
+      409,
+      'performance_cancelled',
+      'Показ отменён театром, билеты на него не продаются. Выберите другую дату.',
+    )
+  const performance = findPerformance(shows, parsed.data.performanceId, new Date())
   if (!performance) return fail(404, 'performance_unavailable', 'Продажа на этот показ закрыта.')
 
   let purchase

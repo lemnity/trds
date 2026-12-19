@@ -11,6 +11,7 @@ import {
   guardPerformanceDelete,
   syncPerformanceSeating,
 } from '../hooks/inventorySync'
+import { keepPerformanceCancellation } from '../hooks/performanceCancellation'
 import { setPerformanceTitle } from '../hooks/performanceTitle'
 
 const dayTime = new Intl.DateTimeFormat('ru-RU', {
@@ -60,7 +61,7 @@ export const Performances: CollectionConfig = {
   defaultSort: 'startsAt',
   hooks: {
     beforeValidate: [defaultCode],
-    beforeChange: [setPerformanceTitle],
+    beforeChange: [setPerformanceTitle, keepPerformanceCancellation],
     afterChange: [syncPerformanceSeating()],
     beforeDelete: [guardPerformanceDelete()],
   },
@@ -268,6 +269,60 @@ export const Performances: CollectionConfig = {
           ],
         },
       ],
+    },
+    // Отмена показа театром (ст. 52.1 Закона о культуре): ставит только действие «Отменить показ
+    // и вернуть деньги всем» (администратор театра) — вместе с массовым возвратом. Руками поля не
+    // правятся: отмену нельзя «снять» сохранением формы (хук keepPerformanceCancellation).
+    {
+      name: 'cancellation',
+      type: 'group',
+      label: 'Отмена показа',
+      access: { create: fieldTheatreAdmins, update: fieldTheatreAdmins },
+      admin: {
+        condition: (data) => data?.cancellation?.status === 'cancelled',
+        description:
+          'Показ снят с продажи, на сайте помечен «Отменён». Деньги возвращаются всем автоматически — прогресс ниже.',
+      },
+      fields: [
+        {
+          name: 'status',
+          type: 'select',
+          label: 'Статус показа',
+          defaultValue: 'scheduled',
+          options: [
+            { label: 'Идёт по плану', value: 'scheduled' },
+            { label: 'Показ отменён', value: 'cancelled' },
+          ],
+          admin: { readOnly: true },
+        },
+        {
+          name: 'cancelledAt',
+          type: 'date',
+          label: 'Когда отменён',
+          admin: { readOnly: true, date: RU_DATE_TIME, components: RU_DATE_FIELD },
+        },
+        {
+          name: 'reason',
+          type: 'text',
+          label: 'Причина отмены (видна зрителям)',
+          admin: { readOnly: true },
+        },
+        {
+          name: 'publicNote',
+          type: 'textarea',
+          label: 'Текст для зрителей',
+          admin: { readOnly: true },
+        },
+      ],
+    },
+    {
+      name: 'cancellationPanel',
+      type: 'ui',
+      admin: {
+        components: {
+          Field: '/payload/components/performances/CancellationPanel#CancellationPanel',
+        },
+      },
     },
     // Другие даты этого спектакля: по строке «дата и время + площадка» → показы-черновики.
     {

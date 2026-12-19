@@ -13,7 +13,8 @@
   --level: var(--color-warning);
 }
 
-.indicator[data-level='none'] {
+.indicator[data-level='none'],
+.indicator[data-level='cancelled'] {
   --level: var(--color-danger);
 }
 
