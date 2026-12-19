@@ -10,7 +10,7 @@ import { JsonLd } from '@/components/site/JsonLd'
 import { PageCrumbs } from '@/components/ui/PageCrumbs'
 import { pageOpenGraph, SITE_URL } from '@/lib/site'
 import { breadcrumbsJsonLd, newsArticleJsonLd } from '@/modules/structured-data'
-import { foreignVideoService, videoEmbedUrl } from '@/modules/content'
+import { videoEmbedUrl, videoService } from '@/modules/content'
 import { getSiteContent, staticExportOnly, staticSiteContent } from '@/app/(frontend)/site-data'
 
 import head from '../../page-head.module.css'
@@ -67,13 +67,14 @@ const converters: JSXConvertersFunction = ({ defaultConverters }) => ({
     // Видео по ссылке: адрес плеера собирается из id (modules/content/embed), не из ввода как есть.
     videoEmbed: ({ node }: { node: { fields: { url?: string; caption?: string | null } } }) => {
       const src = node.fields.url ? videoEmbedUrl(node.fields.url) : null
-      if (!src) return null
+      const service = src ? videoService(src) : null
+      if (!src || !service) return null
       return (
         <figure className={styles.embed}>
           <VideoEmbed
             src={src}
             title={node.fields.caption || 'Видео'}
-            foreignService={foreignVideoService(src)}
+            service={service.name}
             frameClassName={styles.embedFrame}
             consentClassName={styles.embedConsent}
           />

@@ -2,6 +2,7 @@ import { and, desc, eq, gte, gt, isNull, ne, sql } from '@payloadcms/db-postgres
 import type { NodePgDatabase } from '@payloadcms/db-postgres/drizzle/node-postgres'
 
 import { authCodes, consents, customers, identities, sessions } from '@/db/schema/accounts'
+import { consentJournal } from '@/db/schema/leads'
 
 import type { AuthStore, CodeRow } from './service'
 
@@ -167,4 +168,23 @@ export async function recordConsent(
   },
 ) {
   await db.insert(consents).values(entry)
+}
+
+/**
+ * Согласие без контакта — в журнал без персональных данных (`consent_journal`, как у заявок):
+ * документ, версия, контекст, ссылка на объект (`support:<uuid>`) и время. IP и браузер эта
+ * таблица не хранит.
+ */
+export async function recordAnonymousConsent(
+  db: Db,
+  entry: {
+    id: string
+    document: string
+    version: string
+    context: string
+    subjectRef: string
+    givenAt: Date
+  },
+) {
+  await db.insert(consentJournal).values(entry)
 }

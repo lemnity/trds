@@ -8,7 +8,6 @@ export {
 } from './quote'
 export {
   PAYMENT_METHODS,
-  formatPhoneInput,
   parseContact,
   type Contact,
   type ContactErrors,

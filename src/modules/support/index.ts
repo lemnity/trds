@@ -49,7 +49,7 @@ export type SupportRequest = {
   page: string | null
 }
 
-export type SupportErrors = Partial<Record<'topic' | 'message' | 'email', string>>
+export type SupportErrors = Partial<Record<'topic' | 'message' | 'email' | 'consent', string>>
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -77,6 +77,10 @@ export function parseSupport(
     errors.email = 'Проверьте адрес почты.'
 
   const page = str(raw.page).trim().slice(0, 500)
+
+  // Обращение содержит персональные данные (текст, почта, страница) — без согласия не принимаем
+  // (152-ФЗ ст. 9). Согласие пишется в журнал на сервере (POST /api/support).
+  if (raw.consent !== true) errors.consent = 'Нужно согласие на обработку персональных данных.'
 
   if (Object.keys(errors).length) return { ok: false, errors }
   return {
