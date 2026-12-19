@@ -41,6 +41,7 @@ import { MfaView as MfaView_dbf05a2196efb27b67541baf318167ee } from '../../../pa
 import { LeadsView as LeadsView_c913debf737771720c4c8bde105cac74 } from '../../../payload/components/leads/LeadsView'
 import { CertificatesView as CertificatesView_6eec981a0fa7be1c78cdf0d394eb2c41 } from '../../../payload/components/certificates/CertificatesView'
 import { AccountDeletionsView as AccountDeletionsView_bc5dab1662361541e6e7f63d29cc6250 } from '../../../payload/components/accounts/AccountDeletionsView'
+import { AuditLogView as AuditLogView_9c131af939ecd04a2a4338b8a47b8705 } from '../../../payload/components/audit/AuditLogView'
 import { RefundsView as RefundsView_048f8bdd946adbcd20b8320cf92f15b5 } from '../../../payload/components/refunds/RefundsView'
 import { CollectionCards as CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1 } from '@payloadcms/next/rsc'
 
@@ -89,6 +90,7 @@ export const importMap = {
   "/payload/components/leads/LeadsView#LeadsView": LeadsView_c913debf737771720c4c8bde105cac74,
   "/payload/components/certificates/CertificatesView#CertificatesView": CertificatesView_6eec981a0fa7be1c78cdf0d394eb2c41,
   "/payload/components/accounts/AccountDeletionsView#AccountDeletionsView": AccountDeletionsView_bc5dab1662361541e6e7f63d29cc6250,
+  "/payload/components/audit/AuditLogView#AuditLogView": AuditLogView_9c131af939ecd04a2a4338b8a47b8705,
   "/payload/components/refunds/RefundsView#RefundsView": RefundsView_048f8bdd946adbcd20b8320cf92f15b5,
   "@payloadcms/next/rsc#CollectionCards": CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1
 }
