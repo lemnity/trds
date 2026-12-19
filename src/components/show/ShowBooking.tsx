@@ -16,6 +16,7 @@ import { quoteSeats } from '@/modules/seating'
 import {
   availabilityLevel,
   formatPerformanceDate,
+  PROMO_REFUND_NOTE,
   type Availability,
   type SalePerformance,
   type TicketType,
@@ -432,6 +433,7 @@ export function ShowBooking({ performances }: Props) {
                           <span className={styles.placeholder}> · предварительная цена</span>
                         )}
                       </p>
+                      {type.promo && <p className={styles.placeholder}>{PROMO_REFUND_NOTE}</p>}
                     </div>
                     <NumberField
                       aria-labelledby={labelId}

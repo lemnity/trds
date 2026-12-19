@@ -41,6 +41,9 @@ export {
   formatDuration,
   formatAge,
   plural,
+  AGE_RATINGS,
+  PROMO_REFUND_NOTE,
+  validateAgeLimit,
 } from './labels'
 export { getShowsData } from './source'
 export {

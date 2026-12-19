@@ -134,6 +134,7 @@ export function CheckoutView({ performance, backHref }: Props) {
           key: l.ticketTypeId,
           title: `${l.title} × ${l.quantity}`,
           totalKopecks: l.totalKopecks,
+          promo: performance.ticketTypes.some((t) => t.id === l.ticketTypeId && t.promo === true),
         })),
         count: quote.quote.ticketCount,
         total: quote.quote.totalKopecks,
