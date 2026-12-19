@@ -12,7 +12,8 @@ export const Documents: CollectionConfig = {
   labels: { singular: 'Документ', plural: 'Документы' },
   admin: { group: 'Контент', useAsTitle: 'title', defaultColumns: ['title', 'slug', '_status'] },
   access: contentAccess,
-  versions: { drafts: true, maxPerDoc: 30 },
+  // Все версии без ограничения: по ним видно, на какой текст давалось согласие (152-ФЗ ст. 9 ч. 3).
+  versions: { drafts: true, maxPerDoc: 0 },
   defaultSort: 'sortOrder',
   fields: [
     { name: 'title', type: 'text', label: 'Название', required: true },

@@ -9,7 +9,9 @@ import { PaymentConfigError, getPurchase, type CheckoutError } from '@/modules/o
 import { findPerformance } from '@/modules/shows'
 import { loadShowsData } from '@/modules/site-data'
 
-import { clientIp, sameOrigin } from '../auth/http'
+import { getAccounts } from '@/modules/accounts'
+
+import { clientIp, consentMeta, sameOrigin } from '../auth/http'
 import { noStore, readBody, sessionCustomerId, siteOrigin } from './http'
 
 export const dynamic = 'force-dynamic'
@@ -139,6 +141,16 @@ export const POST = withCorrelation('checkout.create', async (req: NextRequest, 
     )
   }
   ctx.log.info('checkout.created', { orderId: result.orderId, replay: result.replay })
+  // Согласие на обработку ПД при покупке — в журнал (152-ФЗ ст. 9 ч. 3). Заказ уже создан:
+  // сбой журнала не отменяет покупку, только пишется в лог.
+  if (!result.replay)
+    await (
+      await getAccounts()
+    )
+      .consent(contact.contact.email, 'checkout', 'personal-data', consentMeta(req))
+      .catch((error: unknown) =>
+        ctx.log.warn('checkout.consent_log_failed', { error: errorInfo(error) }),
+      )
   return noStore({
     ok: true,
     orderId: result.orderId,

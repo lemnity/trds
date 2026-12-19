@@ -162,6 +162,8 @@ export async function recordConsent(
     version: string
     context: string
     givenAt: Date
+    ip?: string | null
+    userAgent?: string | null
   },
 ) {
   await db.insert(consents).values(entry)
