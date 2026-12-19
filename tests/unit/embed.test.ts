@@ -38,15 +38,25 @@ describe('videoEmbedUrl', () => {
   })
 })
 
-describe('foreignVideoService', () => {
-  it('YouTube — иностранный сервис (плеер только по клику), VK Видео и Rutube — нет', async () => {
-    const { foreignVideoService } = await import('../../src/modules/content/embed')
-    expect(foreignVideoService('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ')).toBe(
-      'YouTube (Google LLC, США)',
-    )
-    expect(foreignVideoService('https://vkvideo.ru/video_ext.php?oid=-1&id=2')).toBeNull()
-    expect(
-      foreignVideoService('https://rutube.ru/play/embed/0123456789abcdef0123456789abcdef'),
-    ).toBeNull()
+describe('videoService', () => {
+  it('names the service of every known player; only YouTube is foreign', async () => {
+    const { videoService } = await import('../../src/modules/content/embed')
+    expect(videoService('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ')).toEqual({
+      name: 'YouTube (Google LLC, США)',
+      foreign: true,
+    })
+    expect(videoService('https://vkvideo.ru/video_ext.php?oid=-1&id=2')).toEqual({
+      name: 'VK Видео (ООО «ВК»)',
+      foreign: false,
+    })
+    expect(videoService('https://rutube.ru/play/embed/0123456789abcdef0123456789abcdef')).toEqual({
+      name: 'Rutube (ООО «Руформ»)',
+      foreign: false,
+    })
+  })
+
+  it('knows nothing about other addresses', async () => {
+    const { videoService } = await import('../../src/modules/content/embed')
+    expect(videoService('https://example.com/embed/1')).toBeNull()
   })
 })

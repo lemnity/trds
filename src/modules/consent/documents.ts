@@ -16,7 +16,7 @@ export const CONSENT_DOCUMENTS = {
 export type ConsentDocument = keyof typeof CONSENT_DOCUMENTS
 
 /** Где дано согласие — для журнала. */
-export type ConsentContext = 'register' | 'lead' | 'refund-claim' | 'checkout'
+export type ConsentContext = 'register' | 'lead' | 'refund-claim' | 'checkout' | 'support'
 
 export type ConsentRecord = {
   id: string

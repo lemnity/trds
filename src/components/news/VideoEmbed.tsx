@@ -5,24 +5,19 @@ import { useState } from 'react'
 type Props = {
   src: string
   title: string
-  /** Иностранная площадка (foreignVideoService) — плеер только по клику; null — сразу. */
-  foreignService: string | null
+  /** Сервис плеера с правообладателем (videoService().name) — для заглушки. */
+  service: string
   frameClassName?: string
   consentClassName?: string
 }
 
 /**
- * Плеер из новости. Иностранный (YouTube) грузится только по нажатию: до него браузер не
- * обращается к площадке, и IP зрителя за рубеж не уходит (152-ФЗ ст. 12).
+ * Плеер из новости — любой (YouTube, VK Видео, Rutube) грузится только по нажатию: до него
+ * браузер не обращается к сервису видео, и тот не получает IP и данные браузера зрителя
+ * (а иностранный — не получает их за рубежом, 152-ФЗ ст. 12).
  */
-export function VideoEmbed({
-  src,
-  title,
-  foreignService,
-  frameClassName,
-  consentClassName,
-}: Props) {
-  const [opened, setOpened] = useState(foreignService === null)
+export function VideoEmbed({ src, title, service, frameClassName, consentClassName }: Props) {
+  const [opened, setOpened] = useState(false)
   return (
     <div className={frameClassName}>
       {opened ? (
@@ -39,8 +34,8 @@ export function VideoEmbed({
             Смотреть видео
           </button>
           <p>
-            Видео размещено на сервисе {foreignService}. После нажатия плеер загрузится с его
-            серверов, и сервис получит ваш IP-адрес и данные браузера.
+            Видео размещено на сервисе {service}. После нажатия плеер загрузится с его серверов, и
+            сервис получит ваш IP-адрес и данные браузера.
           </p>
         </div>
       )}

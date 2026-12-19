@@ -18,9 +18,11 @@ import {
 import { createMetrikaLoader, type MetrikaLoader } from './metrika'
 import styles from './CookieConsent.module.css'
 
-/** Открыть баннер ещё раз (ссылка «Настройки cookie» в подвале). */
+/** Открыть баннер ещё раз (кнопка «Настройки файлов куки» в подвале). */
 export const COOKIE_SETTINGS_EVENT = 'turdus:cookie-settings'
-const CHANGE_EVENT = 'turdus:cookie-consent'
+/** Решение о cookie сохранено или изменено (подписчики перечитывают cookie согласия). */
+export const COOKIE_CONSENT_CHANGE_EVENT = 'turdus:cookie-consent'
+const CHANGE_EVENT = COOKIE_CONSENT_CHANGE_EVENT
 
 // Номер счётчика вшивается при сборке; без него Метрика не загружается никогда.
 const COUNTER_ID = parseMetrikaId(process.env.NEXT_PUBLIC_YM_ID)
@@ -108,16 +110,16 @@ export function CookieConsent() {
   return (
     <section className={styles.banner} aria-labelledby="cookie-consent-title">
       <h2 id="cookie-consent-title" className={styles.title} ref={titleRef} tabIndex={-1}>
-        Cookie на сайте
+        Файлы куки на сайте
       </h2>
       <p className={styles.text}>
-        Необходимые cookie нужны для входа в кабинет и покупки билетов. С вашего разрешения включим
-        Яндекс Метрику — она помогает понять, чем сайт удобен, а что стоит исправить.{' '}
-        <Link href="/documents/cookies">Подробнее о cookie</Link>
+        Необходимые файлы cookie (куки) нужны для входа в кабинет и покупки билетов. С вашего
+        разрешения включим Яндекс Метрику — она помогает понять, чем сайт удобен, а что стоит
+        исправить. <Link href="/documents/cookies">Подробнее о файлах куки</Link>
       </p>
 
       {settings && (
-        <div className={styles.options} role="group" aria-label="Какие cookie разрешить">
+        <div className={styles.options} role="group" aria-label="Какие файлы куки разрешить">
           <Checkbox isSelected isDisabled>
             <Checkbox.Content>
               <Checkbox.Control>
@@ -125,7 +127,7 @@ export function CookieConsent() {
               </Checkbox.Control>
               <Label>Необходимые</Label>
             </Checkbox.Content>
-            <Description>Вход, корзина, ваш выбор о cookie. Отключить нельзя.</Description>
+            <Description>Вход в кабинет и ваш выбор о файлах куки. Отключить нельзя.</Description>
           </Checkbox>
           <Checkbox isSelected={analytics} onChange={setAnalytics}>
             <Checkbox.Content>
@@ -135,8 +137,9 @@ export function CookieConsent() {
               <Label>Аналитика — Яндекс Метрика</Label>
             </Checkbox.Content>
             <Description>
-              Статистика посещений: идентификатор cookie, IP-адрес, сведения о браузере.
-              Обрабатывает ООО «Яндекс» по поручению театра. Без записи действий на экране.
+              Статистика посещений, карта кликов и переходы по ссылкам: идентификатор в файлах куки,
+              IP-адрес, сведения о браузере. Обрабатывает ООО «Яндекс» по поручению театра. Без
+              записи действий на экране.
             </Description>
           </Checkbox>
         </div>
@@ -189,7 +192,7 @@ export function CookieSettingsButton({ className }: { className?: string }) {
       className={className}
       onClick={() => window.dispatchEvent(new Event(COOKIE_SETTINGS_EVENT))}
     >
-      Настройки cookie
+      Настройки файлов куки
     </button>
   )
 }

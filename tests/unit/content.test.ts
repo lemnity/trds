@@ -34,6 +34,12 @@ describe('legalDocuments', () => {
       expect(doc.title.length).toBeGreaterThan(0)
     }
   })
+
+  it('names the policy as 152-ФЗ does (ст. 18.1), not «политика конфиденциальности»', () => {
+    expect(legalDocuments.find((d) => d.slug === 'privacy')?.title).toBe(
+      'Политика в отношении обработки персональных данных',
+    )
+  })
 })
 
 describe('reviews', () => {

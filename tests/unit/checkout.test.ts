@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import {
   MAX_TICKETS_PER_ORDER,
   SERVICE_FEE,
-  formatPhoneInput,
   parseContact,
   quoteOrder,
   serviceFee,
@@ -113,35 +112,22 @@ describe('parseContact', () => {
     })
   })
 
-  it('keeps a trimmed name when given', () => {
-    expect(parseContact({ ...valid, name: '  Степан Верховенский ' })).toEqual({
-      ok: true,
-      contact: { email: 'a@b.ru', payment: 'card', name: 'Степан Верховенский' },
-    })
-  })
-
-  it('normalizes a Russian phone to +7XXXXXXXXXX and rejects incomplete ones', () => {
-    for (const phone of ['+7 912 345-67-89', '8 (912) 345-67-89', '9123456789']) {
-      expect(parseContact({ ...valid, phone })).toEqual({
-        ok: true,
-        contact: { email: 'a@b.ru', payment: 'card', phone: '+79123456789' },
-      })
-    }
-    expect(parseContact({ ...valid, phone: '+7 912 345' })).toEqual({
-      ok: false,
-      errors: { phone: 'Номер телефона: 10 цифр после +7' },
-    })
-    // Пустая маска — телефон не указан.
-    expect(parseContact({ ...valid, phone: '+7' })).toMatchObject({ ok: true })
+  it('does not take a name or phone: the order keeps only the email', () => {
+    // Имя и телефон нигде не хранились — форма их больше не спрашивает, сервер не принимает.
+    expect(
+      parseContact({ ...valid, name: 'Степан Верховенский', phone: '+7 912 345-67-89' }),
+    ).toEqual({ ok: true, contact: { email: 'a@b.ru', payment: 'card' } })
   })
 
   it('accepts only known payment methods', () => {
-    for (const payment of ['card', 'sbp', 'boxoffice'])
+    for (const payment of ['card', 'sbp'])
       expect(parseContact({ ...valid, payment })).toMatchObject({ ok: true })
-    expect(parseContact({ ...valid, payment: 'crypto' })).toEqual({
-      ok: false,
-      errors: { payment: 'Выберите способ оплаты' },
-    })
+    // «В кассе театра» убрано из формы: бронь с оплатой в кассе не подключена.
+    for (const payment of ['crypto', 'boxoffice'])
+      expect(parseContact({ ...valid, payment })).toEqual({
+        ok: false,
+        errors: { payment: 'Выберите способ оплаты' },
+      })
   })
 })
 
@@ -150,26 +136,5 @@ describe('serviceFee', () => {
     expect(SERVICE_FEE.placeholder).toBe(true)
     expect(serviceFee(3)).toBe(3 * SERVICE_FEE.perTicketKopecks)
     expect(serviceFee(0)).toBe(0)
-  })
-})
-
-describe('formatPhoneInput', () => {
-  it('formats typed digits as +7 XXX XXX-XX-XX progressively', () => {
-    expect(formatPhoneInput('')).toBe('')
-    expect(formatPhoneInput('9')).toBe('+7 9')
-    expect(formatPhoneInput('912345')).toBe('+7 912 345')
-    expect(formatPhoneInput('+7 912 345-67-89')).toBe('+7 912 345-67-89')
-    expect(formatPhoneInput('89123456789')).toBe('+7 912 345-67-89')
-  })
-
-  it('treats a leading 8 or 7 as the country code while typing', () => {
-    expect(formatPhoneInput('8')).toBe('+7 ')
-    expect(formatPhoneInput('8912345')).toBe('+7 912 345')
-    // Стирание до «+7» очищает поле.
-    expect(formatPhoneInput('+7')).toBe('')
-  })
-
-  it('ignores digits beyond the ten-digit number', () => {
-    expect(formatPhoneInput('+7 912 345-67-890')).toBe('+7 912 345-67-89')
   })
 })

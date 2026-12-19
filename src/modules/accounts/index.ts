@@ -6,7 +6,7 @@ import { CONSENT_DOCUMENTS, type ConsentDocument } from '@/modules/consent'
 import { codeEmail, getEmailProvider } from '@/modules/email'
 
 import { createDeletionService, pgDeletionStore, type DeletionService } from './deletion'
-import { pgAuthStore, recordConsent } from './pgStore'
+import { pgAuthStore, recordAnonymousConsent, recordConsent } from './pgStore'
 import { createAuthService, memoryAuthStore, type AuthService } from './service'
 
 export {
@@ -72,6 +72,15 @@ let service:
         document?: ConsentDocument,
         meta?: ConsentMeta,
       ) => Promise<void>
+      /**
+       * Согласие человека, не оставившего контакт (обращение без почты): журнал без ПД,
+       * ссылка на объект — `subjectRef` (например `support:<uuid>`).
+       */
+      anonymousConsent: (
+        subjectRef: string,
+        context: string,
+        document?: ConsentDocument,
+      ) => Promise<void>
     }>
   | undefined
 
@@ -94,7 +103,12 @@ export function getAccounts() {
         sendCode: async ({ email: to, code, purpose }) =>
           email.send({ to, ...codeEmail(code, purpose) }),
       })
-      return { auth, deletion: null, consent: async () => undefined }
+      return {
+        auth,
+        deletion: null,
+        consent: async () => undefined,
+        anonymousConsent: async () => undefined,
+      }
     }
     const payload = await getPayload({ config })
     const db = payload.db.drizzle as unknown as Parameters<typeof pgAuthStore>[0]
@@ -125,11 +139,24 @@ export function getAccounts() {
         context,
         givenAt: new Date(),
       })
+    const anonymousConsent = (
+      subjectRef: string,
+      context: string,
+      document: ConsentDocument = 'personal-data',
+    ) =>
+      recordAnonymousConsent(db, {
+        id: randomUUID(),
+        document,
+        version: CONSENT_DOCUMENTS[document].version,
+        context,
+        subjectRef,
+        givenAt: new Date(),
+      })
     const deletion = createDeletionService({
       store: pgDeletionStore(db),
       revokeSessions: (customerId, at) => store.revokeCustomerSessions(customerId, at),
     })
-    return { auth, deletion, consent }
+    return { auth, deletion, consent, anonymousConsent }
   })()
   // Не запоминаем неудачу (база была недоступна) — следующий запрос попробует снова.
   service.catch(() => {
