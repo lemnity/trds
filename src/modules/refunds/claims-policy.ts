@@ -4,9 +4,10 @@
  * зрителя до подачи и для сотрудника при решении. Решение по любой заявке принимает сотрудник
  * (очередь в админке) — система только считает, что положено по закону.
  *
- *  • больше 10 дней до спектакля — 100% номинала;
- *  • от 5 до 10 дней — не меньше 50% (театр может поднять в настройках);
- *  • от 3 до 5 дней — не меньше 30% (театр может поднять в настройках);
+ * Сроки — в календарных днях до дня спектакля по времени театра (ч. 11 ст. 52.1), не в часах:
+ *  • за 10 дней и раньше — 100% номинала;
+ *  • за 9–5 дней — не меньше 50% (театр может поднять в настройках);
+ *  • за 4–3 дня — не меньше 30% (театр может поднять в настройках);
  *  • меньше 3 дней — только при болезни зрителя или смерти близкого родственника, с документом;
  *  • акционные билеты не возвращаются, кроме переноса/отмены/замены, болезни или смерти близкого;
  *  • документ можно прислать в течение 14 дней после спектакля, но заявка — не позже дня спектакля.
@@ -58,9 +59,9 @@ export type ClaimBasis =
   | 'EVENT_CHANGED'
 
 export const CLAIM_BASIS_TEXT: Record<ClaimBasis, string> = {
-  MORE_THAN_10_DAYS: 'Больше 10 дней до спектакля — возвращается 100% стоимости билета.',
-  FROM_5_TO_10_DAYS: 'От 5 до 10 дней до спектакля — возвращается часть стоимости билета.',
-  FROM_3_TO_5_DAYS: 'От 3 до 5 дней до спектакля — возвращается часть стоимости билета.',
+  MORE_THAN_10_DAYS: 'За 10 и более дней до дня спектакля — возвращается 100% стоимости билета.',
+  FROM_5_TO_10_DAYS: 'За 5–9 дней до дня спектакля — возвращается часть стоимости билета.',
+  FROM_3_TO_5_DAYS: 'За 3–4 дня до дня спектакля — возвращается часть стоимости билета.',
   LESS_THAN_3_DAYS:
     'Меньше 3 дней до спектакля — по закону деньги возвращаются только при болезни зрителя или смерти близкого родственника, с подтверждающим документом. Билет можно передать другому человеку.',
   PROMO:
@@ -118,6 +119,17 @@ export const endOfTheatreDay = (at: Date, timeZone: string) => {
   return new Date(end - offset)
 }
 
+/** Номер календарного дня `at` по времени театра (дни от эпохи). */
+const theatreDayNumber = (at: Date, timeZone: string) =>
+  Math.floor((at.getTime() + zoneOffsetMs(at, timeZone)) / DAY_MS)
+
+/**
+ * За сколько календарных дней до дня спектакля подана заявка — так считает ч. 11 ст. 52.1:
+ * «не позднее чем за 10 дней до дня проведения». Спектакль 20.12 → 10.12 в любое время — 10.
+ */
+export const daysBeforeShowDay = (startsAt: Date, now: Date, timeZone: string) =>
+  theatreDayNumber(startsAt, timeZone) - theatreDayNumber(now, timeZone)
+
 /**
  * Что положено зрителю по заявке. `startsAt` — начало спектакля; `promo` — среди билетов есть
  * акционный (тогда правило акции действует на всю заявку).
@@ -161,17 +173,17 @@ export function assessClaim({
 
   if (promo) return { ...base, percent: 0, basis: 'PROMO', documentDeadline: null }
 
-  const left = startsAt.getTime() - now.getTime()
-  if (left > 10 * DAY_MS)
+  const left = daysBeforeShowDay(startsAt, now, timeZone)
+  if (left >= 10)
     return { ...base, percent: 100, basis: 'MORE_THAN_10_DAYS', documentDeadline: null }
-  if (left >= 5 * DAY_MS)
+  if (left >= 5)
     return {
       ...base,
       percent: tiers.halfPercent,
       basis: 'FROM_5_TO_10_DAYS',
       documentDeadline: null,
     }
-  if (left >= 3 * DAY_MS)
+  if (left >= 3)
     return { ...base, percent: tiers.lowPercent, basis: 'FROM_3_TO_5_DAYS', documentDeadline: null }
   return { ...base, percent: 0, basis: 'LESS_THAN_3_DAYS', documentDeadline: null }
 }

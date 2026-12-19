@@ -13,7 +13,7 @@ test('заявка на корпоратив: отправка и повтор �
   await page.goto('/corporate')
   const form = page.getByRole('form', { name: 'Заявка на корпоратив' })
   await form.getByLabel('Имя').fill(name)
-  await form.getByLabel('E-mail').fill(uniqueEmail('lead'))
+  await form.getByLabel('Электронная почта').fill(uniqueEmail('lead'))
   await form.getByLabel('Гостей').fill('40')
   await form.getByLabel('Комментарий').fill('Новогодний вечер для команды')
   // Без согласия — ошибка у поля, запрос не уходит.

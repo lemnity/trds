@@ -289,10 +289,13 @@ export async function seedCms(payload: Payload, options: SeedOptions): Promise<S
           coverFocus: s.coverFocus ?? null,
           ...(await image('preview', s.previewUrl, `Спектакль «${s.title}»`)),
           gallery,
-          _status: s.status,
+          // Без возрастного знака публиковать нельзя (436-ФЗ, проверка в коллекции) — черновик.
+          _status: s.ageLimit === null ? 'draft' : s.status,
         },
       ),
     )
+    if (s.ageLimit === null && s.status === 'published')
+      log(`shows: «${s.title}» без возрастного знака — сохранён черновиком`)
   }
   log(`shows: ${showIds.size}`)
 

@@ -550,6 +550,28 @@ describe('SMTP adapter and configuration', () => {
     expect(calls[1]!.replyTo).toBe('Театр TURDUS <Theatre@Example.ru>')
   })
 
+  it('passes copies (cc) to the transport only when given', async () => {
+    const calls: Record<string, unknown>[] = []
+    const provider = createSmtpProvider(
+      {
+        provider: 'smtp',
+        host: 'smtp.example.org',
+        port: 587,
+        secure: false,
+        requireTls: true,
+        user: 'u',
+        password: 'p',
+        from: 'TURDUS <no-reply@teatrturdus.ru>',
+        replyTo: null,
+      },
+      { sendMail: async (o) => void calls.push(o) },
+    )
+    await provider.send({ to: 'a@example.ru', cc: ['b@example.ru'], subject: 's', text: 't' })
+    await provider.send({ to: 'a@example.ru', cc: [], subject: 's', text: 't' })
+    expect(calls[0]!.cc).toEqual(['b@example.ru'])
+    expect(calls[1]).not.toHaveProperty('cc')
+  })
+
   it('parses env: smtp requires host and from; dev only in development; TLS required off-localhost', () => {
     expect(emailConfigFromEnv({}, { dev: true })).toEqual({ provider: 'dev' })
     expect(emailConfigFromEnv({}, { dev: false })).toEqual({

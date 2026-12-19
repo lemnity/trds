@@ -3,7 +3,13 @@ import type { NextRequest } from 'next/server'
 import { apiError } from '@/lib/correlation'
 import { sharedRateLimiter } from '@/lib/rate-limit'
 import { getEmailProvider } from '@/modules/email'
-import { SUPPORT_EMAIL, parseSupport, supportMailBody, supportSubject } from '@/modules/support'
+import {
+  SUPPORT_EMAIL,
+  parseSupport,
+  supportCcFrom,
+  supportMailBody,
+  supportSubject,
+} from '@/modules/support'
 
 import { clientIp, fail, guarded, json, sameOrigin } from '../auth/http'
 
@@ -24,7 +30,7 @@ const parseJson = (text: string): unknown => {
 }
 
 /**
- * POST /api/support — обращение в техподдержку: письмо разработчику (SUPPORT_EMAIL из окружения,
+ * POST /api/support — обращение в техподдержку: письмо в почту театра (SUPPORT_EMAIL из окружения,
  * иначе адрес из модуля support), любая тема. Тело: `{ topic, message, email?, page? }`.
  * Ответы: 201 `{ ok }`; ошибки `{ code, message, correlationId }`: 400 `invalid` (+ `fields`);
  * 403; 413; 429; 503 — почта не настроена или недоступна (форма предложит письмо).
@@ -45,6 +51,7 @@ export const POST = guarded('support.create', async (req: NextRequest, ctx) => {
   const to = process.env.SUPPORT_EMAIL?.trim() || SUPPORT_EMAIL
   await getEmailProvider().send({
     to,
+    cc: supportCcFrom(process.env.SUPPORT_EMAIL_CC).filter((a) => a !== to),
     subject: supportSubject(result.value),
     text: supportMailBody(result.value),
   })

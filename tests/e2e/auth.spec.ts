@@ -21,7 +21,7 @@ test('регистрация по ссылке друга (?ref=) и вход п
   await page.goto(`/register?ref=${encodeURIComponent(referral.code)}`)
   await expect(page.getByText('Вас пригласил друг')).toBeVisible()
   await page.getByLabel('Имя').fill('Борис Приглашённый')
-  await page.getByLabel('E-mail').fill(email)
+  await page.getByLabel('Электронная почта').fill(email)
   // Регистрация без пароля (3927bd3): имя, почта, согласие и код из письма.
   await page.getByText('Согласен на обработку персональных данных').click()
   let since = new Date(Date.now() - 1000)
@@ -60,7 +60,7 @@ test('регистрация по ссылке друга (?ref=) и вход п
     db.execute(sql`update accounts_auth_codes set created_at = created_at - interval '2 minutes'
                    where email = ${email}`),
   )
-  await page.getByLabel('E-mail').fill(email)
+  await page.getByLabel('Электронная почта').fill(email)
   since = new Date(Date.now() - 1000)
   await page.getByRole('button', { name: 'Получить код' }).click()
   await page.getByLabel('Код из письма').fill(await readCode(page.request, email, since))
