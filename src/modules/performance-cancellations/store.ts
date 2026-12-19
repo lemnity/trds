@@ -29,6 +29,8 @@ export type CancellationOrderRow = {
   refundId: string | null
   cashKopecks: number
   bonusKopecks: number
+  /** Оплачено подарочным сертификатом — вернётся на остаток сертификата. */
+  certificateKopecks: number
   feeKopecks: number
   attempts: number
   nextAttemptAt: Date | null
@@ -46,6 +48,7 @@ export type CancellationOrderUpdate = Partial<
     | 'refundId'
     | 'cashKopecks'
     | 'bonusKopecks'
+    | 'certificateKopecks'
     | 'feeKopecks'
     | 'attempts'
     | 'nextAttemptAt'
@@ -63,6 +66,8 @@ export type PerformanceTicket = {
   orderStatus: OrderStatus
   cashKopecks: number
   bonusKopecks: number
+  /** Оплачено подарочным сертификатом — вернётся на остаток сертификата. */
+  certificateKopecks: number
   feeKopecks: number
 }
 
@@ -140,6 +145,7 @@ export function memoryCancellationStore(commerce: MemoryCommerceStore): Cancella
                   orderStatus: o.status,
                   cashKopecks: t.cashKopecks,
                   bonusKopecks: t.bonusKopecks,
+                  certificateKopecks: t.certificateKopecks,
                   feeKopecks: t.feeKopecks,
                 },
               ]

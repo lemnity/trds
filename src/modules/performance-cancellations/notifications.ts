@@ -60,6 +60,7 @@ export function cancellationNotificationHandlers({
         cashKopecks: refund.cashKopecks,
         feeKopecks: refund.feeKopecks,
         bonusKopecks: refund.bonusKopecks,
+        certificateKopecks: refund.certificateKopecks,
         completed: refund.status === 'SUCCEEDED',
         accountUrl: `${siteUrl}/account#tickets`,
       }),

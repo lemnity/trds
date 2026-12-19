@@ -24,6 +24,7 @@ type Preview = {
   tickets: number
   cashKopecks: number
   bonusKopecks: number
+  certificateKopecks: number
   feeKopecks: number
   inProgressTickets: number
   unrefundable: { orderNumber: string; orderStatus: string }[]
@@ -40,12 +41,14 @@ type Progress = {
     orders: number
     cashKopecks: number
     bonusKopecks: number
+    certificateKopecks: number
   }
   orders: {
     orderNumber: string
     status: OrderStatus
     cashKopecks: number
     bonusKopecks: number
+    certificateKopecks: number
     feeKopecks: number
     attempts: number
     lastError: string | null
@@ -176,7 +179,10 @@ export function CancellationPanel() {
               {p.orders} заказ(ов), {p.tickets} билет(ов): {formatRub(p.cashKopecks)} на карты
             </b>
             {p.feeKopecks > 0 && ` (в т. ч. сбор ${formatRub(p.feeKopecks)})`}
-            {p.bonusKopecks > 0 && `, ${formatRub(p.bonusKopecks)} — на бонусные счета`}.
+            {p.bonusKopecks > 0 && `, ${formatRub(p.bonusKopecks)} — на бонусные счета`}
+            {p.certificateKopecks > 0 &&
+              `, ${formatRub(p.certificateKopecks)} — на подарочные сертификаты`}
+            .
           </p>
           {p.unrefundable.length > 0 && (
             <p style={{ margin: '0.5rem 0 0' }}>
@@ -321,6 +327,8 @@ export function CancellationPanel() {
             {progress.totals.REVIEW}. Сумма: {formatRub(progress.totals.cashKopecks)} на карты
             {progress.totals.bonusKopecks > 0 &&
               `, ${formatRub(progress.totals.bonusKopecks)} бонусами`}
+            {progress.totals.certificateKopecks > 0 &&
+              `, ${formatRub(progress.totals.certificateKopecks)} на сертификаты`}
             .
           </p>
           {progress.orders.length > 0 && (
@@ -331,6 +339,7 @@ export function CancellationPanel() {
                   <th>Статус</th>
                   <th>На карту</th>
                   <th>Бонусы</th>
+                  <th>Сертификат</th>
                   <th>Письмо</th>
                 </tr>
               </thead>
@@ -349,6 +358,7 @@ export function CancellationPanel() {
                     </td>
                     <td>{o.cashKopecks ? formatRub(o.cashKopecks) : '—'}</td>
                     <td>{o.bonusKopecks ? formatRub(o.bonusKopecks) : '—'}</td>
+                    <td>{o.certificateKopecks ? formatRub(o.certificateKopecks) : '—'}</td>
                     <td>{o.notified ? 'Отправлено' : '—'}</td>
                   </tr>
                 ))}

@@ -3658,6 +3658,13 @@
           "notNull": true,
           "default": 0
         },
+        "certificate_kopecks": {
+          "name": "certificate_kopecks",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "fee_kopecks": {
           "name": "fee_kopecks",
           "type": "bigint",
@@ -3781,7 +3788,7 @@
       "checkConstraints": {
         "commerce_perf_cancel_orders_amounts": {
           "name": "commerce_perf_cancel_orders_amounts",
-          "value": "\"commerce_performance_cancellation_orders\".\"cash_kopecks\" >= 0 AND \"commerce_performance_cancellation_orders\".\"bonus_kopecks\" >= 0 AND \"commerce_performance_cancellation_orders\".\"fee_kopecks\" >= 0 AND \"commerce_performance_cancellation_orders\".\"attempts\" >= 0 AND \"commerce_performance_cancellation_orders\".\"round\" >= 0"
+          "value": "\"commerce_performance_cancellation_orders\".\"cash_kopecks\" >= 0 AND \"commerce_performance_cancellation_orders\".\"bonus_kopecks\" >= 0 AND \"commerce_performance_cancellation_orders\".\"certificate_kopecks\" >= 0 AND \"commerce_performance_cancellation_orders\".\"fee_kopecks\" >= 0 AND \"commerce_performance_cancellation_orders\".\"attempts\" >= 0 AND \"commerce_performance_cancellation_orders\".\"round\" >= 0"
         }
       },
       "isRLSEnabled": false
@@ -15202,6 +15209,6 @@
     "tables": {},
     "columns": {}
   },
-  "id": "47d5f71e-63c0-4828-a57e-e02ac5d6e060",
+  "id": "af873af5-b1b7-4d78-8914-3c67be3493e6",
   "prevId": "00000000-0000-0000-0000-000000000000"
 }

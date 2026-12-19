@@ -44,6 +44,7 @@ export async function up({ db, payload, req }: MigrateUpArgs): Promise<void> {
   	"refund_id" uuid,
   	"cash_kopecks" bigint DEFAULT 0 NOT NULL,
   	"bonus_kopecks" bigint DEFAULT 0 NOT NULL,
+  	"certificate_kopecks" bigint DEFAULT 0 NOT NULL,
   	"fee_kopecks" bigint DEFAULT 0 NOT NULL,
   	"attempts" integer DEFAULT 0 NOT NULL,
   	"next_attempt_at" timestamp with time zone,
@@ -52,7 +53,7 @@ export async function up({ db, payload, req }: MigrateUpArgs): Promise<void> {
   	"created_at" timestamp with time zone NOT NULL,
   	"updated_at" timestamp with time zone NOT NULL,
   	CONSTRAINT "commerce_perf_cancel_orders_pk" PRIMARY KEY("performance_id","order_id"),
-  	CONSTRAINT "commerce_perf_cancel_orders_amounts" CHECK ("commerce_performance_cancellation_orders"."cash_kopecks" >= 0 AND "commerce_performance_cancellation_orders"."bonus_kopecks" >= 0 AND "commerce_performance_cancellation_orders"."fee_kopecks" >= 0 AND "commerce_performance_cancellation_orders"."attempts" >= 0 AND "commerce_performance_cancellation_orders"."round" >= 0)
+  	CONSTRAINT "commerce_perf_cancel_orders_amounts" CHECK ("commerce_performance_cancellation_orders"."cash_kopecks" >= 0 AND "commerce_performance_cancellation_orders"."bonus_kopecks" >= 0 AND "commerce_performance_cancellation_orders"."certificate_kopecks" >= 0 AND "commerce_performance_cancellation_orders"."fee_kopecks" >= 0 AND "commerce_performance_cancellation_orders"."attempts" >= 0 AND "commerce_performance_cancellation_orders"."round" >= 0)
   );
   
   ALTER TABLE "commerce_orders" DROP CONSTRAINT "commerce_orders_amounts_nonneg";

@@ -436,10 +436,17 @@ describe('mass refund on cancellation', () => {
     const { orderId } = await s.buyPaid({ quantity: 2, bonus: 90_000, certificate: 300_000 })
     // Билеты 3000 ₽: сертификат 1000 ₽ (до 100 %), бонусы 900 ₽ (30 %), деньгами 1100 ₽ + сбор 400 ₽.
     expect(await s.wallet.certificateBalance('alice', s.now())).toBe(0)
-    expect((await s.service.preview(PERF)).bonusKopecks).toBe(90_000)
+    expect(await s.service.preview(PERF)).toMatchObject({
+      bonusKopecks: 90_000,
+      certificateKopecks: 100_000,
+    })
     await s.cancel()
     await s.service.run()
     expect(s.bankRefunds()[0]!.amountKopecks).toBe(150_000)
+    expect((await s.service.view(PERF))!.totals).toMatchObject({
+      bonusKopecks: 90_000,
+      certificateKopecks: 100_000,
+    })
     // Бонусы 900 ₽ — обратно, начисление с денежной части — сторно; сертификат — снова 1000 ₽.
     expect(await s.wallet.balance('alice', s.now())).toBe(90_000)
     expect(await s.wallet.certificateBalance('alice', s.now())).toBe(100_000)
@@ -556,6 +563,7 @@ describe('cancellation email', () => {
       cashKopecks: 170_000,
       feeKopecks: 20_000,
       bonusKopecks: 0,
+      certificateKopecks: 0,
       completed: true,
       accountUrl: 'https://teatrturdus.ru/account',
     })

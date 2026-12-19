@@ -18,7 +18,7 @@ import * as migration_20261219_153839_consent_evidence from './20261219_153839_c
 import * as migration_20261219_154746_account_deletion from './20261219_154746_account_deletion'
 import * as migration_20261219_180740_refund_claims_health from './20261219_180740_refund_claims_health'
 import * as migration_20261219_185920_cookie_consents from './20261219_185920_cookie_consents'
-import * as migration_20261219_211908_legal_block_b from './20261219_211908_legal_block_b'
+import * as migration_20261219_213620_legal_block_b from './20261219_213620_legal_block_b'
 
 export const migrations = [
   {
@@ -122,8 +122,8 @@ export const migrations = [
     name: '20261219_185920_cookie_consents',
   },
   {
-    up: migration_20261219_211908_legal_block_b.up,
-    down: migration_20261219_211908_legal_block_b.down,
-    name: '20261219_211908_legal_block_b',
+    up: migration_20261219_213620_legal_block_b.up,
+    down: migration_20261219_213620_legal_block_b.down,
+    name: '20261219_213620_legal_block_b',
   },
 ]
