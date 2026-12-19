@@ -192,8 +192,10 @@ type PurgeStore = Pick<
 
 /**
  * Удалить все документы заявки и записать в журнал действий: номер заявки, сколько файлов,
- * основание. Записи журнала — основа актов уничтожения ПД (Приказ РКН № 179). Сначала файл,
- * потом строка — сбой между шагами повторится следующим запуском.
+ * основание. Записи журнала — основа актов уничтожения ПД (Приказ РКН № 179). Запись — до
+ * удаления: если сбой случится после неё, следующий запуск удалит остаток и запишет его отдельно;
+ * наоборот (сначала удалить) запись при сбое потерялась бы навсегда. Внутри — сначала файл,
+ * потом строка.
  */
 async function destroyClaimFiles({
   claims,
@@ -212,10 +214,6 @@ async function destroyClaimFiles({
 }) {
   const c = await claims.claim(claimId)
   const list = await claims.files(claimId)
-  for (const f of list) {
-    await files.remove(f.storageKey)
-    await claims.deleteFile(f.id)
-  }
   if (list.length > 0)
     await claims.insertAudit({
       id: randomUUID(),
@@ -228,6 +226,10 @@ async function destroyClaimFiles({
       correlationId: null,
       at,
     })
+  for (const f of list) {
+    await files.remove(f.storageKey)
+    await claims.deleteFile(f.id)
+  }
   return list.length
 }
 
