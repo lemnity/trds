@@ -25,6 +25,20 @@ export const formatDuration = (minutes: number | null, intermission = false): st
 
 export const formatAge = (age: number | null): string | null => (age === null ? null : `${age}+`)
 
+/** Категории информационной продукции (436-ФЗ ст. 6, знак — ст. 12): других значений нет. */
+export const AGE_RATINGS = [0, 6, 12, 16, 18] as const
+
+/**
+ * Проверка возрастного знака спектакля для CMS. Знак обязателен на афише и в каждом анонсе
+ * (436-ФЗ ст. 11 ч. 2, ст. 12), поэтому без него спектакль не публикуется.
+ */
+export const validateAgeLimit = (value: number | null | undefined): true | string => {
+  if (value === null || value === undefined) return 'Возрастной знак обязателен (436-ФЗ).'
+  return (AGE_RATINGS as readonly number[]).includes(value)
+    ? true
+    : 'Возрастной знак — только 0, 6, 12, 16 или 18.'
+}
+
 export const EVENT_TYPE_LABELS: Record<EventType, string> = {
   spectacle: 'Спектакль',
   immersive: 'Иммерсивный спектакль',

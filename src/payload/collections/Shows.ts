@@ -1,6 +1,7 @@
 import type { CollectionConfig } from 'payload'
 
 import { EVENT_TYPE_LABELS } from '@/modules/shows'
+import { validateAgeLimit } from '@/modules/shows/labels'
 
 import { contentAccess } from '../access/roles'
 import { guardShowDelete } from '../hooks/inventorySync'
@@ -74,7 +75,17 @@ export const Shows: CollectionConfig = {
             {
               type: 'row',
               fields: [
-                { name: 'ageLimit', type: 'number', label: 'Возраст, +', min: 0, max: 18 },
+                {
+                  name: 'ageLimit',
+                  type: 'number',
+                  label: 'Возрастной знак, +',
+                  required: true,
+                  validate: (value: number | null | undefined) => validateAgeLimit(value),
+                  admin: {
+                    description:
+                      '0, 6, 12, 16 или 18 (436-ФЗ). Без знака спектакль не опубликовать: он обязателен на афише и в анонсах.',
+                  },
+                },
                 { name: 'durationMinutes', type: 'number', label: 'Длительность, мин', min: 1 },
                 {
                   name: 'intermission',

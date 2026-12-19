@@ -220,7 +220,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
           isInvalid={Boolean(errors.email)}
           validationBehavior="aria"
         >
-          <Label>E-mail</Label>
+          <Label>Электронная почта</Label>
           <Input placeholder="you@theatre.ru" />
           <FieldError>{errors.email}</FieldError>
         </TextField>
@@ -289,7 +289,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
           isInvalid={Boolean(errors.email)}
           validationBehavior="aria"
         >
-          <Label>E-mail</Label>
+          <Label>Электронная почта</Label>
           <Input placeholder="you@theatre.ru" />
           <FieldError>{errors.email}</FieldError>
         </TextField>
