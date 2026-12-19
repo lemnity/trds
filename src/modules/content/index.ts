@@ -664,6 +664,9 @@ export type LegalDocument = {
 
 export const legalDocuments: LegalDocument[] = [
   { slug: 'personal-data', title: 'Персональные данные' },
+  // Отдельное согласие на сведения о здоровье (152-ФЗ ст. 10) — документы к заявке на возврат.
+  // Текст передаёт театр; до тех пор страница показывает «Документ готовится».
+  { slug: 'health-data', title: 'Согласие на обработку сведений о состоянии здоровья' },
   { slug: 'privacy', title: 'Политика конфиденциальности' },
   { slug: 'cookies', title: 'Использование cookie' },
   { slug: 'terms', title: 'Пользовательское соглашение' },

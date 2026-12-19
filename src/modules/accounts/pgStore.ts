@@ -152,7 +152,7 @@ export function pgAuthStore(db: Db): AuthStore {
   }
 }
 
-/** Запись в журнал согласий (152-ФЗ): документ, версия, контекст, время. */
+/** Запись в журнал согласий (152-ФЗ): документ, версия, контекст, время, объект. */
 export async function recordConsent(
   db: Db,
   entry: {
@@ -164,6 +164,7 @@ export async function recordConsent(
     givenAt: Date
     ip?: string | null
     userAgent?: string | null
+    subjectRef?: string | null
   },
 ) {
   await db.insert(consents).values(entry)
