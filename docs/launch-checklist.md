@@ -3,7 +3,7 @@
 Отмечайте пункт `[x]`, когда он выполнен и проверен. Порядок важен: этапы идут сверху вниз.
 Сервер: `129.101.95.94` (REG.RU), код в `/opt/trds`, выкладка — раздел 9 в [runbook](runbook.md).
 
-**Готово: 28 из 80 (35 %)** · этап 0 — 3/5, этап 1 — 12/12, этап 2 — 4/7, этап 4 — 9/17 · обновлено 17.12.2026
+**Готово: 46 из 81 (57 %)** · этап 0 — 3/5, этап 1 — 12/12, этап 2 — 4/7, этап 4 — 15/17, этап 5 — 3/3, этап 6 — 9/15 · обновлено 19.12.2026
 
 ---
 
@@ -49,18 +49,18 @@
 
 ## Этап 4. Сервер (окно переезда)
 
-- [x] **Бэкап перед началом:** внеплановая копия (раздел 6 runbook) + `pg_dump` в `/root/manual-backups/` — 17.12: `before-deploy-sha-c2e9bce-20261217T155909Z.sql.gz` и архив кода `opt-trds-before-c2e9bce-20261217T155010Z.tgz`; в день переезда повторить
-- [ ] Удалить временные файлы: `/opt/trds/docker-compose.override.yml` и `/opt/trds/Caddyfile.server`
-- [ ] `/opt/trds/.env`:
-  - [ ] `SITE_DOMAIN=teatrturdus.ru`
-  - [ ] `HSTS_MAX_AGE=300` (через неделю без проблем — убрать, станет год)
-  - [ ] `YANDEX_REDIRECT_URI=https://teatrturdus.ru/api/auth/yandex/callback`
+- [x] **Бэкап перед началом:** внеплановая копия (раздел 6 runbook) + `pg_dump` в `/root/manual-backups/` — 17.12: `before-deploy-sha-c2e9bce-20261217T155909Z.sql.gz` и архив кода `opt-trds-before-c2e9bce-20261217T155010Z.tgz`; 19.12 перед переключением: `before-domain-switch-20261219T081015Z.sql.gz`, `.env.bak-20261219T081015Z`
+- [x] Удалить временные файлы: `/opt/trds/docker-compose.override.yml` и `/opt/trds/Caddyfile.server` — 19.12: переименованы в `*.disabled-20261219T081015Z`
+- [x] `/opt/trds/.env`:
+  - [x] `SITE_DOMAIN=teatrturdus.ru` (и переменная репозитория в GitHub — 19.12)
+  - [x] `HSTS_MAX_AGE=300` (через неделю без проблем — убрать, станет год)
+  - [ ] `YANDEX_REDIRECT_URI=https://teatrturdus.ru/api/auth/yandex/callback` — 19.12: вход через Яндекс на сервере не настроен (нет `YANDEX_CLIENT_ID/SECRET`), нужен только если его включать
   - [x] `SUPERADMIN_CODE=` — пустой; `SUPERADMIN_PASSWORD` — **решено 17.12:** оставить заданным (вход по паролю нужен), почта и `EMAIL_FROM` — как есть
   - [x] `WORKER_TICK_MS=20000` (если этап 1 ещё не выкачен) — 17.12: в .env нет, работает значение по умолчанию 20000
-  - [ ] `EMAIL_PROVIDER=smtp`, `SMTP_*`, `EMAIL_FROM` на `@teatrturdus.ru` (после записей этапа 2)
-  - [ ] `PAYMENT_PROVIDER` — не трогать, пока сбор не утверждён (см. этап 7)
+  - [x] `EMAIL_PROVIDER=smtp`, `SMTP_*`, `EMAIL_FROM` на `@teatrturdus.ru` (после записей этапа 2) — уже так
+  - [x] `PAYMENT_PROVIDER` — не трогать, пока сбор не утверждён (см. этап 7)
 - [ ] oauth.yandex.ru: добавить Callback URL `https://teatrturdus.ru/api/auth/yandex/callback`
-- [x] Выложить новый образ (`deploy.sh`, раздел 9 runbook) — 17.12: файлы `/opt/trds` из `main`, работает `sha-c2e9bce` (адрес sslip.io); после смены `SITE_DOMAIN` в GitHub — пересобрать и выложить ещё раз
+- [x] Выложить новый образ (`deploy.sh`, раздел 9 runbook) — 17.12: файлы `/opt/trds` из `main`, работает `sha-c2e9bce` (адрес sslip.io); 19.12 после смены `SITE_DOMAIN` — пересобран и выложен `sha-33bc98f`
 - [x] Права на том медиа: `chown` на пользователя `nextjs` (иначе загрузки падают с EACCES) — 17.12: владелец уже 1001 (nextjs)
 - [x] **Картинки Tilda → «Медиа» в рабочей CMS** (после бэкапа и выкладки нового образа):
   - [x] отчёт: `docker compose run --rm -T -v trds_media:/app/media migrate pnpm -s cms:legacy-images` — сколько записей и адресов (17.12: `"docs":0,"urls":0` — в базе ссылок на Tilda уже нет)
@@ -69,21 +69,21 @@
 
 ## Этап 5. Переключение DNS
 
-- [ ] A-запись `@` → `129.101.95.94`
-- [ ] A-запись `www` → `129.101.95.94`
-- [ ] Порты 80/443 открыты (ufw) — нужны для выпуска сертификата
+- [x] A-запись `@` → `129.101.95.94`
+- [x] A-запись `www` → `129.101.95.94`
+- [x] Порты 80/443 открыты (ufw) — нужны для выпуска сертификата
 
 ## Этап 6. Проверка после переключения
 
-- [ ] `https://teatrturdus.ru` открывается, сертификат валидный
-- [ ] `http://teatrturdus.ru` → редирект на https
-- [ ] `https://www.teatrturdus.ru` → редирект на `https://teatrturdus.ru`
-- [ ] `https://teatrturdus.ru/api/health` → `"status":"ok"` (database, worker, backup)
-- [ ] Нет `noindex`: `curl -sI https://teatrturdus.ru | grep -i robots` — пусто
-- [ ] `https://teatrturdus.ru/robots.txt` — не `Disallow: /`, ссылка на sitemap с правильным доменом
-- [ ] `https://teatrturdus.ru/sitemap.xml` — адреса на `teatrturdus.ru`, не sslip
-- [ ] В коде страницы `canonical` и `og:url` — `https://teatrturdus.ru/...`
-- [ ] Старые адреса Tilda отдают 301 на новые страницы (выборочно 3–4 адреса)
+- [x] `https://teatrturdus.ru` открывается, сертификат валидный (Let's Encrypt, до 19.03.2027)
+- [x] `http://teatrturdus.ru` → редирект на https
+- [x] `https://www.teatrturdus.ru` → редирект на `https://teatrturdus.ru`
+- [x] `https://teatrturdus.ru/api/health` → `"status":"ok"` (database, worker, backup)
+- [x] Нет `noindex`: `curl -sI https://teatrturdus.ru | grep -i robots` — пусто
+- [x] `https://teatrturdus.ru/robots.txt` — не `Disallow: /`, ссылка на sitemap с правильным доменом
+- [x] `https://teatrturdus.ru/sitemap.xml` — адреса на `teatrturdus.ru`, не sslip
+- [x] В коде страницы `canonical` и `og:url` — `https://teatrturdus.ru/...` — canonical и og:image верные; тега `og:url` на сайте нет (не блокирует, см. этап 8)
+- [x] Старые адреса Tilda отдают 301 на новые страницы (выборочно 3–4 адреса)
 - [ ] Почта: регистрация с кодом — письмо пришло, не в спаме (mail.ru, Яндекс, Gmail)
 - [ ] Вход через Яндекс работает
 - [ ] Вход в админку `/admin` с кодом из приложения
@@ -117,3 +117,4 @@
 - [ ] Согласие на ПД записывать до отправки кода регистрации (`src/app/api/auth/email-code/request/route.ts`)
 - [ ] Логировать ошибки сверки оплаты вместо тихого `pending` (`src/modules/orders/purchase.ts:~669`, `service.ts:639`)
 - [ ] `favicon.ico` и `manifest.ts`; заголовок для страницы 404
+- [ ] Тег `og:url` на страницах (сейчас только canonical)
