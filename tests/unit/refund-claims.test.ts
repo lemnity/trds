@@ -305,6 +305,41 @@ describe('заявка на возврат', () => {
     expect(s.bankRefunds()).toHaveLength(1)
   })
 
+  it('без документа: нельзя одобрить меньше закона и отказать, когда возврат положен', async () => {
+    const s = setup({ daysBefore: 7 })
+    const [t1] = await s.buy()
+    const r = await s.claims.submit({
+      customerId: 'alice',
+      ticketNumbers: [t1!.number],
+      reason: 'CHANGED_MIND',
+    })
+    if (!r.ok) throw new Error(r.error)
+    expect(
+      await s.claims.approve({ staff: STAFF, claimId: r.value.id, percent: 30, includeFee: false }),
+    ).toMatchObject({ ok: false, error: 'BELOW_LEGAL' })
+    expect(
+      await s.claims.reject({ staff: STAFF, claimId: r.value.id, comment: 'Не хотим возвращать' }),
+    ).toMatchObject({ ok: false, error: 'REFUND_DUE' })
+    expect(s.bankRefunds()).toHaveLength(0)
+  })
+
+  it('болезнь: решение за сотрудником — можно отказать, если документ не подтверждает', async () => {
+    const s = setup({ daysBefore: 7 })
+    const [t1] = await s.buy()
+    const r = await s.claims.submit({
+      customerId: 'alice',
+      ticketNumbers: [t1!.number],
+      reason: 'ILLNESS',
+    })
+    if (!r.ok) throw new Error(r.error)
+    const rejected = await s.claims.reject({
+      staff: STAFF,
+      claimId: r.value.id,
+      comment: 'Документ не приложен в срок.',
+    })
+    expect(rejected.ok && rejected.value.status).toBe('REJECTED')
+  })
+
   it('отказ — только с объяснением; после отказа билет снова можно заявить', async () => {
     const s = setup({ daysBefore: 2 })
     const [t1] = await s.buy()
@@ -349,16 +384,24 @@ describe('заявка на возврат', () => {
         claimId: id,
         name: 'x.exe',
         bytes: Buffer.from('MZ…'),
+        healthConsent: true,
       }),
     ).toMatchObject({ ok: false, error: 'FILE_TYPE' })
     expect(
-      await s.claims.addFile({ customerId: 'bob', claimId: id, name: 'a.pdf', bytes: PDF }),
+      await s.claims.addFile({
+        customerId: 'bob',
+        claimId: id,
+        name: 'a.pdf',
+        bytes: PDF,
+        healthConsent: true,
+      }),
     ).toMatchObject({ ok: false, error: 'NOT_FOUND' })
     const added = await s.claims.addFile({
       customerId: 'alice',
       claimId: id,
       name: '../../больничный.pdf',
       bytes: PDF,
+      healthConsent: true,
     })
     expect(added.ok && added.value).toMatchObject({
       mimeType: 'application/pdf',
@@ -368,8 +411,65 @@ describe('заявка на возврат', () => {
     expect(file?.bytes.equals(PDF)).toBe(true)
     s.tick(16 * DAY)
     expect(
-      await s.claims.addFile({ customerId: 'alice', claimId: id, name: 'b.pdf', bytes: PDF }),
+      await s.claims.addFile({
+        customerId: 'alice',
+        claimId: id,
+        name: 'b.pdf',
+        bytes: PDF,
+        healthConsent: true,
+      }),
     ).toMatchObject({ ok: false, error: 'DOCUMENT_DEADLINE' })
+  })
+
+  it('документ о здоровье — только с отдельным согласием (152-ФЗ ст. 10)', async () => {
+    const s = setup({ daysBefore: 1 })
+    const [t1] = await s.buy()
+    const r = await s.claims.submit({
+      customerId: 'alice',
+      ticketNumbers: [t1!.number],
+      reason: 'ILLNESS',
+    })
+    if (!r.ok) throw new Error(r.error)
+    expect(
+      await s.claims.addFile({
+        customerId: 'alice',
+        claimId: r.value.id,
+        name: 'a.pdf',
+        bytes: PDF,
+        healthConsent: false,
+      }),
+    ).toMatchObject({ ok: false, error: 'HEALTH_CONSENT' })
+  })
+
+  it('документы удаляются через 90 дней после решения; заявка и решение остаются', async () => {
+    const s = setup({ daysBefore: 1 })
+    const [t1] = await s.buy()
+    const r = await s.claims.submit({
+      customerId: 'alice',
+      ticketNumbers: [t1!.number],
+      reason: 'ILLNESS',
+    })
+    if (!r.ok) throw new Error(r.error)
+    const added = await s.claims.addFile({
+      customerId: 'alice',
+      claimId: r.value.id,
+      name: 'a.pdf',
+      bytes: PDF,
+      healthConsent: true,
+    })
+    if (!added.ok) throw new Error(added.error)
+    // Открытую заявку не трогаем, сколько бы ни прошло.
+    s.tick(200 * DAY)
+    expect(await s.claims.purgeDocuments()).toBe(0)
+    await s.claims.reject({ staff: STAFF, claimId: r.value.id, comment: 'Документ не подходит.' })
+    s.tick(89 * DAY)
+    expect(await s.claims.purgeDocuments()).toBe(0)
+    s.tick(2 * DAY)
+    expect(await s.claims.purgeDocuments()).toBe(1)
+    expect(await s.claims.fileForStaff(added.value.id)).toBeNull()
+    expect(await s.claimStore.files(r.value.id)).toEqual([])
+    expect((await s.claimStore.claim(r.value.id))!.status).toBe('REJECTED')
+    expect(await s.claims.purgeDocuments()).toBe(0)
   })
 
   it('акционный билет: по закону 0%, но заявку подать можно — решает сотрудник', async () => {

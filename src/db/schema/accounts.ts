@@ -21,6 +21,10 @@ export const customers = pgTable('accounts_customers', {
   /** scrypt$N$r$p$соль$хеш — пароль не хранится (T-055). */
   passwordHash: text('password_hash'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  /** Покупатель попросил удалить кабинет; до удаления сотрудником можно восстановить. */
+  deletionRequestedAt: timestamp('deletion_requested_at', { withTimezone: true }),
+  /** Кабинет удалён (обезличен): почта и имя заменены, пароль и привязки удалены. */
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
 })
 
 /** Только HMAC-хеш кода; сам код нигде не хранится и не логируется. */
@@ -57,7 +61,11 @@ export const sessions = pgTable(
   (t) => [index('accounts_sessions_customer_idx').on(t.customerId)],
 )
 
-/** Журнал согласий: какой документ, какой версии, когда; почта — как при согласии. */
+/**
+ * Журнал согласий: какой документ, какой версии, когда; почта — как при согласии. IP и браузер —
+ * доказательство согласия (152-ФЗ ст. 9 ч. 3: доказать его должен оператор). Текст каждой версии
+ * хранится в истории версий документа CMS (без ограничения числа версий).
+ */
 export const consents = pgTable('accounts_consents', {
   id: uuid('id').primaryKey(),
   email: text('email').notNull(),
@@ -65,6 +73,8 @@ export const consents = pgTable('accounts_consents', {
   version: text('version').notNull(),
   context: text('context').notNull(),
   givenAt: timestamp('given_at', { withTimezone: true }).notNull(),
+  ip: text('ip'),
+  userAgent: text('user_agent'),
 })
 
 /**

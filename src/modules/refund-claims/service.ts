@@ -55,7 +55,13 @@ export type ClaimError =
   | 'TOO_MANY_FILES'
   /** Срок для документов (14 дней после спектакля) прошёл. */
   | 'DOCUMENT_DEADLINE'
+  /** Нет отдельного согласия на обработку сведений о здоровье (152-ФЗ ст. 10). */
+  | 'HEALTH_CONSENT'
   | 'INVALID_PERCENT'
+  /** Заявка без документа: процент ниже положенного по сроку (ч. 11 ст. 52.1). */
+  | 'BELOW_LEGAL'
+  /** Заявка без документа, возврат по сроку положен — отказать нельзя, только одобрить. */
+  | 'REFUND_DUE'
   | 'DECISION_COMMENT'
   /** Возврат через банк не оформился (код ошибки — в `refundError`). */
   | 'REFUND_FAILED'
@@ -145,6 +151,47 @@ type Deps = {
 }
 
 const ok = <T>(value: T): Result<T> => ({ ok: true, value })
+/**
+ * Заявка, где положенное определяет только срок подачи (передумал, другая причина): проверять
+ * сотруднику нечего, поэтому ниже закона не одобрить и при положенном возврате не отказать.
+ * Болезнь, смерть близкого, перенос спектакля — решение после проверки документа или факта.
+ */
+const bySchedule = (reason: ClaimReason) => reason === 'CHANGED_MIND' || reason === 'OTHER'
+
+/**
+ * Сколько хранить документы после решения или отмены заявки: срок на претензию по решению.
+ * Политику хранения утверждает театр (вместе с политикой обработки ПД); меняется здесь.
+ */
+export const DOCUMENT_RETENTION_MS = 90 * 24 * 60 * 60_000
+
+export async function purgeClaimDocuments({
+  claims,
+  files,
+  log,
+  now,
+  batch = 100,
+}: {
+  claims: Pick<ClaimStore, 'closedClaimFilesBefore' | 'deleteFile'>
+  files: Pick<ClaimFileStorage, 'remove'>
+  log: Logger
+  now: Date
+  batch?: number
+}): Promise<number> {
+  const before = new Date(now.getTime() - DOCUMENT_RETENTION_MS)
+  let total = 0
+  for (;;) {
+    const doomed = await claims.closedClaimFilesBefore(before, batch)
+    for (const f of doomed) {
+      await files.remove(f.storageKey)
+      await claims.deleteFile(f.id)
+    }
+    total += doomed.length
+    if (doomed.length < batch) break
+  }
+  if (total > 0) log.info('refund_claim.documents_purged', { files: total })
+  return total
+}
+
 const err = <T>(error: ClaimError, refundError?: string): Result<T> => ({
   ok: false,
   error,
@@ -381,7 +428,10 @@ export function createClaimService(deps: Deps) {
     claimId: string
     name: string
     bytes: Buffer
+    /** Отдельное согласие на обработку сведений о здоровье: документы — больничные, свидетельства. */
+    healthConsent: boolean
   }): Promise<Result<ClaimFileRow>> {
+    if (!input.healthConsent) return err('HEALTH_CONSENT')
     const c = await claims.claim(input.claimId)
     if (!c || c.customerId !== input.customerId) return err('NOT_FOUND')
     if (c.status !== 'SUBMITTED') return err('CLOSED')
@@ -481,6 +531,7 @@ export function createClaimService(deps: Deps) {
     const c = await claims.claim(input.claimId)
     if (!c) return err('NOT_FOUND')
     if (c.status !== 'SUBMITTED') return err('CLOSED')
+    if (bySchedule(c.reason) && input.percent < c.legalPercent) return err('BELOW_LEGAL')
     const order = await commerce.order(c.orderId)
     if (!order) return err('NOT_FOUND')
     const ids = await claims.ticketIds(c.id)
@@ -525,6 +576,8 @@ export function createClaimService(deps: Deps) {
       return err('DECISION_COMMENT')
     const c = await claims.claim(input.claimId)
     if (!c) return err('NOT_FOUND')
+    if (c.status === 'SUBMITTED' && bySchedule(c.reason) && c.legalPercent > 0)
+      return err('REFUND_DUE')
     const at = now()
     const done = await claims.decide(
       c.id,
@@ -544,6 +597,14 @@ export function createClaimService(deps: Deps) {
     return ok(await staffView((await claims.claim(c.id))!))
   }
 
+  /**
+   * Удалить документы заявок, закрытых больше `DOCUMENT_RETENTION_MS` назад (152-ФЗ ст. 5 ч. 7:
+   * не дольше, чем нужно для цели). Сначала файл, потом строка — сбой между шагами повторится
+   * следующим запуском. Возвращает число удалённых файлов.
+   */
+  const purgeDocuments = () =>
+    purgeClaimDocuments({ claims, files: deps.files, log: deps.log, now: now() })
+
   /** Документ заявки для сотрудника (права проверяет вызывающий). */
   async function fileForStaff(fileId: string) {
     const f = await claims.file(fileId)
@@ -560,6 +621,7 @@ export function createClaimService(deps: Deps) {
     listForStaff,
     approve,
     reject,
+    purgeDocuments,
     fileForStaff,
   }
 }

@@ -2,9 +2,10 @@ import config from '@payload-config'
 import { createHmac, randomUUID } from 'node:crypto'
 import { getPayload } from 'payload'
 
-import { CONSENT_DOCUMENTS } from '@/modules/consent'
+import { CONSENT_DOCUMENTS, type ConsentDocument } from '@/modules/consent'
 import { codeEmail, getEmailProvider } from '@/modules/email'
 
+import { createDeletionService, pgDeletionStore, type DeletionService } from './deletion'
 import { pgAuthStore, recordConsent } from './pgStore'
 import { createAuthService, memoryAuthStore, type AuthService } from './service'
 
@@ -40,11 +41,20 @@ export {
   type YandexConfig,
 } from './yandex'
 export { EmailNotConfiguredError } from '@/modules/email'
+export {
+  DELETION_GRACE_DAYS,
+  deleteAfterOf,
+  type DeletionService,
+  type DueDeletion,
+} from './deletion'
 
 /** Имя cookie сессии кабинета (HttpOnly). */
 export const SESSION_COOKIE = 'turdus_session'
 
 /** Версия документа «Согласие на обработку ПД», под которой даётся согласие. */
+/** Откуда дано согласие — для журнала (доказательство по 152-ФЗ ст. 9 ч. 3). */
+export type ConsentMeta = { ip?: string | null; userAgent?: string | null }
+
 export const CONSENT_VERSION = CONSENT_DOCUMENTS['personal-data'].version
 
 const memoryStore = globalThis as typeof globalThis & {
@@ -52,7 +62,17 @@ const memoryStore = globalThis as typeof globalThis & {
 }
 
 let service:
-  | Promise<{ auth: AuthService; consent: (email: string, context: string) => Promise<void> }>
+  | Promise<{
+      auth: AuthService
+      /** Удаление кабинета по просьбе покупателя; без базы (dev в памяти) — нет. */
+      deletion: DeletionService | null
+      consent: (
+        email: string,
+        context: string,
+        document?: ConsentDocument,
+        meta?: ConsentMeta,
+      ) => Promise<void>
+    }>
   | undefined
 
 /**
@@ -74,7 +94,7 @@ export function getAccounts() {
         sendCode: async ({ email: to, code, purpose }) =>
           email.send({ to, ...codeEmail(code, purpose) }),
       })
-      return { auth, consent: async () => undefined }
+      return { auth, deletion: null, consent: async () => undefined }
     }
     const payload = await getPayload({ config })
     const db = payload.db.drizzle as unknown as Parameters<typeof pgAuthStore>[0]
@@ -82,22 +102,34 @@ export function getAccounts() {
       .update('turdus:otp')
       .digest('hex')
     const email = getEmailProvider()
+    const store = pgAuthStore(db)
     const auth = createAuthService({
-      store: pgAuthStore(db),
+      store,
       secret,
       sendCode: async ({ email: to, code, purpose }) =>
         email.send({ to, ...codeEmail(code, purpose) }),
     })
-    const consent = (to: string, context: string) =>
+    const consent = (
+      to: string,
+      context: string,
+      document: ConsentDocument = 'personal-data',
+      meta: ConsentMeta = {},
+    ) =>
       recordConsent(db, {
+        ip: meta.ip ?? null,
+        userAgent: meta.userAgent?.slice(0, 300) ?? null,
         id: randomUUID(),
         email: to.trim().toLowerCase(),
-        document: 'personal-data',
-        version: CONSENT_VERSION,
+        document,
+        version: CONSENT_DOCUMENTS[document].version,
         context,
         givenAt: new Date(),
       })
-    return { auth, consent }
+    const deletion = createDeletionService({
+      store: pgDeletionStore(db),
+      revokeSessions: (customerId, at) => store.revokeCustomerSessions(customerId, at),
+    })
+    return { auth, deletion, consent }
   })()
   // Не запоминаем неудачу (база была недоступна) — следующий запрос попробует снова.
   service.catch(() => {
