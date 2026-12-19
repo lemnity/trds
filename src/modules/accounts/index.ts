@@ -5,6 +5,7 @@ import { getPayload } from 'payload'
 import { CONSENT_DOCUMENTS, type ConsentDocument } from '@/modules/consent'
 import { codeEmail, getEmailProvider } from '@/modules/email'
 
+import { consentEntry, type ConsentMeta } from './consent'
 import { createDeletionService, pgDeletionStore, type DeletionService } from './deletion'
 import { pgAuthStore, recordAnonymousConsent, recordConsent } from './pgStore'
 import { createAuthService, memoryAuthStore, type AuthService } from './service'
@@ -51,10 +52,9 @@ export {
 /** Имя cookie сессии кабинета (HttpOnly). */
 export const SESSION_COOKIE = 'turdus_session'
 
-/** Версия документа «Согласие на обработку ПД», под которой даётся согласие. */
-/** Откуда дано согласие — для журнала (доказательство по 152-ФЗ ст. 9 ч. 3). */
-export type ConsentMeta = { ip?: string | null; userAgent?: string | null }
+export type { ConsentMeta } from './consent'
 
+/** Версия документа «Согласие на обработку ПД», под которой даётся согласие. */
 export const CONSENT_VERSION = CONSENT_DOCUMENTS['personal-data'].version
 
 const memoryStore = globalThis as typeof globalThis & {
@@ -129,16 +129,10 @@ export function getAccounts() {
       document: ConsentDocument = 'personal-data',
       meta: ConsentMeta = {},
     ) =>
-      recordConsent(db, {
-        ip: meta.ip ?? null,
-        userAgent: meta.userAgent?.slice(0, 300) ?? null,
-        id: randomUUID(),
-        email: to.trim().toLowerCase(),
-        document,
-        version: CONSENT_DOCUMENTS[document].version,
-        context,
-        givenAt: new Date(),
-      })
+      recordConsent(
+        db,
+        consentEntry({ id: randomUUID(), email: to, context, document, meta, at: new Date() }),
+      )
     const anonymousConsent = (
       subjectRef: string,
       context: string,

@@ -75,6 +75,11 @@ export const consents = pgTable('accounts_consents', {
   givenAt: timestamp('given_at', { withTimezone: true }).notNull(),
   ip: text('ip'),
   userAgent: text('user_agent'),
+  /**
+   * К какому объекту относится согласие, без персональных данных: для сведений о здоровье —
+   * номер заявки на возврат (`refund-claim:ВЗ-…`), чтобы согласие было связано с целью.
+   */
+  subjectRef: text('subject_ref'),
 })
 
 /**

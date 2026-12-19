@@ -181,8 +181,8 @@ function ClaimStatus({ claim, onChange }: { claim: Claim; onChange: (c: Claim) =
           </Checkbox>
           <p className={styles.refundNote}>
             Документ хранится до решения и ещё 90 дней после него, затем удаляется.{' '}
-            <a href="/documents/personal-data" target="_blank" rel="noopener">
-              Как мы обрабатываем данные
+            <a href="/documents/health-data" target="_blank" rel="noopener">
+              Согласие на обработку сведений о состоянии здоровья
             </a>
           </p>
           <input
