@@ -14,6 +14,7 @@ import * as migration_20261125_152140_news_rich_body from './20261125_152140_new
 import * as migration_20261127_085035_entry_seats_to_performance from './20261127_085035_entry_seats_to_performance'
 import * as migration_20261208_214202_performance_widget_sale from './20261208_214202_performance_widget_sale'
 import * as migration_20261219_102158_show_intermission from './20261219_102158_show_intermission'
+import * as migration_20261219_153839_consent_evidence from './20261219_153839_consent_evidence'
 
 export const migrations = [
   {
@@ -95,5 +96,10 @@ export const migrations = [
     up: migration_20261219_102158_show_intermission.up,
     down: migration_20261219_102158_show_intermission.down,
     name: '20261219_102158_show_intermission',
+  },
+  {
+    up: migration_20261219_153839_consent_evidence.up,
+    down: migration_20261219_153839_consent_evidence.down,
+    name: '20261219_153839_consent_evidence',
   },
 ]

@@ -12,7 +12,7 @@ import {
 } from '@/modules/accounts'
 import { attachReferralOnSignup, getWallet } from '@/modules/wallet'
 
-import { clientIp, fail, guarded, json, sameOrigin, sessionCookie } from '../../http'
+import { clientIp, consentMeta, fail, guarded, json, sameOrigin, sessionCookie } from '../../http'
 import { clearedSignupCookie, withCookies } from '../http'
 
 export const dynamic = 'force-dynamic'
@@ -50,7 +50,7 @@ export const POST = guarded('auth.yandex_complete', async (req: NextRequest, ctx
     return apiError(400, 'expired', 'Начните вход через Яндекс ID заново.', ctx.correlationId)
 
   const { auth, consent } = await getAccounts()
-  await consent(pending.profile.email, 'register:yandex')
+  await consent(pending.profile.email, 'register:yandex', 'personal-data', consentMeta(req))
   const result = await auth.externalSignUp(pending.profile)
   if (!result.ok)
     return apiError(400, 'expired', 'Начните вход через Яндекс ID заново.', ctx.correlationId)

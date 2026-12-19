@@ -57,7 +57,11 @@ export const sessions = pgTable(
   (t) => [index('accounts_sessions_customer_idx').on(t.customerId)],
 )
 
-/** Журнал согласий: какой документ, какой версии, когда; почта — как при согласии. */
+/**
+ * Журнал согласий: какой документ, какой версии, когда; почта — как при согласии. IP и браузер —
+ * доказательство согласия (152-ФЗ ст. 9 ч. 3: доказать его должен оператор). Текст каждой версии
+ * хранится в истории версий документа CMS (без ограничения числа версий).
+ */
 export const consents = pgTable('accounts_consents', {
   id: uuid('id').primaryKey(),
   email: text('email').notNull(),
@@ -65,6 +69,8 @@ export const consents = pgTable('accounts_consents', {
   version: text('version').notNull(),
   context: text('context').notNull(),
   givenAt: timestamp('given_at', { withTimezone: true }).notNull(),
+  ip: text('ip'),
+  userAgent: text('user_agent'),
 })
 
 /**

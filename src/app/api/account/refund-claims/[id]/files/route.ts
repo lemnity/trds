@@ -4,7 +4,7 @@ import { sharedRateLimiter } from '@/lib/rate-limit'
 import { getAccounts } from '@/modules/accounts'
 import { getRefundClaims, MAX_FILE_BYTES } from '@/modules/refund-claims'
 
-import { clientIp, fail, guarded, json, sameOrigin } from '../../../../auth/http'
+import { clientIp, consentMeta, fail, guarded, json, sameOrigin } from '../../../../auth/http'
 import { claimError, session } from '../../shared'
 
 export const dynamic = 'force-dynamic'
@@ -47,7 +47,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     })
     if (!result.ok) return claimError(result.error, ctx.correlationId)
     // Журнал согласий (152-ФЗ ст. 9 ч. 3): кто, на какую версию текста, когда.
-    await (await getAccounts()).consent(s.customer.email, 'refund-claim', 'health-data')
+    await (
+      await getAccounts()
+    ).consent(s.customer.email, 'refund-claim', 'health-data', consentMeta(req))
     return json({
       file: {
         id: result.value.id,

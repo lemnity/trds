@@ -45,6 +45,9 @@ export { EmailNotConfiguredError } from '@/modules/email'
 export const SESSION_COOKIE = 'turdus_session'
 
 /** Версия документа «Согласие на обработку ПД», под которой даётся согласие. */
+/** Откуда дано согласие — для журнала (доказательство по 152-ФЗ ст. 9 ч. 3). */
+export type ConsentMeta = { ip?: string | null; userAgent?: string | null }
+
 export const CONSENT_VERSION = CONSENT_DOCUMENTS['personal-data'].version
 
 const memoryStore = globalThis as typeof globalThis & {
@@ -54,7 +57,12 @@ const memoryStore = globalThis as typeof globalThis & {
 let service:
   | Promise<{
       auth: AuthService
-      consent: (email: string, context: string, document?: ConsentDocument) => Promise<void>
+      consent: (
+        email: string,
+        context: string,
+        document?: ConsentDocument,
+        meta?: ConsentMeta,
+      ) => Promise<void>
     }>
   | undefined
 
@@ -91,8 +99,15 @@ export function getAccounts() {
       sendCode: async ({ email: to, code, purpose }) =>
         email.send({ to, ...codeEmail(code, purpose) }),
     })
-    const consent = (to: string, context: string, document: ConsentDocument = 'personal-data') =>
+    const consent = (
+      to: string,
+      context: string,
+      document: ConsentDocument = 'personal-data',
+      meta: ConsentMeta = {},
+    ) =>
       recordConsent(db, {
+        ip: meta.ip ?? null,
+        userAgent: meta.userAgent?.slice(0, 300) ?? null,
         id: randomUUID(),
         email: to.trim().toLowerCase(),
         document,
