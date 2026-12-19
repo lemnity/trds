@@ -18,10 +18,15 @@ import styles from './article.module.css'
 
 type Params = { slug: string }
 
-// Статическая сборка — новости демо-набора со своим текстом (их нет); на сервере — из CMS.
-export const generateStaticParams = staticExportOnly((): Params[] =>
-  (staticSiteContent()?.news ?? []).filter((n) => n.body).map((n) => ({ slug: n.id })),
-)
+// Статическая сборка — новости демо-набора со своим текстом; на сервере — из CMS. Экспорту нужен
+// хотя бы один адрес (пустой список роняет `output: export`): без таких новостей — заглушка,
+// которая отдаёт 404 (как `[...rest]`), а не пустую страницу.
+export const generateStaticParams = staticExportOnly((): Params[] => {
+  const params = (staticSiteContent()?.news ?? [])
+    .filter((n) => n.body)
+    .map((n) => ({ slug: n.id }))
+  return params.length > 0 ? params : [{ slug: 'not-found' }]
+})
 
 const findNews = async (slug: string) =>
   (await getSiteContent()).news.find((n) => n.id === slug && n.body)

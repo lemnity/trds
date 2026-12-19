@@ -83,11 +83,11 @@
       "semver@>=7.0.0 <7.8.6": "7.8.6",
       "cross-spawn@>=7.0.0 <7.1.1": "7.1.1",
       "vite@>=8.3.0 <8.3.7": "8.3.7",
-      "minimatch@>=7.0.0 <11.0.10": "11.0.10"
+      "minimatch@>=7.0.0 <11.0.10": "11.0.10",
+      "esbuild@<0.25.0": "0.25.12"
     },
     "auditConfig": {
       "ignoreGhsas": [
-        "GHSA-67mh-4wv8-2f99",
         "GHSA-vfj7-8cjw-p6xm"
       ]
     }
