@@ -6,12 +6,14 @@ import { useCallback, useEffect, useState } from 'react'
 import { useAdminDialog } from '../AdminDialog'
 
 /**
- * Кабинеты, которые покупатели попросили удалить и не восстановили за 30 дней. Кнопка «Удалить»
+ * Кабинеты, которые покупатели попросили удалить и не восстановили за 25 дней. Удалить нужно до
+ * срока «удалить до» (30 дней с запроса); срочные — до срока не больше двух дней — выделены.
+ * Не успели — на 30-й день кабинет удалит фоновый сервис. Кнопка «Удалить»
  * обезличивает кабинет: почта и имя заменяются, пароль и привязки входа удаляются; заказы и билеты
  * остаются с почтой покупки (учёт, закон о защите прав потребителей). Отменить нельзя.
  */
 
-type Item = { id: string; email: string; requestedAt: string }
+type Item = { id: string; email: string; requestedAt: string; deleteBy: string; urgent: boolean }
 
 const when = (iso: string) =>
   new Date(iso).toLocaleDateString('ru-RU', {
@@ -91,8 +93,10 @@ export function AccountDeletionsAdmin({ apiUrl }: { apiUrl: string }) {
     <div style={{ display: 'grid', gap: 16, maxWidth: 760 }}>
       {dialog.element}
       <p style={{ margin: 0 }}>
-        Покупатель нажал «Удалить кабинет» в профиле и не восстановил его за 30 дней. Удалите
-        кабинет — по закону (152-ФЗ ст. 21 ч. 5) на это есть 30 дней после окончания срока.
+        Покупатель нажал «Удалить кабинет» в профиле и не восстановил его за 25 дней. Удалите
+        кабинет до указанной даты: по закону (152-ФЗ ст. 21 ч. 5) данные уничтожаются не позже 30
+        дней с запроса. Если не успеть, на 30-й день кабинет удалит фоновый сервис — это видно в
+        журнале действий.
       </p>
       {error && (
         <p role="alert" style={{ margin: 0, color: 'var(--theme-error-500)' }}>
@@ -107,14 +111,31 @@ export function AccountDeletionsAdmin({ apiUrl }: { apiUrl: string }) {
             <tr style={{ textAlign: 'left' }}>
               <th style={{ padding: '6px 8px' }}>Почта</th>
               <th style={{ padding: '6px 8px' }}>Запрос на удаление</th>
+              <th style={{ padding: '6px 8px' }}>Удалить до</th>
               <th />
             </tr>
           </thead>
           <tbody>
             {items.map((item) => (
-              <tr key={item.id} style={{ borderTop: '1px solid var(--theme-elevation-150)' }}>
+              <tr
+                key={item.id}
+                style={{
+                  borderTop: '1px solid var(--theme-elevation-150)',
+                  background: item.urgent ? 'var(--theme-error-50)' : undefined,
+                }}
+              >
                 <td style={{ padding: '6px 8px' }}>{item.email}</td>
                 <td style={{ padding: '6px 8px' }}>{when(item.requestedAt)}</td>
+                <td
+                  style={{
+                    padding: '6px 8px',
+                    color: item.urgent ? 'var(--theme-error-500)' : undefined,
+                    fontWeight: item.urgent ? 600 : undefined,
+                  }}
+                >
+                  {when(item.deleteBy)}
+                  {item.urgent && ' — срочно'}
+                </td>
                 <td style={{ padding: '6px 8px', textAlign: 'right' }}>
                   <Button
                     buttonStyle="secondary"

@@ -442,10 +442,19 @@ describe('account deletion endpoints', () => {
     ])
   })
 
-  it('admin sees an overdue account and erases it; audit has no email', async () => {
-    const s = setup(31)
+  it('admin sees an account from day 26 with its deadline and erases it; audit has no email', async () => {
+    const s = setup(25.5)
     const list = await call(s.endpoints, 'get', '/cms/account-deletions', reqOf(admin))
-    expect(list.body).toMatchObject({ items: [{ id: ID, email: 'anna@example.ru' }] })
+    expect(list.body).toMatchObject({
+      items: [
+        {
+          id: ID,
+          email: 'anna@example.ru',
+          deleteBy: new Date(NOW.getTime() + 4.5 * 24 * 60 * 60_000).toISOString(),
+          urgent: false,
+        },
+      ],
+    })
     const r = await call(
       s.endpoints,
       'post',
@@ -460,7 +469,13 @@ describe('account deletion endpoints', () => {
     expect(JSON.stringify(s.audit)).not.toContain('anna@')
   })
 
-  it('before 30 days nothing is listed or erased', async () => {
+  it('marks accounts with two days or less left as urgent', async () => {
+    const s = setup(28.5)
+    const list = await call(s.endpoints, 'get', '/cms/account-deletions', reqOf(admin))
+    expect(list.body).toMatchObject({ items: [{ id: ID, urgent: true }] })
+  })
+
+  it('within the 25-day restore window nothing is listed or erased', async () => {
     const s = setup(10)
     const list = await call(s.endpoints, 'get', '/cms/account-deletions', reqOf(admin))
     expect(list.body).toEqual({ items: [] })
