@@ -10,7 +10,12 @@ import styles from './UpcomingRail.module.css'
 
 export type RailItem = { item: PerformanceView; posterUrl: string }
 
-const COPIES = [-1, 0, 1] as const
+/**
+ * Копии списка: средняя (0) — настоящая, боковые дают ленте запас прокрутки в обе стороны.
+ * Пять, а не три: когда спектаклей мало и они почти помещаются в ширину экрана, трёх копий
+ * не хватает на шаг вперёд — прокрутка упирается в край и лента «застревает».
+ */
+const COPIES = [-2, -1, 0, 1, 2] as const
 /** Сколько спектаклей в ленте. */
 const MAX_SHOWS = 12
 
@@ -32,7 +37,7 @@ const Chevron = ({ dir }: { dir: 'left' | 'right' }) => (
 
 /**
  * «Ближайшие спектакли» — бесконечная лента вбок без автопрокрутки: листается стрелками
- * и свайпом. Список выводится трижды; после прокрутки позиция незаметно возвращается в
+ * и свайпом. Список выводится пять раз; после прокрутки позиция незаметно возвращается в
  * среднюю копию, поэтому края у ленты нет. Боковые копии скрыты от экранных дикторов
  * (aria-hidden) и клавиатуры (ссылки с tabIndex -1), но кликаются: они видны на экране,
  * когда спектаклей меньше, чем помещается в ширину, и после листания. inert здесь нельзя —
@@ -71,6 +76,9 @@ export function UpcomingRail({ items, title, more, headClassName }: Props) {
   const viewportRef = useRef<HTMLDivElement>(null)
   const middleRef = useRef<HTMLUListElement>(null)
   const settleTimer = useRef<number>(undefined)
+  /** Куда едет лента после нажатия стрелки: следующее нажатие считается от цели, а не от
+   * промежуточной позиции плавной прокрутки, — иначе быстрые нажатия перескакивают карточки. */
+  const pendingTarget = useRef<number | null>(null)
 
   /**
    * Средняя копия занимает диапазон прокрутки [start, start + ширина копии). start учитывает
@@ -104,19 +112,40 @@ export function UpcomingRail({ items, title, more, headClassName }: Props) {
   // scrollend есть не во всех браузерах — ждём паузу в прокрутке.
   const onScroll = () => {
     window.clearTimeout(settleTimer.current)
-    settleTimer.current = window.setTimeout(recenter, 150)
+    settleTimer.current = window.setTimeout(() => {
+      pendingTarget.current = null
+      recenter()
+    }, 150)
   }
 
   const step = (dir: 1 | -1) => {
-    const viewport = viewportRef.current
+    const range = middleRange()
     const card = middleRef.current?.firstElementChild as HTMLElement | null
-    if (!viewport || !card) return
-    const gap = parseFloat(getComputedStyle(middleRef.current!).columnGap) || 0
+    if (!range || !card) return
+    const { viewport, start } = range
+    const unit =
+      card.offsetWidth + (parseFloat(getComputedStyle(middleRef.current!).columnGap) || 0)
+    if (!unit) return
+    const { width } = range
+    let from = pendingTarget.current
+    if (from === null) {
+      // Новое нажатие: сначала незаметно возвращаемся в среднюю копию, чтобы шаг не упёрся в край.
+      from = viewport.scrollLeft
+      if (width) {
+        while (from >= start + width - EPSILON) from -= width
+        while (from < start - EPSILON) from += width
+      }
+      if (from !== viewport.scrollLeft) viewport.scrollTo({ left: from, behavior: 'instant' })
+    }
+    // Ровно на одну карточку от ближайшей точки прилипания (или от цели прошлого нажатия).
+    const max = viewport.scrollWidth - viewport.clientWidth
+    const target = Math.min(
+      max,
+      Math.max(0, start + (Math.round((from - start) / unit) + dir) * unit),
+    )
+    pendingTarget.current = target
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    viewport.scrollBy({
-      left: dir * (card.offsetWidth + gap),
-      behavior: reduce ? 'instant' : 'smooth',
-    })
+    viewport.scrollTo({ left: target, behavior: reduce ? 'instant' : 'smooth' })
   }
 
   return (

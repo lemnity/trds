@@ -198,7 +198,9 @@ export const formatPerformanceDate = (iso: string): PerformanceDate => {
   return {
     day: parts.day ?? '',
     month: monthShort.format(date).replace('.', ''),
-    weekday: parts.weekday ?? '',
+    // Регистр дня недели у движков разный (Node — «сб», Safari — «Сб»): без нормализации
+    // разметка сервера и браузера расходится и React пересобирает блок (ошибка гидратации).
+    weekday: (parts.weekday ?? '').toLocaleLowerCase('ru-RU'),
     time: `${parts.hour}:${parts.minute}`,
     monthKey: `${parts.year}-${parts.month}`,
     longDate: dayMonthLong.format(date),
