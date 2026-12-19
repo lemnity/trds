@@ -1,5 +1,6 @@
 'use client'
 
+import { Checkbox, Label } from '@heroui/react'
 import { buttonVariants } from '@heroui/styles'
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { Button } from 'react-aria-components'
@@ -82,6 +83,8 @@ function ClaimStatus({ claim, onChange }: { claim: Claim; onChange: (c: Claim) =
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  // Отдельное согласие на сведения о здоровье (152-ФЗ ст. 10) — до выбора файла.
+  const [healthConsent, setHealthConsent] = useState(false)
   const open = claim.status === 'SUBMITTED'
   // Время открытия блока: срок для документов проверяет и сервер, здесь — только кнопка.
   const [openedAt] = useState(() => Date.now())
@@ -96,6 +99,7 @@ function ClaimStatus({ claim, onChange }: { claim: Claim; onChange: (c: Claim) =
     try {
       const form = new FormData()
       form.append('file', file)
+      form.append('healthConsent', healthConsent ? '1' : '0')
       const res = await fetch(`/api/account/refund-claims/${claim.id}/files`, {
         method: 'POST',
         credentials: 'same-origin',
@@ -164,6 +168,23 @@ function ClaimStatus({ claim, onChange }: { claim: Claim; onChange: (c: Claim) =
       )}
       {canUpload && (
         <>
+          <Checkbox isSelected={healthConsent} onChange={setHealthConsent} isDisabled={busy}>
+            <Checkbox.Content>
+              <Checkbox.Control>
+                <Checkbox.Indicator />
+              </Checkbox.Control>
+              <Label>
+                Согласен на обработку сведений о состоянии здоровья из документа — только для
+                решения по этой заявке
+              </Label>
+            </Checkbox.Content>
+          </Checkbox>
+          <p className={styles.refundNote}>
+            Документ хранится до решения и ещё 90 дней после него, затем удаляется.{' '}
+            <a href="/documents/personal-data" target="_blank" rel="noopener">
+              Как мы обрабатываем данные
+            </a>
+          </p>
           <input
             ref={fileRef}
             type="file"
@@ -173,7 +194,7 @@ function ClaimStatus({ claim, onChange }: { claim: Claim; onChange: (c: Claim) =
           />
           <Button
             className={buttonVariants({ variant: 'outline' })}
-            isDisabled={busy}
+            isDisabled={busy || !healthConsent}
             onPress={() => fileRef.current?.click()}
           >
             {busy ? 'Загружаем…' : 'Приложить документ'}

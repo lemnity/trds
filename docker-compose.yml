@@ -132,6 +132,8 @@ services:
         condition: service_completed_successfully
     volumes:
       - ops-state:/app/state
+      # Удаление документов к заявкам на возврат по сроку (refund_claims.purge_documents).
+      - private-files:/app/private
     networks:
       - backend
       - edge

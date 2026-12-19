@@ -5,6 +5,8 @@ import { drizzle } from '@payloadcms/db-postgres/drizzle/node-postgres'
 import { assertServerEnv } from '../lib/env'
 import { ALERTS, createLogger } from '../lib/log'
 import { writeStatusFile } from '../lib/status-file'
+import { diskClaimFileStorage } from '../modules/refund-claims/files'
+import { pgClaimStore } from '../modules/refund-claims/pgStore'
 import { pgWalletStore } from '../modules/wallet/pgStore'
 import { createWalletService } from '../modules/wallet/service'
 import { accountsCleanupJob } from './tasks/accounts-cleanup'
@@ -12,6 +14,7 @@ import { emailOutboxJobs } from './tasks/outbox-email'
 import { leadOutboxJobs } from './tasks/outbox-leads'
 import { outboxMonitorJob } from './tasks/outbox-monitor'
 import { paymentsReconcileJob, workerPurchase } from './tasks/payments-reconcile'
+import { refundClaimsPurgeJob } from './tasks/refund-claims-purge'
 import { refundsReconcileJob, workerRefunds } from './tasks/refunds-reconcile'
 import { walletExpireJob } from './tasks/wallet-expire'
 import { runWorker, type Job } from './worker'
@@ -44,6 +47,12 @@ const wallet = createWalletService({
 const jobs: Job[] = [
   walletExpireJob({ wallet: async () => wallet, log }),
   accountsCleanupJob({ db: async () => db, log }),
+  // Документы заявок на возврат (сведения о здоровье) — удаление после срока хранения.
+  refundClaimsPurgeJob({
+    claims: async () => pgClaimStore(db as unknown as Parameters<typeof pgClaimStore>[0]),
+    files: () => diskClaimFileStorage(),
+    log,
+  }),
   outboxMonitorJob({ db: async () => db, log }),
   // Сверка платежей, истечение броней, компенсация/начисление бонусов (T-045, T-048).
   paymentsReconcileJob({

@@ -2,7 +2,7 @@ import config from '@payload-config'
 import { createHmac, randomUUID } from 'node:crypto'
 import { getPayload } from 'payload'
 
-import { CONSENT_DOCUMENTS } from '@/modules/consent'
+import { CONSENT_DOCUMENTS, type ConsentDocument } from '@/modules/consent'
 import { codeEmail, getEmailProvider } from '@/modules/email'
 
 import { pgAuthStore, recordConsent } from './pgStore'
@@ -52,7 +52,10 @@ const memoryStore = globalThis as typeof globalThis & {
 }
 
 let service:
-  | Promise<{ auth: AuthService; consent: (email: string, context: string) => Promise<void> }>
+  | Promise<{
+      auth: AuthService
+      consent: (email: string, context: string, document?: ConsentDocument) => Promise<void>
+    }>
   | undefined
 
 /**
@@ -88,12 +91,12 @@ export function getAccounts() {
       sendCode: async ({ email: to, code, purpose }) =>
         email.send({ to, ...codeEmail(code, purpose) }),
     })
-    const consent = (to: string, context: string) =>
+    const consent = (to: string, context: string, document: ConsentDocument = 'personal-data') =>
       recordConsent(db, {
         id: randomUUID(),
         email: to.trim().toLowerCase(),
-        document: 'personal-data',
-        version: CONSENT_VERSION,
+        document,
+        version: CONSENT_DOCUMENTS[document].version,
         context,
         givenAt: new Date(),
       })

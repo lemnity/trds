@@ -29,6 +29,8 @@ export { claimNotificationHandlers } from './notifications'
 export {
   CLAIM_EVENT_KINDS,
   createClaimService,
+  DOCUMENT_RETENTION_MS,
+  purgeClaimDocuments,
   type ClaimError,
   type ClaimQuote,
   type ClaimService,

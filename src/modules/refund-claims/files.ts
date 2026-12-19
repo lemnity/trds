@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 /**
@@ -51,6 +51,8 @@ export const extensionFor = (mime: string) => EXT[mime] ?? 'bin'
 export interface ClaimFileStorage {
   save(bytes: Buffer, mime: string): Promise<string>
   read(storageKey: string): Promise<Buffer>
+  /** Удалить файл; уже удалённый — не ошибка (повтор после сбоя). */
+  remove(storageKey: string): Promise<void>
 }
 
 const KEY = /^[a-f0-9]{32}\.(pdf|jpg|png|webp|heic)$/
@@ -71,6 +73,10 @@ export function diskClaimFileStorage(
       if (!KEY.test(storageKey)) throw new Error('invalid storage key')
       return readFile(path.join(root, storageKey))
     },
+    async remove(storageKey) {
+      if (!KEY.test(storageKey)) throw new Error('invalid storage key')
+      await rm(path.join(root, storageKey), { force: true })
+    },
   }
 }
 
@@ -86,6 +92,9 @@ export function memoryClaimFileStorage(): ClaimFileStorage {
       const f = files.get(storageKey)
       if (!f) throw new Error('not found')
       return f
+    },
+    async remove(storageKey) {
+      files.delete(storageKey)
     },
   }
 }

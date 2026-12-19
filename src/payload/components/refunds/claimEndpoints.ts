@@ -42,6 +42,7 @@ const staffActor = (staff: StaffUser) => ({
 const ERRORS: Partial<Record<ClaimError, [number, string]>> = {
   NOT_FOUND: [404, 'Заявка не найдена.'],
   CLOSED: [409, 'Заявка уже рассмотрена или отозвана зрителем.'],
+  HEALTH_CONSENT: [400, 'Нет согласия на обработку сведений о здоровье.'],
   INVALID_PERCENT: [400, 'Процент возврата — целое число от 1 до 100.'],
   BELOW_LEGAL: [
     409,
