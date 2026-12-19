@@ -25,6 +25,13 @@ export const formatDuration = (minutes: number | null, intermission = false): st
 
 export const formatAge = (age: number | null): string | null => (age === null ? null : `${age}+`)
 
+/**
+ * Пометка акционного билета для покупателя до оплаты (ч. 14 ст. 52.1 Основ о культуре, ЗоЗПП
+ * ст. 10): такой билет не возвращается, кроме уважительных причин.
+ */
+export const PROMO_REFUND_NOTE =
+  'акционный: возврат только при отмене, переносе или замене спектакля, болезни или смерти близкого'
+
 /** Категории информационной продукции (436-ФЗ ст. 6, знак — ст. 12): других значений нет. */
 export const AGE_RATINGS = [0, 6, 12, 16, 18] as const
 

@@ -19,6 +19,12 @@ export const sameOrigin = (req: NextRequest) => {
 export const clientIp = (req: NextRequest) =>
   req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local'
 
+/** IP и браузер для журнала согласий. */
+export const consentMeta = (req: NextRequest) => ({
+  ip: clientIp(req),
+  userAgent: req.headers.get('user-agent'),
+})
+
 export const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   Response.json(body, { status, headers: { 'Cache-Control': 'no-store', ...headers } })
 

@@ -36,6 +36,7 @@ const MENU: { label: string; items: Item[] }[] = [
       { label: 'Категории билетов', collection: 'ticket-types' },
       { label: 'Возвраты', view: 'refunds', roles: ['admin', 'cashier'] },
       { label: 'Подарочные сертификаты', view: 'certificates', roles: ['admin'] },
+      { label: 'Удаление кабинетов', view: 'account-deletions', roles: ['admin'] },
       { label: 'Заявки на корпоративы', view: 'leads', roles: ['admin'] },
     ],
   },

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray } from '@payloadcms/db-postgres/drizzle'
+import { and, asc, desc, eq, inArray, lt, ne } from '@payloadcms/db-postgres/drizzle'
 import type { NodePgDatabase } from '@payloadcms/db-postgres/drizzle/node-postgres'
 
 import {
@@ -115,6 +115,26 @@ export function pgClaimStore(db: Db): ClaimStore {
         .where(eq(commerceRefundClaimFiles.id, id))
         .limit(1)
       return r ?? null
+    },
+    async closedClaimFilesBefore(before, limit) {
+      const rows = await db
+        .select({ file: commerceRefundClaimFiles })
+        .from(commerceRefundClaimFiles)
+        .innerJoin(
+          commerceRefundClaims,
+          eq(commerceRefundClaims.id, commerceRefundClaimFiles.claimId),
+        )
+        .where(
+          and(
+            ne(commerceRefundClaims.status, 'SUBMITTED'),
+            lt(commerceRefundClaims.updatedAt, before),
+          ),
+        )
+        .limit(limit)
+      return rows.map((r) => r.file)
+    },
+    async deleteFile(id) {
+      await db.delete(commerceRefundClaimFiles).where(eq(commerceRefundClaimFiles.id, id))
     },
   }
 }

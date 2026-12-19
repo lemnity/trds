@@ -56,6 +56,9 @@ export interface ClaimStore {
   insertFile(file: ClaimFileRow): Promise<void>
   files(claimId: string): Promise<ClaimFileRow[]>
   file(id: string): Promise<ClaimFileRow | null>
+  /** Файлы заявок, закрытых (решена или отменена) раньше `before`, — к удалению. */
+  closedClaimFilesBefore(before: Date, limit: number): Promise<ClaimFileRow[]>
+  deleteFile(id: string): Promise<void>
 }
 
 export function memoryClaimStore(): ClaimStore {
@@ -120,6 +123,18 @@ export function memoryClaimStore(): ClaimStore {
     async file(id) {
       const f = files.get(id)
       return f ? copy(f) : null
+    },
+    async closedClaimFilesBefore(before, limit) {
+      return [...files.values()]
+        .filter((f) => {
+          const c = claims.get(f.claimId)
+          return c && c.status !== 'SUBMITTED' && c.updatedAt.getTime() < before.getTime()
+        })
+        .slice(0, limit)
+        .map(copy)
+    },
+    async deleteFile(id) {
+      files.delete(id)
     },
   }
 }

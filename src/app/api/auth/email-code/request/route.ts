@@ -6,7 +6,7 @@ import { sharedRateLimiter } from '@/lib/rate-limit'
 import { getAccounts } from '@/modules/accounts'
 import { PASSWORD_MIN } from '@/modules/auth'
 
-import { clientIp, fail, guarded, json, sameOrigin } from '../../http'
+import { clientIp, consentMeta, fail, guarded, json, sameOrigin } from '../../http'
 
 export const dynamic = 'force-dynamic'
 
@@ -51,6 +51,7 @@ export const POST = guarded('auth.code_request', async (req: NextRequest, ctx) =
       { 'Retry-After': String(result.retryAfter) },
       { retryAfter: result.retryAfter },
     )
-  if (input.purpose === 'register') await consent(input.email, 'register')
+  if (input.purpose === 'register')
+    await consent(input.email, 'register', 'personal-data', consentMeta(req))
   return json({ ok: true })
 })
