@@ -122,7 +122,7 @@ type AboutProps = {
 
 export function ShowAbout({ show, buy, photos = personPhotos }: AboutProps) {
   const directors = uniqueNames(show.credits.filter(isDirector))
-  const duration = formatDuration(show.durationMinutes)
+  const duration = formatDuration(show.durationMinutes, show.intermission)
   const age = formatAge(show.ageLimit)
   const facts: Array<[keyof typeof icons, string, React.ReactNode]> = []
   if (duration) facts.push(['clock', 'Продолжительность', duration])

@@ -48,6 +48,8 @@ export type Show = {
   genre: string | null
   ageLimit: number | null
   durationMinutes: number | null
+  /** В спектакле есть антракт (галочка рядом с длительностью в CMS). */
+  intermission?: boolean
   lead: string
   description: string[]
   credits: Credit[]
