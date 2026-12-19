@@ -42,8 +42,10 @@ export {
 } from './yandex'
 export { EmailNotConfiguredError } from '@/modules/email'
 export {
-  DELETION_GRACE_DAYS,
-  deleteAfterOf,
+  DELETION_DEADLINE_DAYS,
+  DELETION_RESTORE_DAYS,
+  deleteByOf,
+  restoreUntilOf,
   type DeletionService,
   type DueDeletion,
 } from './deletion'
