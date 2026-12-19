@@ -24,6 +24,7 @@ import {
 
 import { postJson } from '../auth/api'
 import { IS_STATIC_PREVIEW } from '../auth/session'
+import { useTypedBeforeHydration } from '../forms/useTypedBeforeHydration'
 import { InlineNotice } from '../ui/InlineNotice'
 import styles from './Corporate.module.css'
 
@@ -74,6 +75,27 @@ export function CorporateForm({ email, manager }: Props) {
       ...(key === 'phone' && { email: undefined }),
     }))
   }
+
+  // Введённое до гидратации (медленная сеть, автозаполнение) — в состояние, иначе сотрётся.
+  const formRef = useRef<HTMLFormElement>(null)
+  // Сразу после гидратации ключ заявки, ошибки и проблема ещё начальные — достаточно setV.
+  const adopt =
+    <K extends keyof typeof v>(key: K) =>
+    (value: (typeof v)[K]) =>
+      setV((prev) => ({ ...prev, [key]: value }))
+  useTypedBeforeHydration(formRef, {
+    text: {
+      name: adopt('name'),
+      email: adopt('email'),
+      phone: adopt('phone'),
+      date: adopt('date'),
+      guests: adopt('guests'),
+      budget: adopt('budget'),
+      comment: adopt('comment'),
+    },
+    radio: { format: (value) => adopt('format')(value as LeadFormat) },
+    checked: { consent: adopt('consent') },
+  })
 
   const mailHref = (lead: Parameters<typeof leadMailBody>[0]) =>
     `mailto:${email}?subject=${encodeURIComponent(`Заявка на корпоратив — ${lead.name}`)}&body=${encodeURIComponent(leadMailBody(lead))}`
@@ -180,6 +202,7 @@ export function CorporateForm({ email, manager }: Props) {
     }> = {},
   ) => (
     <TextField
+      name={key}
       type={extra.type ?? 'text'}
       inputMode={extra.inputMode}
       autoComplete={extra.autoComplete}
@@ -196,8 +219,15 @@ export function CorporateForm({ email, manager }: Props) {
   )
 
   return (
-    <form className={styles.form} onSubmit={submit} noValidate aria-label="Заявка на корпоратив">
+    <form
+      ref={formRef}
+      className={styles.form}
+      onSubmit={submit}
+      noValidate
+      aria-label="Заявка на корпоратив"
+    >
       <RadioGroup
+        name="format"
         value={v.format}
         onChange={(value) => set('format', value as LeadFormat)}
         orientation="horizontal"
@@ -244,6 +274,7 @@ export function CorporateForm({ email, manager }: Props) {
       </div>
       {field('budget', 'Бюджет', { placeholder: 'Если уже понятен' })}
       <TextField
+        name="comment"
         value={v.comment}
         onChange={(value) => set('comment', value)}
         isInvalid={Boolean(errors.comment)}
@@ -255,6 +286,7 @@ export function CorporateForm({ email, manager }: Props) {
       </TextField>
 
       <Checkbox
+        name="consent"
         isSelected={v.consent}
         onChange={(value) => set('consent', value)}
         isRequired

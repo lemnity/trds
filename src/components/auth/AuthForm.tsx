@@ -17,6 +17,7 @@ import {
 } from '@/modules/auth'
 import { normalizeReferralCode } from '@/modules/loyalty'
 
+import { useTypedBeforeHydration } from '../forms/useTypedBeforeHydration'
 import { InlineNotice } from '../ui/InlineNotice'
 import { postJson, returnPath } from './api'
 import { PasswordField } from './PasswordField'
@@ -62,6 +63,12 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const [notice, setNotice] = useState('')
   const router = useRouter()
   const codeRef = useRef<HTMLInputElement>(null)
+  // Введённое до гидратации (медленная сеть, автозаполнение) — в состояние, иначе сотрётся.
+  const detailsRef = useRef<HTMLFormElement>(null)
+  useTypedBeforeHydration(detailsRef, {
+    text: { name: setName, email: setEmail },
+    checked: { consent: setConsent },
+  })
   // Код приглашения живёт в состоянии формы и переживает шаг с кодом из письма. Уже вошедший
   // зритель по ссылке друга ничего не привязывает: приглашение — только для новых.
   const session = useSession()
@@ -252,7 +259,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
 
   if (step === 'details')
     return (
-      <form className={styles.form} onSubmit={submitDetails} noValidate>
+      <form ref={detailsRef} className={styles.form} onSubmit={submitDetails} noValidate>
         {invite && (
           <InlineNotice tone="info" title="Вас пригласил друг">
             Зарегистрируйтесь по этой ссылке — когда купите первый билет, другу засчитается
@@ -261,6 +268,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
         )}
         {mode === 'register' && (
           <TextField
+            name="name"
             autoComplete="name"
             value={name}
             onChange={(v) => {
@@ -278,6 +286,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
         )}
         <TextField
           type="email"
+          name="email"
           inputMode="email"
           autoComplete="email"
           value={email}
@@ -295,6 +304,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
         </TextField>
         {mode === 'register' && (
           <Checkbox
+            name="consent"
             isSelected={consent}
             onChange={(v) => {
               setConsent(v)
