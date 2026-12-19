@@ -26,6 +26,18 @@ docker compose logs app | grep '"correlationId":"<id>"'         # один за�
 docker compose logs --since 1h app | sed 's/^[^{]*//' | jq 'select(.level=="error")'   # с jq
 ```
 
+**Журнал запросов (Caddy)** — `/data/access.log` в томе `caddy-data`, JSON, ротация 20 МБ × 10,
+не дольше 30 дней (в нём IP). Метрика видит только согласившихся на cookies, этот журнал — всех.
+
+```sh
+# уникальные IP по дням без ботов, сканеров и мониторинга REG.RU
+docker compose exec -T caddy sh -c 'cat /data/access*.log' \
+  | jq -r 'select(.request.uri|test("^/(_next|api|media)/")|not)
+           | select(.request.headers["User-Agent"][0]|test("bot|crawl|spider|reg.ru|curl|Linux x86_64";"i")|not)
+           | select(.request.remote_ip|startswith("57.141.")|not)
+           | "\(.ts|floor|strftime("%Y-%m-%d")) \(.request.remote_ip)"' | sort -u | cut -d' ' -f1 | uniq -c
+```
+
 - Уровень — `LOG_LEVEL` (`debug|info|warn|error`, по умолчанию `info`).
 - Маскирование (`src/lib/log.ts`): поля с паролями/токенами/кодами/cookie/хешами — `[redacted]`;
   поля email/телефон/ФИО/адрес/IP — `[pii]`; почта, телефоны, коды «код 123456», `Bearer …`,
