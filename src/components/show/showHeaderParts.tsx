@@ -37,13 +37,20 @@ export const PinIcon = () => (
 
 export const datesWord = (n: number) => plural(n, 'дата', 'даты', 'дат')
 
-/** Минимальная цена среди показов с открытой продажей; null — на сайте продажи нет. */
+/**
+ * Минимальная цена среди показов с открытой продажей; null — на сайте продажи нет. `feeKopecks` —
+ * сервисный сбор за билет этого показа (0 — сбора нет).
+ */
 export const minPrice = (performances: SalePerformance[]) => {
-  let min: { kopecks: number; placeholder: boolean } | null = null
+  let min: { kopecks: number; placeholder: boolean; feeKopecks: number } | null = null
   for (const p of performances) {
     if (!p.salesOpen || p.minPriceKopecks === null) continue
     if (!min || p.minPriceKopecks < min.kopecks)
-      min = { kopecks: p.minPriceKopecks, placeholder: p.pricePlaceholder }
+      min = {
+        kopecks: p.minPriceKopecks,
+        placeholder: p.pricePlaceholder,
+        feeKopecks: p.serviceFeeKopecks,
+      }
   }
   return min
 }

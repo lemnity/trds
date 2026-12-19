@@ -231,6 +231,7 @@ describe('performance delete: by sales, inventory removed with it', () => {
           startsAtSnapshot: null,
           venueTitleSnapshot: null,
           venueAddressSnapshot: null,
+          ageLimitSnapshot: null,
           unitPriceKopecks: 100_000,
           quantity: 1,
           lineGrossKopecks: 100_000,

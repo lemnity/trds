@@ -217,6 +217,8 @@ export const commerceOrderItems = pgTable(
     startsAtSnapshot: timestamp('starts_at_snapshot', { withTimezone: true }),
     venueTitleSnapshot: text('venue_title_snapshot'),
     venueAddressSnapshot: text('venue_address_snapshot'),
+    /** Возрастное ограничение спектакля на момент покупки (ФЗ-436): письмо, билет, кабинет. */
+    ageLimitSnapshot: integer('age_limit_snapshot'),
     unitPriceKopecks: bigint('unit_price_kopecks', { mode: 'number' }).notNull(),
     quantity: integer('quantity').notNull(),
     lineGrossKopecks: bigint('line_gross_kopecks', { mode: 'number' }).notNull(),

@@ -23,6 +23,7 @@ import {
   PERF_MAIN,
   ROOT,
   SERVER_LOG,
+  SERVICE_FEE_RUB,
   SHOW_SLUG,
 } from './support/env'
 
@@ -252,6 +253,8 @@ export default async function globalSetup() {
       // Схему создают миграции; dev-синхронизация Payload на готовой схеме не нужна.
       PAYLOAD_MIGRATING: 'true',
       PAYMENT_PROVIDER: 'fake',
+      // Сбор задан явно: в CMS после сида поле пустое, действует запасное значение окружения.
+      SERVICE_FEE_PER_TICKET_RUB: String(SERVICE_FEE_RUB),
       MEDIA_DIR: path.join(E2E_DIR, 'media'),
       CONTENT_SOURCE: 'cms',
       // Номер-заглушка: баннер cookie должен решать, грузить ли Метрику (запросы перехватывает тест).

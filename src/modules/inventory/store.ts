@@ -80,6 +80,8 @@ export type OrderItemRow = {
   startsAtSnapshot: Date | null
   venueTitleSnapshot: string | null
   venueAddressSnapshot: string | null
+  /** Возрастное ограничение спектакля на момент покупки (ФЗ-436); null — нет снимка. */
+  ageLimitSnapshot: number | null
   unitPriceKopecks: number
   quantity: number
   lineGrossKopecks: number

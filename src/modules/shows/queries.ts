@@ -94,6 +94,8 @@ const toView = (data: ShowsData, p: Performance, now: Date): PerformanceView | n
     minPriceKopecks: !p.widgetUrl && prices.length > 0 ? Math.min(...prices) : null,
     pricePlaceholder:
       p.ticketTypes.some((t) => t.placeholder === true) || p.seating?.pricesPlaceholder === true,
+    // Виджет продаёт сам по своим ценам: наш сбор к нему не относится.
+    serviceFeeKopecks: p.widgetUrl ? 0 : (data.serviceFeeKopecks ?? 0),
     salesOpen,
     availability: availabilityOf(p, salesOpen),
   }

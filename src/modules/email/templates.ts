@@ -117,6 +117,8 @@ export type TicketsEmailInput = {
   tickets: {
     number: string
     showTitle: string | null
+    /** Возрастное ограничение (ФЗ-436): 0, 6, 12, 16, 18; null — не указано, строки нет. */
+    ageLimit?: number | null
     /** Уже отформатировано во времени театра: «20 ноября, пт, 19:00 (Екб)». */
     when: string | null
     venue: { title: string; address: string } | null
@@ -124,6 +126,8 @@ export type TicketsEmailInput = {
     seat: string | null
     /** Цена билета (номинал, без сервисного сбора) — реквизит электронного билета. */
     priceKopecks: number
+    /** Сервисный сбор за этот билет (снимок заказа); 0 или нет — строки нет. */
+    feeKopecks?: number
     /** Картинка QR (PNG) — вложение внутри письма. */
     qrPng: Buffer
     /** Подписанная ссылка на QR — если почта не показывает картинки. */
@@ -132,6 +136,10 @@ export type TicketsEmailInput = {
   amounts: { grossKopecks: number; bonusKopecks: number; feeKopecks: number; cashKopecks: number }
   accountUrl: string
 }
+
+/** Возрастная маркировка «16+» (ФЗ-436); не указано — null. */
+const age = (limit: number | null | undefined) =>
+  typeof limit === 'number' && Number.isInteger(limit) && limit >= 0 ? `${limit}+` : null
 
 /** Организатор в билете: ФИО ИП, ИНН, ОГРНИП, адрес (форма электронного билета). */
 const sellerLine = `Организатор: ${seller.name}, ИНН ${seller.inn}, ОГРНИП ${seller.ogrnip}, ${seller.address}`
@@ -169,12 +177,14 @@ export function ticketsEmail(input: TicketsEmailInput): Email {
         t.venue && fact('Где', `${escapeHtml(t.venue.title)}<br>${escapeHtml(t.venue.address)}`),
         fact('Место', escapeHtml(t.seat ? `${t.category}, ${t.seat}` : t.category)),
         fact('Цена', escapeHtml(formatRub(t.priceKopecks))),
+        (t.feeKopecks ?? 0) > 0 && fact('Сервисный сбор', escapeHtml(formatRub(t.feeKopecks ?? 0))),
+        age(t.ageLimit) && fact('Возраст', `<b>${escapeHtml(age(t.ageLimit)!)}</b>`),
       ].filter(Boolean)
       return (
         `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;margin:0 0 16px;border:1px solid ${C.hairline}">` +
         `<tr><td colspan="2" style="background:${C.night};padding:16px 20px">` +
         `<p style="margin:0 0 4px;font-size:13px;letter-spacing:.04em;color:${C.nightMuted}">Билет ${escapeHtml(t.number)}</p>` +
-        `<p style="margin:0;font-size:22px;line-height:1.2;font-weight:700;color:#ffffff">${escapeHtml(t.showTitle ?? 'Спектакль театра TURDUS')}</p>` +
+        `<p style="margin:0;font-size:22px;line-height:1.2;font-weight:700;color:#ffffff">${escapeHtml(t.showTitle ?? 'Спектакль театра TURDUS')}${age(t.ageLimit) ? ` <span style="font-size:15px;font-weight:700;border:1px solid ${C.nightMuted};padding:1px 6px;vertical-align:middle">${escapeHtml(age(t.ageLimit)!)}</span>` : ''}</p>` +
         `</td></tr>` +
         `<tr><td class="cell" style="padding:20px;vertical-align:top">` +
         `<table role="presentation" cellpadding="0" cellspacing="0">${facts.join('')}</table>` +
@@ -212,11 +222,15 @@ export function ticketsEmail(input: TicketsEmailInput): Email {
     '',
     ...input.tickets.flatMap((t) => [
       `Билет ${t.number}`,
-      t.showTitle ?? 'Спектакль театра TURDUS',
+      age(t.ageLimit)
+        ? `${t.showTitle ?? 'Спектакль театра TURDUS'} (${age(t.ageLimit)})`
+        : (t.showTitle ?? 'Спектакль театра TURDUS'),
       ...(t.when ? [t.when] : []),
       ...(t.venue ? [`${t.venue.title}, ${t.venue.address}`] : []),
       t.seat ? `${t.category}, ${t.seat}` : t.category,
       `Цена: ${formatRub(t.priceKopecks)}`,
+      ...((t.feeKopecks ?? 0) > 0 ? [`Сервисный сбор: ${formatRub(t.feeKopecks ?? 0)}`] : []),
+      ...(age(t.ageLimit) ? [`Возрастное ограничение: ${age(t.ageLimit)}`] : []),
       `QR-код: ${t.qrLink}`,
       '',
     ]),

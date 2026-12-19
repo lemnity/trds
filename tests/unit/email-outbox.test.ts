@@ -363,6 +363,78 @@ describe('order.paid email over the real order flow', () => {
     expect(mail.text).toContain('Бар «Тест», Екатеринбург, ул. Тестовая, 1')
   })
 
+  it('the ticket letter carries the age limit (ФЗ-436): the purchase snapshot, else the poster', async () => {
+    const s = await setup()
+    const paidLetter = async (orderId: string, orderNumber: string) => {
+      await s.handlers['order.paid']!({
+        id: orderId,
+        kind: 'order.paid',
+        dedupeKey: `order.paid:${orderId}`,
+        aggregateId: orderId,
+        payload: { orderId, orderNumber },
+        attempts: 1,
+        createdAt: T0,
+      })
+      return s.sent.at(-1)!
+    }
+    // Заказ со снимком: театр потом сменил маркировку (в афише сейчас 18+) — в письме 16+.
+    const placed = await s.orders.placeOrder(
+      {
+        idempotencyKey: 'age-snapshot-1',
+        email: 'age@example.com',
+        customerId: null,
+        lines: [
+          {
+            performanceId: 'p-future',
+            ticketTypeId: 'std',
+            title: 'Входной',
+            unitPriceKopecks: 150_000,
+            quantity: 1,
+            snapshot: {
+              showTitle: 'Габи',
+              showSlug: 'gabi',
+              startsAt: new Date('2026-11-20T14:00:00Z'),
+              venue: { title: 'Бар «Тест»', address: 'ул. Тестовая, 1' },
+              ageLimit: 16,
+            },
+          },
+        ],
+        bonusKopecks: 0,
+        feePerTicketKopecks: 20_000,
+      },
+      T0,
+    )
+    if (!placed.ok) throw new Error('placeOrder failed')
+    const paid = await s.orders.confirmPayment(
+      {
+        orderId: placed.order.id,
+        provider: 'bank',
+        providerPaymentId: 'pay-age-1',
+        amountKopecks: placed.order.cashKopecks,
+        currency: 'RUB',
+      },
+      T0,
+    )
+    expect(paid.ok).toBe(true)
+    const withSnapshot = await paidLetter(placed.order.id, placed.order.number)
+    const text = withSnapshot.text.replace(/[\u00a0\u202f]/g, ' ')
+    expect(text).toContain('Габи (16+)')
+    expect(text).toContain('Возрастное ограничение: 16+')
+    expect(text).not.toContain('18+')
+    expect(withSnapshot.html).toContain('16+')
+    // Сбор зафиксирован в заказе: строка в билете и в оплате.
+    expect(text).toContain('Сервисный сбор: 200 ₽')
+    expect(text).toContain('Оплачено: 1 700 ₽')
+
+    // Старый заказ без снимка возраста — текущее значение спектакля из афиши.
+    const legacy = await s.buy(ALICE, 'p-future', 1)
+    const old = await paidLetter(legacy.order.id, legacy.order.number)
+    expect(old.text).toContain('Возрастное ограничение: 18+')
+    // Сбора у заказа не было — о сборе в письме ни слова.
+    expect(old.text).not.toContain('Сервисный сбор')
+    expect(old.html).not.toContain('Сервисный сбор')
+  })
+
   it('needs-review notice goes to the theatre without buyer data', async () => {
     const s = await setup()
     const { order } = await s.buy(ALICE, 'p-future', 1)

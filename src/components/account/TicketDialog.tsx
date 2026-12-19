@@ -16,6 +16,7 @@ import {
   mapUrl,
   orderStatusLabel,
   ticketPlace,
+  titleWithAge,
   type OrderView,
   type TicketView,
 } from './tickets-view'
@@ -132,6 +133,18 @@ export function TicketDialog({
                   <dt>Место</dt>
                   <dd>{ticketPlace(ticket)}</dd>
                 </div>
+                {ticket.ageLimit !== null && (
+                  <div>
+                    <dt>Возраст</dt>
+                    <dd>{ticket.ageLimit}+</dd>
+                  </div>
+                )}
+                {ticket.feeKopecks > 0 && (
+                  <div>
+                    <dt>Сервисный сбор</dt>
+                    <dd>{formatRub(ticket.feeKopecks)}</dd>
+                  </div>
+                )}
                 <div>
                   <dt>Билет</dt>
                   <dd>
@@ -175,7 +188,7 @@ function OrderDetails({ order }: { order: OrderView }) {
         {order.items.map((item, i) => (
           <li key={i}>
             <span>
-              {item.showTitle ? `${item.showTitle}, ` : ''}
+              {item.showTitle ? `${titleWithAge(item.showTitle, item.ageLimit)}, ` : ''}
               {item.title}
               {item.seat && `, ${item.seat}`} × {item.quantity}
             </span>

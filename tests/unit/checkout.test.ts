@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest'
 
 import {
   MAX_TICKETS_PER_ORDER,
-  SERVICE_FEE,
+  MAX_SERVICE_FEE_RUB,
+  resolveServiceFee,
+  serviceFeeFromEnv,
+  serviceFeeKopecksFromRub,
+  serviceFeeNote,
   parseContact,
   quoteOrder,
   serviceFee,
@@ -132,9 +136,31 @@ describe('parseContact', () => {
 })
 
 describe('serviceFee', () => {
-  it('charges a flat fee per ticket in kopecks and is flagged as a placeholder', () => {
-    expect(SERVICE_FEE.placeholder).toBe(true)
-    expect(serviceFee(3)).toBe(3 * SERVICE_FEE.perTicketKopecks)
-    expect(serviceFee(0)).toBe(0)
+  it('charges a flat fee per ticket in kopecks', () => {
+    expect(serviceFee(20_000, 3)).toBe(60_000)
+    expect(serviceFee(20_000, 0)).toBe(0)
+    expect(serviceFee(0, 5)).toBe(0)
+  })
+
+  it('takes the CMS setting first, then SERVICE_FEE_PER_TICKET_RUB, else no fee', () => {
+    expect(resolveServiceFee(150, { SERVICE_FEE_PER_TICKET_RUB: '200' })).toBe(15_000)
+    // 0 в CMS — «сбора нет», окружение не подставляется.
+    expect(resolveServiceFee(0, { SERVICE_FEE_PER_TICKET_RUB: '200' })).toBe(0)
+    expect(resolveServiceFee(null, { SERVICE_FEE_PER_TICKET_RUB: '200' })).toBe(20_000)
+    expect(resolveServiceFee(undefined, { SERVICE_FEE_PER_TICKET_RUB: '99,5' })).toBe(9_950)
+    expect(resolveServiceFee(null, {})).toBe(0)
+    expect(serviceFeeFromEnv({})).toBe(0)
+  })
+
+  it('ignores negative, non-numeric and implausibly large values', () => {
+    expect(serviceFeeKopecksFromRub(-1)).toBeNull()
+    expect(serviceFeeKopecksFromRub('abc')).toBeNull()
+    expect(serviceFeeKopecksFromRub(MAX_SERVICE_FEE_RUB + 1)).toBeNull()
+    expect(resolveServiceFee(-5, { SERVICE_FEE_PER_TICKET_RUB: 'много' })).toBe(0)
+  })
+
+  it('describes the fee next to a price only when there is one', () => {
+    expect(serviceFeeNote(0)).toBeNull()
+    expect(serviceFeeNote(20_000)).toMatch(/^\+ сервисный сбор 200\s₽ за билет$/)
   })
 })

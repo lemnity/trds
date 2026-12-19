@@ -225,6 +225,11 @@ export type CmsShowsDocs = {
   performances: CmsPerformance[]
   ticketTypes: CmsTicketType[]
   archive: CmsArchive[]
+  /**
+   * «Настройки сайта» → «Сервисный сбор за билет, ₽» (как в CMS, без проверки). Сбор итогом
+   * считает `@/modules/site-data` (`resolveServiceFee`: CMS → окружение → 0).
+   */
+  serviceFeeRub?: number | null
 }
 
 const performanceId = (t: CmsTicketType) =>

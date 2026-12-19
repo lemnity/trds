@@ -2,6 +2,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 
 import { formatRub } from '@/lib/money'
+import { serviceFeeNote } from '@/modules/checkout'
 import { formatAge, formatPerformanceDate, type PerformanceView } from '@/modules/shows'
 
 import { ButtonLink } from '../ui/ButtonLink'
@@ -66,6 +67,9 @@ export function BoardRow({ item, highlight = false, showTitle = true }: Props) {
                 от {formatRub(item.minPriceKopecks)}
                 {item.pricePlaceholder && (
                   <span className={styles.placeholder}>предварительно</span>
+                )}
+                {item.serviceFeeKopecks > 0 && (
+                  <span className={styles.fee}>{serviceFeeNote(item.serviceFeeKopecks)}</span>
                 )}
               </span>
             )}

@@ -28,6 +28,7 @@ const ticketFor = (
     orderNumber,
     state,
     show: show ? { title: show.title, slug: show.slug } : null,
+    ageLimit: show?.ageLimit ?? null,
     startsAt: p.startsAt,
     endsAt: ends.toISOString(),
     durationMinutes: duration,
@@ -35,6 +36,7 @@ const ticketFor = (
     category: type?.title ?? 'Входной билет',
     seat: null,
     priceKopecks: type?.priceKopecks ?? 150_000,
+    feeKopecks: 0,
     refundedAt:
       state === 'refunded'
         ? new Date(Date.parse(p.startsAt) - 7 * 1440 * MINUTE).toISOString()
@@ -59,6 +61,7 @@ const orderOf = (number: string, tickets: TicketView[], status: OrderView['statu
       {
         title: tickets[0]!.category,
         showTitle: tickets[0]!.show?.title ?? null,
+        ageLimit: tickets[0]!.ageLimit,
         startsAt: tickets[0]!.startsAt,
         seat: null,
         quantity: tickets.length,
