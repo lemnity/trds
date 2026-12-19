@@ -6,6 +6,8 @@ import { createLeadRequestService, memoryLeadStore } from '../../src/modules/lea
 import type { StaffRole, StaffUser } from '../../src/payload/access/roles'
 import type { CmsAuditEntry } from '../../src/payload/audit'
 import { MFA_COOKIE, deriveMfaKeys, signMfaCookie } from '../../src/payload/auth/mfa'
+import { createDeletionService, memoryDeletionStore } from '../../src/modules/accounts/deletion'
+import { accountDeletionEndpoints } from '../../src/payload/endpoints/account-deletions'
 import { certificateEndpoints, endOfMoscowDay } from '../../src/payload/endpoints/certificates'
 import { leadEndpoints } from '../../src/payload/endpoints/leads'
 
@@ -402,5 +404,73 @@ describe('certificate endpoints', () => {
       reqOf(admin, { search: 'status=drop&page=-1' }),
     )
     expect(bad.body).toMatchObject({ opts: { status: null, page: 1 } })
+  })
+})
+
+describe('account deletion endpoints', () => {
+  const ID = '11111111-2222-3333-4444-555555555555'
+  const admin = staff('admin')
+
+  const setup = (daysAgo: number) => {
+    const audit: CmsAuditEntry[] = []
+    const store = memoryDeletionStore([
+      { id: ID, email: 'anna@example.ru', name: 'Анна', hasPassword: true, identities: 0 },
+    ])
+    void store.markRequested(ID, new Date(NOW.getTime() - daysAgo * 24 * 60 * 60_000))
+    const service = createDeletionService({ store, revokeSessions: async () => {}, now: () => NOW })
+    const endpoints = accountDeletionEndpoints({
+      deletion: async () => service,
+      audit: async (_req, entry) => void audit.push(entry),
+    })
+    return { audit, store, endpoints }
+  }
+
+  it.each(['cashier', 'editor'] as const)('%s cannot list or erase', async (role) => {
+    const s = setup(40)
+    const user = staff(role)
+    expect((await call(s.endpoints, 'get', '/cms/account-deletions', reqOf(user))).status).toBe(403)
+    const r = await call(
+      s.endpoints,
+      'post',
+      '/cms/account-deletions/:id/erase',
+      reqOf(user, { params: { id: ID } }),
+    )
+    expect(r.status).toBe(403)
+    expect(s.store.dump()[0]!.email).toBe('anna@example.ru')
+    expect(s.audit.map((a) => [a.action, a.result])).toEqual([
+      ['cms.account_deletion.erase', 'denied'],
+    ])
+  })
+
+  it('admin sees an overdue account and erases it; audit has no email', async () => {
+    const s = setup(31)
+    const list = await call(s.endpoints, 'get', '/cms/account-deletions', reqOf(admin))
+    expect(list.body).toMatchObject({ items: [{ id: ID, email: 'anna@example.ru' }] })
+    const r = await call(
+      s.endpoints,
+      'post',
+      '/cms/account-deletions/:id/erase',
+      reqOf(admin, { params: { id: ID } }),
+    )
+    expect(r).toMatchObject({ status: 200, body: { ok: true } })
+    expect(s.store.dump()[0]!.email).toBe(`deleted-${ID}@deleted.invalid`)
+    expect(s.audit).toEqual([
+      expect.objectContaining({ action: 'cms.account_deletion.erase', entityId: ID, result: 'ok' }),
+    ])
+    expect(JSON.stringify(s.audit)).not.toContain('anna@')
+  })
+
+  it('before 30 days nothing is listed or erased', async () => {
+    const s = setup(10)
+    const list = await call(s.endpoints, 'get', '/cms/account-deletions', reqOf(admin))
+    expect(list.body).toEqual({ items: [] })
+    const r = await call(
+      s.endpoints,
+      'post',
+      '/cms/account-deletions/:id/erase',
+      reqOf(admin, { params: { id: ID } }),
+    )
+    expect(r).toMatchObject({ status: 409, body: { error: 'not_due' } })
+    expect(s.store.dump()[0]!.email).toBe('anna@example.ru')
   })
 })

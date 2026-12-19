@@ -21,6 +21,10 @@ export const customers = pgTable('accounts_customers', {
   /** scrypt$N$r$p$соль$хеш — пароль не хранится (T-055). */
   passwordHash: text('password_hash'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  /** Покупатель попросил удалить кабинет; до удаления сотрудником можно восстановить. */
+  deletionRequestedAt: timestamp('deletion_requested_at', { withTimezone: true }),
+  /** Кабинет удалён (обезличен): почта и имя заменены, пароль и привязки удалены. */
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
 })
 
 /** Только HMAC-хеш кода; сам код нигде не хранится и не логируется. */

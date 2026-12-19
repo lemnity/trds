@@ -15,6 +15,7 @@ import * as migration_20261127_085035_entry_seats_to_performance from './2026112
 import * as migration_20261208_214202_performance_widget_sale from './20261208_214202_performance_widget_sale'
 import * as migration_20261219_102158_show_intermission from './20261219_102158_show_intermission'
 import * as migration_20261219_153839_consent_evidence from './20261219_153839_consent_evidence'
+import * as migration_20261219_154746_account_deletion from './20261219_154746_account_deletion'
 
 export const migrations = [
   {
@@ -101,5 +102,10 @@ export const migrations = [
     up: migration_20261219_153839_consent_evidence.up,
     down: migration_20261219_153839_consent_evidence.down,
     name: '20261219_153839_consent_evidence',
+  },
+  {
+    up: migration_20261219_154746_account_deletion.up,
+    down: migration_20261219_154746_account_deletion.down,
+    name: '20261219_154746_account_deletion',
   },
 ]

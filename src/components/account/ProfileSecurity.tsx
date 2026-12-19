@@ -11,6 +11,7 @@ import { postJson } from '../auth/api'
 import { PasswordField } from '../auth/PasswordField'
 import { endSession, IS_STATIC_PREVIEW } from '../auth/session'
 import { InlineNotice } from '../ui/InlineNotice'
+import { AccountDeletion } from './AccountDeletion'
 import styles from './Account.module.css'
 import {
   codeFieldError,
@@ -326,6 +327,7 @@ export function ProfileSecurity({ hasPassword: initial }: { hasPassword: boolean
           )}
         </dd>
       </div>
+      <AccountDeletion />
     </>
   )
 }

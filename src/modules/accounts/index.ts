@@ -5,6 +5,7 @@ import { getPayload } from 'payload'
 import { CONSENT_DOCUMENTS, type ConsentDocument } from '@/modules/consent'
 import { codeEmail, getEmailProvider } from '@/modules/email'
 
+import { createDeletionService, pgDeletionStore, type DeletionService } from './deletion'
 import { pgAuthStore, recordConsent } from './pgStore'
 import { createAuthService, memoryAuthStore, type AuthService } from './service'
 
@@ -40,6 +41,12 @@ export {
   type YandexConfig,
 } from './yandex'
 export { EmailNotConfiguredError } from '@/modules/email'
+export {
+  DELETION_GRACE_DAYS,
+  deleteAfterOf,
+  type DeletionService,
+  type DueDeletion,
+} from './deletion'
 
 /** Имя cookie сессии кабинета (HttpOnly). */
 export const SESSION_COOKIE = 'turdus_session'
@@ -57,6 +64,8 @@ const memoryStore = globalThis as typeof globalThis & {
 let service:
   | Promise<{
       auth: AuthService
+      /** Удаление кабинета по просьбе покупателя; без базы (dev в памяти) — нет. */
+      deletion: DeletionService | null
       consent: (
         email: string,
         context: string,
@@ -85,7 +94,7 @@ export function getAccounts() {
         sendCode: async ({ email: to, code, purpose }) =>
           email.send({ to, ...codeEmail(code, purpose) }),
       })
-      return { auth, consent: async () => undefined }
+      return { auth, deletion: null, consent: async () => undefined }
     }
     const payload = await getPayload({ config })
     const db = payload.db.drizzle as unknown as Parameters<typeof pgAuthStore>[0]
@@ -93,8 +102,9 @@ export function getAccounts() {
       .update('turdus:otp')
       .digest('hex')
     const email = getEmailProvider()
+    const store = pgAuthStore(db)
     const auth = createAuthService({
-      store: pgAuthStore(db),
+      store,
       secret,
       sendCode: async ({ email: to, code, purpose }) =>
         email.send({ to, ...codeEmail(code, purpose) }),
@@ -115,7 +125,11 @@ export function getAccounts() {
         context,
         givenAt: new Date(),
       })
-    return { auth, consent }
+    const deletion = createDeletionService({
+      store: pgDeletionStore(db),
+      revokeSessions: (customerId, at) => store.revokeCustomerSessions(customerId, at),
+    })
+    return { auth, deletion, consent }
   })()
   // Не запоминаем неудачу (база была недоступна) — следующий запрос попробует снова.
   service.catch(() => {
