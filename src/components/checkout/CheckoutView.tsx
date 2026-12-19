@@ -262,7 +262,7 @@ export function CheckoutView({ performance, backHref }: Props) {
             validationBehavior="aria"
             className={styles.field}
           >
-            <Label>E-mail</Label>
+            <Label>Электронная почта</Label>
             <Input ref={emailRef} placeholder="you@theatre.ru" />
             <FieldError>{errors.email}</FieldError>
           </TextField>
@@ -356,6 +356,19 @@ export function CheckoutView({ performance, backHref }: Props) {
           </Checkbox.Content>
           <FieldError>{errors.consent}</FieldError>
         </Checkbox>
+        <p className={styles.note}>
+          <Link href="/documents/terms" target="_blank" rel="noopener">
+            Правила продажи
+          </Link>
+          {' · '}
+          <Link href="/documents/refunds" target="_blank" rel="noopener">
+            Возврат билетов
+          </Link>
+          {' · '}
+          <Link href="/documents/personal-data" target="_blank" rel="noopener">
+            Обработка персональных данных
+          </Link>
+        </p>
 
         <Button
           type="submit"

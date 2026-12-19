@@ -449,3 +449,14 @@ describe('formatPerformanceDate', () => {
     })
   })
 })
+
+describe('возрастной знак спектакля (436-ФЗ ст. 12)', () => {
+  it('принимает только 0+, 6+, 12+, 16+, 18+', async () => {
+    const { AGE_RATINGS, validateAgeLimit } = await import('../../src/modules/shows/labels')
+    expect(AGE_RATINGS).toEqual([0, 6, 12, 16, 18])
+    for (const age of AGE_RATINGS) expect(validateAgeLimit(age)).toBe(true)
+    expect(validateAgeLimit(10)).toMatch(/0, 6, 12, 16 или 18/)
+    expect(validateAgeLimit(null)).toMatch(/обязателен/)
+    expect(validateAgeLimit(undefined)).toMatch(/обязателен/)
+  })
+})

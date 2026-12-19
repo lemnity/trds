@@ -224,7 +224,7 @@ export function CorporateForm({ email, manager }: Props) {
         required: true,
       })}
       <div className={styles.row}>
-        {field('email', 'E-mail', {
+        {field('email', 'Электронная почта', {
           type: 'email',
           inputMode: 'email',
           autoComplete: 'email',

@@ -14,10 +14,27 @@ export const SUPPORT_TOPICS = [
 export type SupportTopic = (typeof SUPPORT_TOPICS)[number]['id']
 
 /**
- * Все обращения из окна техподдержки — разработчику (любая тема). На сервере адрес
- * переопределяется SUPPORT_EMAIL; запасное письмо из формы идёт на этот.
+ * Все обращения из окна техподдержки — в почту театра (любая тема). Ящик — только у российского
+ * почтового сервиса: обращения содержат персональные данные (152-ФЗ ст. 12, ст. 18 ч. 5), а
+ * пересылка на иностранную почту — трансграничная передача. На сервере адрес переопределяется
+ * SUPPORT_EMAIL (с тем же условием); запасное письмо из формы идёт на этот.
  */
-export const SUPPORT_EMAIL = 'thesimakov@gmail.com'
+export const SUPPORT_EMAIL = 'rechevik@inbox.ru'
+
+/**
+ * Копия каждого обращения (то же условие — российский почтовый сервис). На сервере список
+ * переопределяется SUPPORT_EMAIL_CC: адреса через запятую, пустая строка — без копии.
+ */
+export const SUPPORT_EMAIL_CC = ['euboy@yandex.ru']
+
+/** Адреса копии из строки окружения (`a@x.ru, b@y.ru`); не задано — по умолчанию. */
+export const supportCcFrom = (env: string | undefined): string[] =>
+  env === undefined
+    ? SUPPORT_EMAIL_CC
+    : env
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
 
 export const SUPPORT_MESSAGE_MIN = 5
 /** С запасом под техническую информацию от «Выявить ошибку». */

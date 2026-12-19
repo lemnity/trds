@@ -43,13 +43,27 @@ const assess = (daysBefore: number, extra: Partial<Parameters<typeof assessClaim
   })
 
 describe('правила возврата по заявке (ст. 52.1, ПП № 1491)', () => {
-  it('больше 10 дней — 100%; ровно 10 и до 5 — 50%; от 5 до 3 — 30%; меньше 3 — 0', () => {
+  it('за 10 дней и раньше — 100%; за 9–5 — 50%; за 4–3 — 30%; меньше 3 — 0', () => {
     expect(assess(11)).toMatchObject({ percent: 100, basis: 'MORE_THAN_10_DAYS' })
-    expect(assess(10)).toMatchObject({ percent: 50, basis: 'FROM_5_TO_10_DAYS' })
+    expect(assess(10)).toMatchObject({ percent: 100, basis: 'MORE_THAN_10_DAYS' })
+    expect(assess(9)).toMatchObject({ percent: 50, basis: 'FROM_5_TO_10_DAYS' })
     expect(assess(5)).toMatchObject({ percent: 50, basis: 'FROM_5_TO_10_DAYS' })
     expect(assess(4)).toMatchObject({ percent: 30, basis: 'FROM_3_TO_5_DAYS' })
     expect(assess(3)).toMatchObject({ percent: 30, basis: 'FROM_3_TO_5_DAYS' })
-    expect(assess(2.9)).toMatchObject({ percent: 0, basis: 'LESS_THAN_3_DAYS' })
+    expect(assess(2)).toMatchObject({ percent: 0, basis: 'LESS_THAN_3_DAYS' })
+  })
+
+  it('дни календарные по времени театра, а не часы до начала (ч. 11 ст. 52.1)', () => {
+    // Спектакль 20.12 в 19:00 (Екб). 10.12 в 20:00 — до начала меньше 10 суток, но это
+    // «за 10 дней до дня проведения» — 100%.
+    const evening = new Date('2026-12-10T15:00:00Z') // 20:00 Екб
+    expect(assess(0, { now: evening })).toMatchObject({ percent: 100 })
+    // 11.12 в 00:30 Екб — уже за 9 дней.
+    const night = new Date('2026-12-10T19:30:00Z')
+    expect(assess(0, { now: night })).toMatchObject({ percent: 50 })
+    // 17.12 в 23:59 Екб — за 3 дня (30%), 18.12 в 00:01 — за 2 дня (0).
+    expect(assess(0, { now: new Date('2026-12-17T18:59:00Z') }).percent).toBe(30)
+    expect(assess(0, { now: new Date('2026-12-17T19:01:00Z') }).percent).toBe(0)
   })
 
   it('театр может поднять проценты', () => {

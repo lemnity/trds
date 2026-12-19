@@ -18,6 +18,7 @@ import {
   SUPPORT_MESSAGE_MAX,
   SUPPORT_TOPICS,
   SUPPORT_EMAIL,
+  SUPPORT_EMAIL_CC,
   parseSupport,
   supportMailBody,
   supportSubject,
@@ -39,7 +40,8 @@ const MAILTO_BODY_MAX = 1800
 const mailHref = (req: SupportRequest) => {
   const body = supportMailBody(req)
   const short = body.length > MAILTO_BODY_MAX ? `${body.slice(0, MAILTO_BODY_MAX)}…` : body
-  return `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(supportSubject(req))}&body=${encodeURIComponent(short)}`
+  const cc = SUPPORT_EMAIL_CC.length ? `&cc=${encodeURIComponent(SUPPORT_EMAIL_CC.join(','))}` : ''
+  return `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(supportSubject(req))}${cc}&body=${encodeURIComponent(short)}`
 }
 
 /** Вставить свежий отчёт в текст: прежний отчёт (если был) заменяется, текст человека остаётся. */
@@ -276,6 +278,15 @@ export function SupportTab() {
                       <Input placeholder="Необязательно" />
                       <FieldError>{errors.email}</FieldError>
                     </TextField>
+
+                    <p className={styles.hint}>
+                      Обращение и почту для ответа театр обрабатывает, чтобы ответить вам, —
+                      по{' '}
+                      <a href="/documents/privacy" target="_blank" rel="noopener">
+                        политике конфиденциальности
+                      </a>
+                      .
+                    </p>
 
                     {problem && (
                       <InlineNotice tone="danger" title="Обращение не отправлено">

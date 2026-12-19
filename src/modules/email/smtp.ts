@@ -75,6 +75,7 @@ export function createSmtpProvider(
         await transport.sendMail({
           from: config.from,
           to: message.to,
+          ...(message.cc?.length && { cc: message.cc }),
           ...(replyTo && { replyTo }),
           subject: message.subject,
           text: message.text,

@@ -117,11 +117,11 @@ export async function SiteFooter() {
             <dd>660402643447</dd>
           </div>
           <div>
-            <dt>ОГРН</dt>
+            <dt>ОГРНИП</dt>
             <dd>319665800081898</dd>
           </div>
           <div>
-            <dt>Юр. адрес</dt>
+            <dt>Адрес</dt>
             <dd>623704, Свердловская обл., г.&nbsp;Березовский, ул.&nbsp;Декабристов, д.&nbsp;1</dd>
           </div>
         </dl>
