@@ -37,3 +37,16 @@ describe('videoEmbedUrl', () => {
     expect(videoEmbedUrl(url)).toBeNull()
   })
 })
+
+describe('foreignVideoService', () => {
+  it('YouTube — иностранный сервис (плеер только по клику), VK Видео и Rutube — нет', async () => {
+    const { foreignVideoService } = await import('../../src/modules/content/embed')
+    expect(foreignVideoService('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ')).toBe(
+      'YouTube (Google LLC, США)',
+    )
+    expect(foreignVideoService('https://vkvideo.ru/video_ext.php?oid=-1&id=2')).toBeNull()
+    expect(
+      foreignVideoService('https://rutube.ru/play/embed/0123456789abcdef0123456789abcdef'),
+    ).toBeNull()
+  })
+})

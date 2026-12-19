@@ -6,7 +6,7 @@ import { CheckoutView } from '@/components/checkout/CheckoutView'
 import { ButtonLink } from '@/components/ui/ButtonLink'
 import { cardClass } from '@/components/ui/card'
 import { getSiteShows, staticExportOnly, staticShowsData } from '@/app/(frontend)/site-data'
-import { findPerformance, formatPerformanceDate } from '@/modules/shows'
+import { findPerformance, formatAge, formatPerformanceDate } from '@/modules/shows'
 
 import styles from './checkout.module.css'
 
@@ -59,8 +59,10 @@ export default async function CheckoutPage({ params }: { params: Promise<Params>
           Билетная касса
         </h1>
         <p className={styles.show}>
-          {performance.show.title} · {date.longDate}, {date.weekday}, {date.time} ·{' '}
-          {performance.venue.title}
+          {performance.show.title}
+          {/* Возрастной знак — до оплаты (436-ФЗ ст. 12). */}
+          {performance.show.ageLimit !== null && ` ${formatAge(performance.show.ageLimit)}`} ·{' '}
+          {date.longDate}, {date.weekday}, {date.time} · {performance.venue.title}
         </p>
         <Suspense>
           <CheckoutView performance={performance} backHref={backHref} />

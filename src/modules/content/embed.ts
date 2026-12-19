@@ -47,3 +47,14 @@ export function videoEmbedUrl(raw: string): string | null {
       return null
   }
 }
+
+/**
+ * Иностранная площадка плеера (адрес из `videoEmbedUrl`) — её название для пометки; российская —
+ * null. Иностранный плеер грузится только по клику: при загрузке браузер передаёт IP и cookie
+ * площадке за рубежом (152-ФЗ ст. 12), поэтому зритель сначала видит, куда уйдут данные.
+ */
+export function foreignVideoService(embedUrl: string): string | null {
+  return embedUrl.startsWith('https://www.youtube-nocookie.com/')
+    ? 'YouTube (Google LLC, США)'
+    : null
+}
