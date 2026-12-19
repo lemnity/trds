@@ -6,12 +6,17 @@
 export const CONSENT_DOCUMENTS = {
   'personal-data': { version: 'draft-2026-10', title: 'Согласие на обработку персональных данных' },
   cookies: { version: 'draft-2026-10', title: 'Использование cookie' },
+  // Отдельное согласие на сведения о здоровье (152-ФЗ ст. 10): документы к заявке на возврат.
+  'health-data': {
+    version: 'draft-2026-12',
+    title: 'Согласие на обработку сведений о состоянии здоровья',
+  },
 } as const
 
 export type ConsentDocument = keyof typeof CONSENT_DOCUMENTS
 
 /** Где дано согласие — для журнала. */
-export type ConsentContext = 'register' | 'lead'
+export type ConsentContext = 'register' | 'lead' | 'refund-claim'
 
 export type ConsentRecord = {
   id: string
