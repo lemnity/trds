@@ -3,7 +3,7 @@ import type { Endpoint } from 'payload'
 import type { ClaimError, ClaimService, StaffClaimView } from '@/modules/refund-claims/service'
 import { CLAIM_BASIS_TEXT, type ClaimBasis } from '@/modules/refunds/claims-policy'
 
-import type { StaffUser } from '../../access/roles'
+import type { StaffRole, StaffUser } from '../../access/roles'
 import { writeCmsAudit, type CmsAuditWriter } from '../../audit'
 import { json, readBody, roleGuard, routeParam } from '../../endpoints/http'
 import { REFUNDS_ROLES } from './endpoints'
@@ -15,8 +15,13 @@ import { REFUNDS_ROLES } from './endpoints'
  * - одобрить с процентом номинала (подсказка — что положено по закону) — создаётся возврат через банк;
  * - отказать с объяснением для зрителя;
  * - открыть документ заявки (медицинские данные: только кассир/администратор с MFA, каждое
- *   открытие — в журнал).
+ *   открытие — в журнал);
+ * - досрочно удалить документы заявки, если зритель отозвал согласие на обработку сведений о
+ *   здоровье (только администратор; запись об уничтожении — в журнал действий).
  */
+
+/** Удаление документов по отзыву согласия — только администратор театра. */
+export const CLAIM_DOCUMENTS_PURGE_ROLES: readonly StaffRole[] = ['admin']
 
 type Deps = {
   claims: () => Promise<ClaimService>
@@ -46,11 +51,11 @@ const ERRORS: Partial<Record<ClaimError, [number, string]>> = {
   INVALID_PERCENT: [400, 'Процент возврата — целое число от 1 до 100.'],
   BELOW_LEGAL: [
     409,
-    'Меньше положенного по закону нельзя: по сроку подачи зрителю положен процент, указанный в заявке.',
+    'Меньше положенного по закону нельзя: по сроку подачи зрителю положен процент, указанный в заявке, а при переносе или замене спектакля — полная стоимость со сбором.',
   ],
   REFUND_DUE: [
     409,
-    'Отказать нельзя: заявка подана вовремя, по закону возврат положен. Одобрите не ниже положенного процента.',
+    'Отказать нельзя: по закону возврат положен — заявка подана вовремя или спектакль действительно перенесён или заменён. Одобрите не ниже положенного.',
   ],
   DECISION_COMMENT: [400, 'Напишите объяснение для зрителя (от 3 символов).'],
 }
@@ -77,6 +82,7 @@ const fail = (error: ClaimError, refundError?: string) => {
 
 const view = (c: StaffClaimView) => ({
   ...c,
+  review: { ...c.review, dueAt: c.review.dueAt.toISOString() },
   basisText: CLAIM_BASIS_TEXT[c.basis as ClaimBasis] ?? c.basis,
   startsAt: c.startsAt.toISOString(),
   documentDeadline: c.documentDeadline?.toISOString() ?? null,
@@ -88,8 +94,8 @@ const view = (c: StaffClaimView) => ({
 
 export function refundClaimEndpoints(overrides: Partial<Deps> = {}): Endpoint[] {
   const { claims, audit } = { ...defaultDeps, ...overrides }
-  const guard = (method: Endpoint['method'], action: string) =>
-    roleGuard({ method, roles: REFUNDS_ROLES, action, entity: ENTITY, audit })
+  const guard = (method: Endpoint['method'], action: string, roles = REFUNDS_ROLES) =>
+    roleGuard({ method, roles, action, entity: ENTITY, audit })
 
   return [
     {
@@ -158,6 +164,26 @@ export function refundClaimEndpoints(overrides: Partial<Deps> = {}): Endpoint[] 
         })
         if (!result.ok) return fail(result.error)
         return json({ claim: view(result.value) })
+      }),
+    },
+    {
+      // Отзыв согласия на сведения о здоровье (152-ФЗ ст. 9 ч. 2, ст. 21 ч. 5): документы заявки
+      // удаляются сразу. Запись об уничтожении (номер заявки, число файлов, основание) пишет
+      // сервис в журнал действий — в том же виде, что и автоудаление по сроку хранения.
+      path: '/cms/refund-claims/:id/purge-documents',
+      method: 'post',
+      handler: guard(
+        'post',
+        'cms.refund_claim.purge_documents',
+        CLAIM_DOCUMENTS_PURGE_ROLES,
+      )(async (req, staff) => {
+        const id = routeParam(req, 'id')
+        if (!UUID.test(id)) return json({ error: 'invalid' }, 400)
+        const result = await (
+          await claims()
+        ).purgeFilesOnConsentWithdrawal({ staff: staffActor(staff), claimId: id })
+        if (!result.ok) return fail(result.error)
+        return json(result.value)
       }),
     },
     {

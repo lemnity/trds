@@ -4,13 +4,15 @@ import type { Logger } from '@/lib/log'
 import type { CommerceStore, OrderRow, TicketRow } from '@/modules/inventory/store'
 import { refundAmounts } from '@/modules/refunds/amounts'
 import {
-  assessClaim,
+  assessClaimTickets,
   CLAIM_REASON_LABELS,
   CLAIM_REASONS,
   DOCUMENT_DAYS_AFTER,
+  claimReviewTerm,
   endOfTheatreDay,
   type ClaimAssessment,
   type ClaimReason,
+  type ClaimReviewTerm,
 } from '@/modules/refunds/claims-policy'
 import type { RefundPolicy } from '@/modules/refunds/policy'
 import type { RefundActor, RefundRequestResult } from '@/modules/refunds/service'
@@ -60,7 +62,10 @@ export type ClaimError =
   | 'INVALID_PERCENT'
   /** Заявка без документа: процент ниже положенного по сроку (ч. 11 ст. 52.1). */
   | 'BELOW_LEGAL'
-  /** Заявка без документа, возврат по сроку положен — отказать нельзя, только одобрить. */
+  /**
+   * Отказать нельзя, только одобрить: заявка без документа и возврат по сроку положен, или
+   * показ действительно перенесён/заменён (дата или спектакль в афише не совпадает с купленным).
+   */
   | 'REFUND_DUE'
   | 'DECISION_COMMENT'
   /** Возврат через банк не оформился (код ошибки — в `refundError`). */
@@ -109,9 +114,24 @@ export type StaffClaimView = ClaimView & {
   showTitle: string | null
   /** Что вернётся при решении «по закону» (подсказка сотруднику). */
   legalAmounts: { cashKopecks: number; bonusKopecks: number; feeKopecks: number }
-  /** Доли билетов (деньги без сбора, бонусы, сбор) — админка пересчитывает сумму при другом %. */
-  ticketAmounts: { cashKopecks: number; bonusKopecks: number; feeKopecks: number }[]
+  /**
+   * Доли билетов (деньги без сбора, бонусы, сбор) и положенный по закону процент за билет —
+   * админка пересчитывает сумму при другом %. Процент сотрудника применяется к билетам с
+   * положенным возвратом; если таких нет — ко всем (решение театра сверх закона).
+   */
+  ticketAmounts: {
+    cashKopecks: number
+    bonusKopecks: number
+    feeKopecks: number
+    legalPercent: number
+  }[]
+  /** Показ перенесён или заменён: дата или спектакль в афише не совпадает с купленным. */
+  eventChanged: boolean
+  /** Срок ответа на заявку (10 дней от подачи, ЗоЗПП ст. 22). */
+  review: ClaimReviewTerm
 }
+
+type PerformanceNow = { startsAt: Date; showTitle: string; showSlug?: string }
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: ClaimError; refundError?: string }
 
@@ -132,13 +152,11 @@ type Deps = {
   }) => Promise<RefundRequestResult>
   /** Акционный ли тип билета (отметка в CMS). */
   isPromo: (performanceId: string, ticketTypeId: string) => boolean | Promise<boolean>
-  /** Начало и название показа из афиши (для старых позиций без снимка). */
-  performance: (
-    performanceId: string,
-  ) =>
-    | Promise<{ startsAt: Date; showTitle: string } | null>
-    | { startsAt: Date; showTitle: string }
-    | null
+  /**
+   * Показ сейчас по афише: начало (при переносе театр меняет его в CMS), спектакль. Снимок
+   * позиции хранит то, что было куплено, — по расхождению видно перенос или замену.
+   */
+  performance: (performanceId: string) => Promise<PerformanceNow | null> | PerformanceNow | null
   customerEmail?: (customerId: string) => Promise<string | null>
   /**
    * Событие для писем (outbox): `refund_claim.submitted` — театру о новой заявке,
@@ -164,6 +182,55 @@ const bySchedule = (reason: ClaimReason) => reason === 'CHANGED_MIND' || reason 
  */
 export const DOCUMENT_RETENTION_MS = 90 * 24 * 60 * 60_000
 
+export const DOCUMENTS_PURGED_ACTION = 'refund_claim.documents_purged'
+const CLAIMS_ENTITY = 'commerce_refund_claims'
+
+type PurgeStore = Pick<
+  ClaimStore,
+  'claim' | 'files' | 'closedClaimFilesBefore' | 'deleteFile' | 'insertAudit'
+>
+
+/**
+ * Удалить все документы заявки и записать в журнал действий: номер заявки, сколько файлов,
+ * основание. Записи журнала — основа актов уничтожения ПД (Приказ РКН № 179). Сначала файл,
+ * потом строка — сбой между шагами повторится следующим запуском.
+ */
+async function destroyClaimFiles({
+  claims,
+  files,
+  claimId,
+  actor,
+  basis,
+  at,
+}: {
+  claims: PurgeStore
+  files: Pick<ClaimFileStorage, 'remove'>
+  claimId: string
+  actor: string
+  basis: string
+  at: Date
+}) {
+  const c = await claims.claim(claimId)
+  const list = await claims.files(claimId)
+  for (const f of list) {
+    await files.remove(f.storageKey)
+    await claims.deleteFile(f.id)
+  }
+  if (list.length > 0)
+    await claims.insertAudit({
+      id: randomUUID(),
+      actor,
+      action: DOCUMENTS_PURGED_ACTION,
+      entity: CLAIMS_ENTITY,
+      entityId: claimId,
+      reason: `Заявка ${c?.number ?? claimId}: удалено файлов: ${list.length}. Основание: ${basis}.`,
+      result: 'ok',
+      correlationId: null,
+      at,
+    })
+  return list.length
+}
+
 export async function purgeClaimDocuments({
   claims,
   files,
@@ -171,7 +238,7 @@ export async function purgeClaimDocuments({
   now,
   batch = 100,
 }: {
-  claims: Pick<ClaimStore, 'closedClaimFilesBefore' | 'deleteFile'>
+  claims: PurgeStore
   files: Pick<ClaimFileStorage, 'remove'>
   log: Logger
   now: Date
@@ -181,11 +248,16 @@ export async function purgeClaimDocuments({
   let total = 0
   for (;;) {
     const doomed = await claims.closedClaimFilesBefore(before, batch)
-    for (const f of doomed) {
-      await files.remove(f.storageKey)
-      await claims.deleteFile(f.id)
-    }
-    total += doomed.length
+    // По заявкам: все её файлы сразу — одна запись журнала на заявку.
+    for (const claimId of new Set(doomed.map((f) => f.claimId)))
+      total += await destroyClaimFiles({
+        claims,
+        files,
+        claimId,
+        actor: 'system',
+        basis: `истёк срок хранения (${DOCUMENT_RETENTION_MS / DAY_MS} дней после решения или отзыва заявки)`,
+        at: now,
+      })
     if (doomed.length < batch) break
   }
   if (total > 0) log.info('refund_claim.documents_purged', { files: total })
@@ -217,22 +289,35 @@ export function createClaimService(deps: Deps) {
     }
   }
 
-  /** Начало самого раннего показа и его название: снимок позиции, иначе афиша. */
+  /**
+   * Начало самого раннего показа и его название. Дата — актуальная из афиши: при переносе театр
+   * меняет начало показа, и сроки заявки считаются от новой даты; снимок позиции (дата покупки) —
+   * если показа в афише нет. `changed` — показ перенесён или заменён: дата или спектакль в афише
+   * не совпадает со снимком. Отмену по данным не видно (в афише нет признака отмены).
+   */
   const showOf = async (order: OrderRow, tickets: readonly TicketRow[]) => {
     const items = await commerce.items(order.id)
     let startsAt: Date | null = null
     let showTitle: string | null = null
+    let changed = false
     for (const t of tickets) {
       const item = items.find((i) => i.id === t.orderItemId)
       const info = await deps.performance(t.performanceId)
-      const start = item?.startsAtSnapshot ?? info?.startsAt ?? null
+      const start = info?.startsAt ?? item?.startsAtSnapshot ?? null
       if (!start) return null
+      if (
+        info &&
+        item?.startsAtSnapshot &&
+        (info.startsAt.getTime() !== item.startsAtSnapshot.getTime() ||
+          (info.showSlug && item.showSlugSnapshot && info.showSlug !== item.showSlugSnapshot))
+      )
+        changed = true
       if (!startsAt || start < startsAt) {
         startsAt = start
         showTitle = item?.showTitleSnapshot ?? info?.showTitle ?? null
       }
     }
-    return startsAt ? { startsAt, showTitle } : null
+    return startsAt ? { startsAt, showTitle, changed } : null
   }
 
   /** Билеты покупателя по номерам — из одного его заказа; чужие и неизвестные неразличимы. */
@@ -250,27 +335,61 @@ export function createClaimService(deps: Deps) {
     return { order, tickets }
   }
 
-  const anyPromo = async (tickets: readonly TicketRow[]) => {
-    for (const t of tickets) if (await deps.isPromo(t.performanceId, t.ticketTypeId)) return true
-    return false
+  /** Акционный ли каждый билет — правило акции действует на билет, не на всю заявку. */
+  const promoFlags = async (tickets: readonly TicketRow[]) => {
+    const flags: boolean[] = []
+    for (const t of tickets) flags.push(await deps.isPromo(t.performanceId, t.ticketTypeId))
+    return flags
   }
 
+  /** Что положено по каждому билету и по заявке в целом. */
+  const assess = async (
+    tickets: readonly TicketRow[],
+    show: { startsAt: Date },
+    reason: ClaimReason,
+    at: Date,
+  ) =>
+    assessClaimTickets({
+      startsAt: show.startsAt,
+      now: at,
+      reason,
+      promo: await promoFlags(tickets),
+      tiers: await deps.policy(),
+      timeZone: deps.timeZone,
+    })
+
+  /** Сумма по билетам, у каждого свой процент (0 — не возвращается); сбор — целиком или нет. */
   const amountsFor = (
     tickets: readonly TicketRow[],
-    a: Pick<ClaimAssessment, 'percent' | 'includeFee'>,
+    percents: readonly number[],
+    includeFee: boolean,
   ) => {
-    const fee = tickets.reduce((n, t) => n + t.feeKopecks, 0)
-    if (a.percent === 0)
-      return { amounts: { cashKopecks: 0, bonusKopecks: 0, feeKopecks: 0 }, feeKept: fee }
-    const r = refundAmounts(tickets, { includeFee: a.includeFee, percent: a.percent })
-    return {
-      amounts: {
-        cashKopecks: r.cashKopecks,
-        bonusKopecks: r.bonusKopecks,
-        feeKopecks: r.feeKopecks,
-      },
-      feeKept: a.includeFee ? 0 : fee,
+    const amounts = { cashKopecks: 0, bonusKopecks: 0, feeKopecks: 0 }
+    let feeKept = 0
+    for (const p of new Set(percents)) {
+      const group = tickets.filter((_, i) => percents[i] === p)
+      if (p === 0) {
+        feeKept += group.reduce((n, t) => n + t.feeKopecks, 0)
+        continue
+      }
+      const r = refundAmounts(group, { includeFee, percent: p })
+      amounts.cashKopecks += r.cashKopecks
+      amounts.bonusKopecks += r.bonusKopecks
+      amounts.feeKopecks += r.feeKopecks
+      if (!includeFee) feeKept += group.reduce((n, t) => n + t.feeKopecks, 0)
     }
+    return { amounts, feeKept }
+  }
+
+  /** Билеты заявки с положенным за каждый процентом (старые заявки — процент заявки). */
+  const claimTickets = async (c: ClaimRow, order: OrderRow | null) => {
+    if (!order) return []
+    const rows = await claims.claimTickets(c.id)
+    const all = await commerce.tickets(order.id)
+    return rows.flatMap((r) => {
+      const t = all.find((x) => x.id === r.ticketId)
+      return t ? [{ ticket: t, legalPercent: r.legalPercent ?? c.legalPercent }] : []
+    })
   }
 
   const filesUntil = (c: Pick<ClaimRow, 'documentDeadline' | 'startsAt'>) =>
@@ -327,16 +446,8 @@ export function createClaimService(deps: Deps) {
     if (!found) return err('NOT_FOUND')
     const show = await showOf(found.order, found.tickets)
     if (!show) return err('SHOW_TIME_UNKNOWN')
-    const policy = await deps.policy()
-    const assessment = assessClaim({
-      startsAt: show.startsAt,
-      now: now(),
-      reason,
-      promo: await anyPromo(found.tickets),
-      tiers: policy,
-      timeZone: deps.timeZone,
-    })
-    const { amounts, feeKept } = amountsFor(found.tickets, assessment)
+    const { assessment, percents } = await assess(found.tickets, show, reason, now())
+    const { amounts, feeKept } = amountsFor(found.tickets, percents, assessment.includeFee)
     return ok({
       orderNumber: found.order.number,
       ticketNumbers: found.tickets.map((t) => t.number).sort(),
@@ -368,15 +479,7 @@ export function createClaimService(deps: Deps) {
     const show = await showOf(order, tickets)
     if (!show) return err('SHOW_TIME_UNKNOWN')
     const at = now()
-    const policy = await deps.policy()
-    const a = assessClaim({
-      startsAt: show.startsAt,
-      now: at,
-      reason: input.reason,
-      promo: await anyPromo(tickets),
-      tiers: policy,
-      timeZone: deps.timeZone,
-    })
+    const { assessment: a, percents } = await assess(tickets, show, input.reason, at)
     if (!a.canSubmit) return err('TOO_LATE')
     const claim: ClaimRow = {
       id: randomUUID(),
@@ -403,7 +506,7 @@ export function createClaimService(deps: Deps) {
     if (
       !(await claims.insertClaim(
         claim,
-        tickets.map((t) => t.id),
+        tickets.map((t, i) => ({ ticketId: t.id, legalPercent: percents[i]! })),
       ))
     )
       return err('ALREADY_CLAIMED')
@@ -430,7 +533,7 @@ export function createClaimService(deps: Deps) {
     bytes: Buffer
     /** Отдельное согласие на обработку сведений о здоровье: документы — больничные, свидетельства. */
     healthConsent: boolean
-  }): Promise<Result<ClaimFileRow>> {
+  }): Promise<Result<ClaimFileRow & { claimNumber: string }>> {
     if (!input.healthConsent) return err('HEALTH_CONSENT')
     const c = await claims.claim(input.claimId)
     if (!c || c.customerId !== input.customerId) return err('NOT_FOUND')
@@ -454,7 +557,8 @@ export function createClaimService(deps: Deps) {
     }
     await claims.insertFile(file)
     deps.log.info('refund_claim.file_added', { claim: c.number, mime, size: file.sizeBytes })
-    return ok(file)
+    // Номер заявки — для журнала согласий: согласие на сведения о здоровье связано с ней.
+    return ok({ ...file, claimNumber: c.number })
   }
 
   /** Зритель отзывает свою заявку (передумал возвращать). */
@@ -480,25 +584,33 @@ export function createClaimService(deps: Deps) {
 
   // --- Сотрудник ---
 
+  /** Показ заявки перенесён или заменён — по данным афиши и снимку покупки. */
+  const eventChangedOf = async (order: OrderRow | null, tickets: readonly TicketRow[]) =>
+    order && tickets.length ? ((await showOf(order, tickets))?.changed ?? false) : false
+
   const staffView = async (c: ClaimRow): Promise<StaffClaimView> => {
     const order = await commerce.order(c.orderId)
     const base = await view(c, order)
-    const ids = await claims.ticketIds(c.id)
-    const tickets = order
-      ? (await commerce.tickets(order.id)).filter((t) => ids.includes(t.id))
-      : []
+    const rows = await claimTickets(c, order)
+    const tickets = rows.map((r) => r.ticket)
     const show = order && tickets.length ? await showOf(order, tickets) : null
     return {
       ...base,
       customerEmail: deps.customerEmail ? await deps.customerEmail(c.customerId) : null,
       showTitle: show?.showTitle ?? null,
-      legalAmounts: amountsFor(tickets, { percent: c.legalPercent, includeFee: c.includeFee })
-        .amounts,
-      ticketAmounts: tickets.map((t) => ({
+      legalAmounts: amountsFor(
+        tickets,
+        rows.map((r) => r.legalPercent),
+        c.includeFee,
+      ).amounts,
+      ticketAmounts: rows.map(({ ticket: t, legalPercent }) => ({
         cashKopecks: t.cashKopecks,
         bonusKopecks: t.bonusKopecks,
         feeKopecks: t.feeKopecks,
+        legalPercent,
       })),
+      eventChanged: show?.changed ?? false,
+      review: claimReviewTerm({ submittedAt: c.createdAt, now: now(), timeZone: deps.timeZone }),
     }
   }
 
@@ -534,8 +646,21 @@ export function createClaimService(deps: Deps) {
     if (bySchedule(c.reason) && input.percent < c.legalPercent) return err('BELOW_LEGAL')
     const order = await commerce.order(c.orderId)
     if (!order) return err('NOT_FOUND')
-    const ids = await claims.ticketIds(c.id)
-    const tickets = (await commerce.tickets(order.id)).filter((t) => ids.includes(t.id))
+    const rows = await claimTickets(c, order)
+    // Показ перенесён/заменён на деле — полная стоимость со сбором, меньше нельзя.
+    if (
+      c.reason === 'EVENT_CHANGED' &&
+      (input.percent < 100 || !input.includeFee) &&
+      (await eventChangedOf(
+        order,
+        rows.map((r) => r.ticket),
+      ))
+    )
+      return err('BELOW_LEGAL')
+    // Процент — к билетам с положенным возвратом (акционный при «передумал» — 0, не возвращается).
+    // Положенного нет ни по одному билету — решение театра сверх закона, ко всем билетам заявки.
+    const due = rows.filter((r) => r.legalPercent > 0)
+    const tickets = (due.length ? due : rows).map((r) => r.ticket)
     const comment = input.comment?.trim().slice(0, COMMENT_MAX) || null
     const result = await deps.staffRefund({
       staff: input.staff,
@@ -578,6 +703,19 @@ export function createClaimService(deps: Deps) {
     if (!c) return err('NOT_FOUND')
     if (c.status === 'SUBMITTED' && bySchedule(c.reason) && c.legalPercent > 0)
       return err('REFUND_DUE')
+    // Причина «перенос/отмена/замена», и по данным показ действительно перенесён или заменён —
+    // возврат положен, проверять нечего.
+    if (c.status === 'SUBMITTED' && c.reason === 'EVENT_CHANGED') {
+      const order = await commerce.order(c.orderId)
+      const rows = await claimTickets(c, order)
+      if (
+        await eventChangedOf(
+          order,
+          rows.map((r) => r.ticket),
+        )
+      )
+        return err('REFUND_DUE')
+    }
     const at = now()
     const done = await claims.decide(
       c.id,
@@ -605,6 +743,29 @@ export function createClaimService(deps: Deps) {
   const purgeDocuments = () =>
     purgeClaimDocuments({ claims, files: deps.files, log: deps.log, now: now() })
 
+  /**
+   * Досрочно удалить документы заявки — зритель отозвал согласие на обработку сведений о
+   * здоровье (152-ФЗ ст. 9 ч. 2, ст. 21 ч. 5). Права (администратор) проверяет вызывающий.
+   * Заявка остаётся: решение по ней принимается без документов. Запись — в журнал действий.
+   */
+  async function purgeFilesOnConsentWithdrawal(input: {
+    staff: Extract<RefundActor, { kind: 'staff' }>
+    claimId: string
+  }): Promise<Result<{ number: string; files: number }>> {
+    const c = await claims.claim(input.claimId)
+    if (!c) return err('NOT_FOUND')
+    const count = await destroyClaimFiles({
+      claims,
+      files: deps.files,
+      claimId: c.id,
+      actor: `staff:${input.staff.staffId}`,
+      basis: 'отзыв согласия на обработку сведений о состоянии здоровья',
+      at: now(),
+    })
+    deps.log.info('refund_claim.documents_withdrawn', { claim: c.number, files: count })
+    return ok({ number: c.number, files: count })
+  }
+
   /** Документ заявки для сотрудника (права проверяет вызывающий). */
   async function fileForStaff(fileId: string) {
     const f = await claims.file(fileId)
@@ -622,6 +783,7 @@ export function createClaimService(deps: Deps) {
     approve,
     reject,
     purgeDocuments,
+    purgeFilesOnConsentWithdrawal,
     fileForStaff,
   }
 }

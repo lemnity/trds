@@ -13,8 +13,12 @@ export {
   CLAIM_REASON_LABELS,
   CLAIM_REASONS,
   LEGAL_MIN_TIERS,
+  REVIEW_DAYS,
   assessClaim,
+  assessClaimTickets,
+  claimReviewTerm,
   type ClaimAssessment,
+  type ClaimReviewTerm,
   type ClaimBasis,
   type ClaimReason,
 } from './claims-policy'

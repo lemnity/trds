@@ -136,7 +136,12 @@ const key = () => `key-${String(++keySeq).padStart(16, '0')}`
 const STAFF = { kind: 'staff' as const, staffId: '7', email: 'kassa@turdus.ru', role: 'admin' }
 const PDF = Buffer.from('%PDF-1.7\n…')
 
-const setup = ({ daysBefore = 7, promo = false } = {}) => {
+const setup = ({
+  daysBefore = 7,
+  promo = false,
+  promoTypes = [] as string[],
+  performance = (() => null) as Parameters<typeof createClaimService>[0]['performance'],
+} = {}) => {
   let clock = at(daysBefore)
   const now = () => clock
   const log = createLogger({ level: 'error', write: () => {} })
@@ -178,8 +183,8 @@ const setup = ({ daysBefore = 7, promo = false } = {}) => {
     files: memoryClaimFileStorage(),
     policy: refunds.policy,
     staffRefund: (input) => refunds.requestStaffRefund(input),
-    isPromo: () => promo,
-    performance: () => null,
+    isPromo: (_, ticketTypeId) => promo || promoTypes.includes(ticketTypeId),
+    performance,
     timeZone: TZ,
     log,
     now,
@@ -188,7 +193,7 @@ const setup = ({ daysBefore = 7, promo = false } = {}) => {
     },
   })
 
-  const buy = async (customerId = 'alice') => {
+  const buy = async (customerId = 'alice', quantities: Record<string, number> = { std: 2 }) => {
     await ready
     const placed = await purchase.checkout({
       clientKey: key(),
@@ -197,10 +202,13 @@ const setup = ({ daysBefore = 7, promo = false } = {}) => {
         startsAt: STARTS.toISOString(),
         show: { slug: 'besy', title: 'Бесы' },
         venue: { id: 'loft', title: 'Лофт', address: 'ул. Ленина, 1', kind: 'loft' },
-        ticketTypes: [{ id: 'std', title: 'Стандарт', priceKopecks: 150_000, capacity: 10 }],
+        ticketTypes: [
+          { id: 'std', title: 'Стандарт', priceKopecks: 150_000, capacity: 10 },
+          { id: 'act', title: 'Акция', priceKopecks: 100_000, capacity: 10 },
+        ],
         seating: null,
       } as unknown as SalePerformance,
-      selection: { kind: 'tickets', quantities: { std: 2 } },
+      selection: { kind: 'tickets', quantities },
       email: 'buyer@example.com',
       customerId,
       requestedBonusKopecks: 0,
@@ -583,5 +591,187 @@ describe('письма по заявкам', () => {
     // Театру — без данных зрителя.
     expect(m.sent[1]!.text).not.toContain('buyer@example.com')
     expect(m.sent[1]!.text).toContain('https://turdus.test/admin/refunds')
+  })
+})
+
+describe('заявка: акция по каждому билету, перенос показа, сроки, документы', () => {
+  it('акционный билет в заявке — 0%, обычный — по шкале; возвращается только обычный', async () => {
+    const s = setup({ daysBefore: 7, promoTypes: ['act'] })
+    const tickets = await s.buy('alice', { std: 1, act: 1 })
+    const std = tickets.find((t) => t.ticketTypeId === 'std')!
+    const act = tickets.find((t) => t.ticketTypeId === 'act')!
+    const numbers = [std.number, act.number]
+    const q = await s.claims.quote('alice', numbers, 'CHANGED_MIND')
+    expect(q.ok && q.value).toMatchObject({
+      assessment: { percent: 50, basis: 'FROM_5_TO_10_DAYS' },
+      amounts: { cashKopecks: 75_000 },
+    })
+    const r = await s.claims.submit({
+      customerId: 'alice',
+      ticketNumbers: numbers,
+      reason: 'CHANGED_MIND',
+    })
+    if (!r.ok) throw new Error(r.error)
+    expect(r.value).toMatchObject({ legalPercent: 50, basis: 'FROM_5_TO_10_DAYS' })
+    const [staff] = (await s.claims.listForStaff()).open
+    expect(staff!.legalAmounts.cashKopecks).toBe(75_000)
+    expect(staff!.ticketAmounts.map((t) => t.legalPercent).sort()).toEqual([0, 50])
+    expect(
+      await s.claims.reject({ staff: STAFF, claimId: r.value.id, comment: 'Не хотим' }),
+    ).toMatchObject({ ok: false, error: 'REFUND_DUE' })
+    const approved = await s.claims.approve({
+      staff: STAFF,
+      claimId: r.value.id,
+      percent: 50,
+      includeFee: false,
+    })
+    expect(approved.ok).toBe(true)
+    expect(s.bankRefunds()).toHaveLength(1)
+    expect(s.bankRefunds()[0]).toMatchObject({ amountKopecks: 75_000 })
+    const dump = s.store.dump().tickets
+    expect(dump.find((t) => t.id === act.id)!.status).toBe('ISSUED')
+    expect(dump.find((t) => t.id === std.id)!.status).not.toBe('ISSUED')
+  })
+
+  it('болезнь: акционный билет тоже 100%', async () => {
+    const s = setup({ daysBefore: 7, promoTypes: ['act'] })
+    const tickets = await s.buy('alice', { std: 1, act: 1 })
+    const q = await s.claims.quote(
+      'alice',
+      tickets.map((t) => t.number),
+      'ILLNESS',
+    )
+    expect(q.ok && q.value.amounts.cashKopecks).toBe(250_000)
+  })
+
+  it('перенос показа: сроки — от новой даты, отказ по причине «перенос» невозможен', async () => {
+    const moved = new Date(STARTS.getTime() + 10 * DAY)
+    const s = setup({
+      daysBefore: 7,
+      performance: () => ({ startsAt: moved, showTitle: 'Бесы', showSlug: 'besy' }),
+    })
+    const [t1, t2] = await s.buy()
+    // До новой даты 17 дней — 100%, а не 50% от старой.
+    const q = await s.claims.quote('alice', [t1!.number], 'CHANGED_MIND')
+    expect(q.ok && q.value).toMatchObject({
+      startsAt: moved,
+      assessment: { percent: 100, basis: 'MORE_THAN_10_DAYS' },
+    })
+    // Исходный день прошёл, новый — нет: заявку подать можно.
+    s.tick(8 * DAY)
+    const r = await s.claims.submit({
+      customerId: 'alice',
+      ticketNumbers: [t2!.number],
+      reason: 'EVENT_CHANGED',
+    })
+    if (!r.ok) throw new Error(r.error)
+    expect(r.value.startsAt).toEqual(moved)
+    const [staff] = (await s.claims.listForStaff()).open
+    expect(staff!.eventChanged).toBe(true)
+    expect(
+      await s.claims.reject({ staff: STAFF, claimId: r.value.id, comment: 'Спектакль состоится' }),
+    ).toMatchObject({ ok: false, error: 'REFUND_DUE' })
+    expect(
+      await s.claims.approve({ staff: STAFF, claimId: r.value.id, percent: 50, includeFee: true }),
+    ).toMatchObject({ ok: false, error: 'BELOW_LEGAL' })
+    const ok = await s.claims.approve({
+      staff: STAFF,
+      claimId: r.value.id,
+      percent: 100,
+      includeFee: true,
+    })
+    expect(ok.ok).toBe(true)
+  })
+
+  it('причина «перенос», но показ по данным не менялся — сотрудник может отказать', async () => {
+    const s = setup({ daysBefore: 7 })
+    const [t1] = await s.buy()
+    const r = await s.claims.submit({
+      customerId: 'alice',
+      ticketNumbers: [t1!.number],
+      reason: 'EVENT_CHANGED',
+    })
+    if (!r.ok) throw new Error(r.error)
+    const [staff] = (await s.claims.listForStaff()).open
+    expect(staff!.eventChanged).toBe(false)
+    const rejected = await s.claims.reject({
+      staff: STAFF,
+      claimId: r.value.id,
+      comment: 'Спектакль состоится в назначенное время.',
+    })
+    expect(rejected.ok).toBe(true)
+  })
+
+  it('срок рассмотрения — в карточке сотрудника', async () => {
+    const s = setup({ daysBefore: 7 })
+    const [t1] = await s.buy()
+    await s.claims.submit({ customerId: 'alice', ticketNumbers: [t1!.number], reason: 'OTHER' })
+    expect((await s.claims.listForStaff()).open[0]!.review).toMatchObject({
+      daysLeft: 10,
+      overdue: false,
+    })
+    s.tick(12 * DAY)
+    expect((await s.claims.listForStaff()).open[0]!.review).toMatchObject({
+      overdue: true,
+      label: 'просрочено на 2 дн.',
+    })
+  })
+
+  const withDocument = async (s: ReturnType<typeof setup>) => {
+    const [t1] = await s.buy()
+    const r = await s.claims.submit({
+      customerId: 'alice',
+      ticketNumbers: [t1!.number],
+      reason: 'ILLNESS',
+    })
+    if (!r.ok) throw new Error(r.error)
+    for (const name of ['a.pdf', 'b.pdf'])
+      await s.claims.addFile({
+        customerId: 'alice',
+        claimId: r.value.id,
+        name,
+        bytes: PDF,
+        healthConsent: true,
+      })
+    return r.value
+  }
+
+  it('автоудаление документов пишет в журнал по каждой заявке: номер, число файлов, причина', async () => {
+    const s = setup({ daysBefore: 1 })
+    const claim = await withDocument(s)
+    await s.claims.reject({ staff: STAFF, claimId: claim.id, comment: 'Документ не подходит.' })
+    s.tick(91 * DAY)
+    expect(await s.claims.purgeDocuments()).toBe(2)
+    expect(s.claimStore.audit).toHaveLength(1)
+    expect(s.claimStore.audit[0]).toMatchObject({
+      actor: 'system',
+      action: 'refund_claim.documents_purged',
+      entity: 'commerce_refund_claims',
+      entityId: claim.id,
+      result: 'ok',
+    })
+    expect(s.claimStore.audit[0]!.reason).toContain(claim.number)
+    expect(s.claimStore.audit[0]!.reason).toContain('файлов: 2')
+    expect(s.claimStore.audit[0]!.reason).toContain('срок хранения')
+  })
+
+  it('досрочное удаление документов сотрудником по отзыву согласия — с записью в журнал', async () => {
+    const s = setup({ daysBefore: 1 })
+    const claim = await withDocument(s)
+    const r = await s.claims.purgeFilesOnConsentWithdrawal({ staff: STAFF, claimId: claim.id })
+    expect(r).toMatchObject({ ok: true, value: { files: 2 } })
+    expect(await s.claimStore.files(claim.id)).toEqual([])
+    expect(s.claimStore.audit).toHaveLength(1)
+    expect(s.claimStore.audit[0]).toMatchObject({
+      actor: 'staff:7',
+      action: 'refund_claim.documents_purged',
+      entityId: claim.id,
+    })
+    expect(s.claimStore.audit[0]!.reason).toContain('отзыв согласия')
+    // Заявка остаётся открытой — решение принимает сотрудник.
+    expect((await s.claimStore.claim(claim.id))!.status).toBe('SUBMITTED')
+    expect(
+      await s.claims.purgeFilesOnConsentWithdrawal({ staff: STAFF, claimId: 'nope' }),
+    ).toMatchObject({ ok: false, error: 'NOT_FOUND' })
   })
 })

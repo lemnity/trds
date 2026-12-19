@@ -30,6 +30,7 @@ export {
   CLAIM_EVENT_KINDS,
   createClaimService,
   DOCUMENT_RETENTION_MS,
+  DOCUMENTS_PURGED_ACTION,
   purgeClaimDocuments,
   type ClaimError,
   type ClaimQuote,
@@ -75,7 +76,13 @@ export function getRefundClaims() {
       },
       performance: async (performanceId) => {
         const info = performanceLookupFrom(await shows())(performanceId)
-        return info ? { startsAt: new Date(info.startsAt), showTitle: info.showTitle } : null
+        return info
+          ? {
+              startsAt: new Date(info.startsAt),
+              showTitle: info.showTitle,
+              showSlug: info.showSlug,
+            }
+          : null
       },
       customerEmail: db
         ? async (customerId) => {
