@@ -279,13 +279,32 @@ export type RefundEmailInput = {
  * Уведомление о возврате. Пока банк не подтвердил — «обрабатывается», не «деньги возвращены»
  * (design.md §9).
  */
+/**
+ * Куда что вернётся — только те части, что есть: «деньги — на карту, оплата сертификатом — на
+ * сертификат, бонусы — на бонусный счёт».
+ */
+const returnParts = (input: {
+  cashKopecks: number
+  certificateKopecks?: number
+  bonusKopecks: number
+}) =>
+  [
+    ...(input.cashKopecks > 0 ? ['деньги — на карту'] : []),
+    ...((input.certificateKopecks ?? 0) > 0 ? ['оплата сертификатом — на сертификат'] : []),
+    ...(input.bonusKopecks > 0 ? ['бонусы — на бонусный счёт'] : []),
+  ].join(', ')
+
 export function refundEmail(input: RefundEmailInput): Email {
   const subject = input.completed
     ? `Возврат по заказу ${input.orderNumber} выполнен — ${BRAND}`
     : `Возврат по заказу ${input.orderNumber} обрабатывается — ${BRAND}`
-  const lead = input.completed
-    ? 'Банк подтвердил возврат. Деньги поступят на карту, с которой оплачен заказ; срок зачисления зависит от вашего банка.'
-    : 'Мы приняли запрос на возврат и передали его в банк. Сообщим, когда банк подтвердит операцию.'
+  // Денег на карту нет (всё было оплачено сертификатом и бонусами) — о карте и банке не пишем.
+  const lead =
+    input.cashKopecks === 0
+      ? `Возврат оформлен: ${returnParts(input)}. Возвращённым можно оплатить следующие покупки билетов.`
+      : input.completed
+        ? 'Банк подтвердил возврат. Деньги поступят на карту, с которой оплачен заказ; срок зачисления зависит от вашего банка.'
+        : 'Мы приняли запрос на возврат и передали его в банк. Сообщим, когда банк подтвердит операцию.'
   const rows: [string, string][] = [
     ...(input.certificateKopecks
       ? [['На сертификат', formatRub(input.certificateKopecks)] as [string, string]]
@@ -293,7 +312,9 @@ export function refundEmail(input: RefundEmailInput): Email {
     ...(input.bonusKopecks > 0
       ? [['Бонусами', formatRub(input.bonusKopecks)] as [string, string]]
       : []),
-    ['Деньгами', formatRub(input.cashKopecks)],
+    ...(input.cashKopecks > 0
+      ? [['Деньгами', formatRub(input.cashKopecks)] as [string, string]]
+      : []),
   ]
   const tickets = input.ticketNumbers.join(', ')
   const html = layout(
@@ -395,7 +416,9 @@ export function refundClaimDecisionEmail(input: RefundClaimDecisionEmailInput): 
     ? `Заявка на возврат ${input.claimNumber} одобрена — ${BRAND}`
     : `Решение по заявке на возврат ${input.claimNumber} — ${BRAND}`
   const lead = approved
-    ? `Театр одобрил возврат ${input.percent}% стоимости билетов. Деньги вернутся на карту, с которой оплачен заказ; когда банк подтвердит операцию, придёт письмо «Возврат выполнен».`
+    ? input.cashKopecks > 0
+      ? `Театр одобрил возврат ${input.percent}% стоимости билетов. Деньги вернутся на карту, с которой оплачен заказ; когда банк подтвердит операцию, придёт письмо «Возврат выполнен».`
+      : `Театр одобрил возврат ${input.percent}% стоимости билетов: ${returnParts(input) || 'возвращать нечего'}.`
     : 'Театр рассмотрел заявку и не может вернуть деньги. Билет по-прежнему действует — его можно передать другому человеку.'
   const tickets = input.ticketNumbers.join(', ')
   const rows: [string, string][] = approved
@@ -406,7 +429,9 @@ export function refundClaimDecisionEmail(input: RefundClaimDecisionEmailInput): 
         ...(input.bonusKopecks > 0
           ? [['Бонусами', formatRub(input.bonusKopecks)] as [string, string]]
           : []),
-        ['На карту', formatRub(input.cashKopecks)],
+        ...(input.cashKopecks > 0
+          ? [['На карту', formatRub(input.cashKopecks)] as [string, string]]
+          : []),
       ]
     : []
   const html = layout(
@@ -513,11 +538,17 @@ export type PerformanceCancelledEmailInput = {
  * (см. `@/modules/performance-cancellations` service).
  */
 export function performanceCancelledEmail(input: PerformanceCancelledEmailInput): Email {
-  const subject = `Показ «${input.showTitle}» ${input.when.split(',')[0]} отменён — возвращаем деньги`
-  const lead = `Театр отменил показ. Мы полностью вернём стоимость билетов по заказу ${input.orderNumber}, включая сервисный сбор. Делать ничего не нужно — возврат уже оформлен.`
-  const status = input.completed
-    ? 'Банк уже подтвердил возврат.'
-    : 'Возврат передан в банк; когда он подтвердит операцию, придёт письмо «Возврат выполнен».'
+  const cash = input.cashKopecks > 0
+  // «Возвращаем деньги» — только если что-то вернётся на карту; иначе — «оплату».
+  const subject = `Показ «${input.showTitle}» ${input.when.split(',')[0]} отменён — ${cash ? 'возвращаем деньги' : 'возвращаем оплату'}`
+  const fee = input.feeKopecks > 0 ? ', включая сервисный сбор' : ''
+  const lead = `Театр отменил показ. Мы полностью вернём стоимость билетов по заказу ${input.orderNumber}${fee}: ${returnParts(input)}. Делать ничего не нужно — возврат уже оформлен.`
+  const status = !cash
+    ? 'Возвращённым можно оплатить следующие покупки билетов — остаток виден в личном кабинете.'
+    : input.completed
+      ? 'Банк уже подтвердил возврат.'
+      : 'Возврат передан в банк; когда он подтвердит операцию, придёт письмо «Возврат выполнен».'
+  const term = cash ? ` ${CANCELLATION_REFUND_TERM}` : ''
   const rows: [string, string][] = [
     ...(input.certificateKopecks > 0
       ? [['На подарочный сертификат', formatRub(input.certificateKopecks)] as [string, string]]
@@ -525,10 +556,10 @@ export function performanceCancelledEmail(input: PerformanceCancelledEmailInput)
     ...(input.bonusKopecks > 0
       ? [['Бонусами — на бонусный счёт', formatRub(input.bonusKopecks)] as [string, string]]
       : []),
-    ...(input.feeKopecks > 0
+    ...(cash ? [['На карту', formatRub(input.cashKopecks)] as [string, string]] : []),
+    ...(cash && input.feeKopecks > 0
       ? [['В том числе сервисный сбор', formatRub(input.feeKopecks)] as [string, string]]
       : []),
-    ['На карту', formatRub(input.cashKopecks)],
   ]
   const tickets = input.ticketNumbers.join(', ')
   const place = [input.when, input.venue].filter(Boolean).join(' · ')
@@ -551,7 +582,7 @@ export function performanceCancelledEmail(input: PerformanceCancelledEmailInput)
         `<span style="color:${C.muted}">Заказ ${escapeHtml(input.orderNumber)}, билеты:</span> ${escapeHtml(tickets)}. Билеты больше не действуют.`,
       ) +
       amountsRows(rows) +
-      note(`${escapeHtml(status)} ${escapeHtml(CANCELLATION_REFUND_TERM)}`) +
+      note(escapeHtml(`${status}${term}`)) +
       button(input.accountUrl, 'Открыть личный кабинет') +
       note('Приносим извинения. Будем рады видеть вас на других спектаклях театра.'),
   )
@@ -568,7 +599,7 @@ export function performanceCancelledEmail(input: PerformanceCancelledEmailInput)
     ...rows.map(([label, value]) => `${label}: ${value}`),
     '',
     status,
-    CANCELLATION_REFUND_TERM,
+    ...(cash ? [CANCELLATION_REFUND_TERM] : []),
     '',
     `Личный кабинет: ${input.accountUrl}`,
     '',
