@@ -10,6 +10,7 @@ import { displayName, endSession, useSession } from '../auth/session'
 import { ACCOUNT_LINKS, GUEST_LINKS } from './AccountMenu'
 import { AFISHA_GROUPS, MAIN_NAV, SCHOOL_LINK, type NavLink } from './navigation'
 import { NavIcon } from './NavIcon'
+import { openSupport } from './SupportTab'
 import styles from './MainNav.module.css'
 
 /** Показ для карточки «Ближайший спектакль» в мега-меню (подготовлен на сервере). */
@@ -364,6 +365,19 @@ export function MainNav({ shows, months, nearest }: Props) {
                 </li>
               )}
             </ul>
+          </li>
+          {/* На узком экране боковой ярлык «Техподдержка» скрыт — окно открывается отсюда. */}
+          <li>
+            <button
+              type="button"
+              className={`${styles.panelLink} ${styles.panelButton}`}
+              onClick={() => {
+                setMobileOpen(false)
+                openSupport()
+              }}
+            >
+              Техподдержка
+            </button>
           </li>
         </ul>
       </div>
