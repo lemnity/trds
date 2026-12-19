@@ -59,6 +59,7 @@ const performance = (id = PERF): SalePerformance =>
     venue: { id: 'loft', title: 'Лофт', address: 'ул. Ленина, 1', kind: 'loft' },
     ticketTypes: [{ id: 'std', title: 'Стандарт', priceKopecks: 150_000, capacity: 20 }],
     seating: null,
+    serviceFeeKopecks: 20_000,
   }) as unknown as SalePerformance
 
 let keySeq = 0
