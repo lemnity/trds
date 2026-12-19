@@ -3,6 +3,7 @@ import Link from 'next/link'
 
 import logo from '@/assets/logo.webp'
 import { getSiteContent } from '@/app/(frontend)/site-data'
+import { seller } from '@/modules/content'
 
 import { type FooterDoc, FooterDocs } from './FooterDocs'
 import { LogoBird } from './LogoBird'
@@ -110,19 +111,19 @@ export async function SiteFooter() {
         <dl className={styles.legal} aria-label="Реквизиты">
           <div>
             <dt className="visually-hidden">Организация</dt>
-            <dd className={styles.legalName}>ИП Аксёнов Артём Александрович</dd>
+            <dd className={styles.legalName}>{seller.name}</dd>
           </div>
           <div>
             <dt>ИНН</dt>
-            <dd>660402643447</dd>
+            <dd>{seller.inn}</dd>
           </div>
           <div>
             <dt>ОГРНИП</dt>
-            <dd>319665800081898</dd>
+            <dd>{seller.ogrnip}</dd>
           </div>
           <div>
             <dt>Адрес</dt>
-            <dd>623704, Свердловская обл., г.&nbsp;Березовский, ул.&nbsp;Декабристов, д.&nbsp;1</dd>
+            <dd>{seller.address}</dd>
           </div>
         </dl>
       </div>

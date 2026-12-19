@@ -1,5 +1,5 @@
 import { formatRub } from '@/lib/money'
-import { contacts } from '@/modules/content'
+import { contacts, seller } from '@/modules/content'
 
 import { LOGO_PNG_BASE64 } from './logo'
 import type { EmailAttachment, EmailMessage } from './types'
@@ -122,6 +122,8 @@ export type TicketsEmailInput = {
     venue: { title: string; address: string } | null
     category: string
     seat: string | null
+    /** Цена билета (номинал, без сервисного сбора) — реквизит электронного билета. */
+    priceKopecks: number
     /** Картинка QR (PNG) — вложение внутри письма. */
     qrPng: Buffer
     /** Подписанная ссылка на QR — если почта не показывает картинки. */
@@ -130,6 +132,9 @@ export type TicketsEmailInput = {
   amounts: { grossKopecks: number; bonusKopecks: number; feeKopecks: number; cashKopecks: number }
   accountUrl: string
 }
+
+/** Организатор в билете: ФИО ИП, ИНН, ОГРНИП, адрес (форма электронного билета). */
+const sellerLine = `Организатор: ${seller.name}, ИНН ${seller.inn}, ОГРНИП ${seller.ogrnip}, ${seller.address}`
 
 /** Билеты после подтверждённой оплаты (заказ PAID). */
 export function ticketsEmail(input: TicketsEmailInput): Email {
@@ -163,6 +168,7 @@ export function ticketsEmail(input: TicketsEmailInput): Email {
         t.when && fact('Когда', `<b>${escapeHtml(t.when)}</b>`),
         t.venue && fact('Где', `${escapeHtml(t.venue.title)}<br>${escapeHtml(t.venue.address)}`),
         fact('Место', escapeHtml(t.seat ? `${t.category}, ${t.seat}` : t.category)),
+        fact('Цена', escapeHtml(formatRub(t.priceKopecks))),
       ].filter(Boolean)
       return (
         `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;margin:0 0 16px;border:1px solid ${C.hairline}">` +
@@ -195,7 +201,8 @@ export function ticketsEmail(input: TicketsEmailInput): Email {
       button(input.accountUrl, 'Билеты в личном кабинете') +
       note(
         'Не пересылайте письмо: QR-код — это ваш билет. Если письмо пришло вам по ошибке, просто удалите его.',
-      ),
+      ) +
+      note(escapeHtml(sellerLine)),
   )
 
   const text = [
@@ -209,6 +216,7 @@ export function ticketsEmail(input: TicketsEmailInput): Email {
       ...(t.when ? [t.when] : []),
       ...(t.venue ? [`${t.venue.title}, ${t.venue.address}`] : []),
       t.seat ? `${t.category}, ${t.seat}` : t.category,
+      `Цена: ${formatRub(t.priceKopecks)}`,
       `QR-код: ${t.qrLink}`,
       '',
     ]),
@@ -219,6 +227,8 @@ export function ticketsEmail(input: TicketsEmailInput): Email {
     'Не пересылайте письмо: QR-код — это ваш билет.',
     '',
     `Вопросы по билетам: ${contacts.phone.display}, ${contacts.email}`,
+    '',
+    sellerLine,
   ].join('\n')
 
   return { subject, text, html, attachments: [LOGO, ...qrAttachments] }
