@@ -56,7 +56,7 @@
 - Ранее в документе было указано «документация Payload требует Node.js 24.15.0+ и Next.js 16.4.0+». Это не подтвердилось: документация установки Payload v3.90.2 указывает Node.js 20.9.0+ и Next.js 16.2.6+, а peerDependencies строже (`>=16.3.3`). Источник истины — peerDependencies `@payloadcms/next`/`@payloadcms/ui` конкретной версии.
 - Next.js 15 из исходного плана совместим только в узких патч-окнах; на нём не стартуем.
 - Патчи безопасности транзитивных зависимостей — через `pnpm.overrides` с минимальным шагом: `payload>undici` 7.29.0→7.29.1, `monaco-editor>dompurify` 3.4.15→3.4.16. Снимать override, когда Payload обновит свою зависимость.
-- Принятые риски `pnpm audit` (в `pnpm.auditConfig.ignoreGhsas`, пересматривать при каждом обновлении Payload): GHSA-vfj7-8cjw-p6xm (`braces` через `sass>chokidar` — патча нет; watcher файлов, в рантайме production не используется) и GHSA-67mh-4wv8-2f99 (`esbuild` 0.18 внутри `drizzle-kit` — касается только dev-сервера esbuild, который мы не запускаем).
+- Принятые риски `pnpm audit` (в `pnpm.auditConfig.ignoreGhsas`, пересматривать при каждом обновлении Payload): GHSA-vfj7-8cjw-p6xm (`braces` через `sass>chokidar` — патча нет; watcher файлов, в рантайме production не используется). GHSA-67mh-4wv8-2f99 (`esbuild` 0.18 внутри `drizzle-kit>@esbuild-kit/core-utils`) закрыт override `esbuild@<0.25.0` → 0.25.12 (та же версия, что у самого `drizzle-kit`).
 - Известное безвредное предупреждение peer: `vite@8` (через vitest) ожидает опциональный `esbuild ^0.27`, находит 0.25.12 из drizzle-kit; vite 8 работает на rolldown.
 - Нельзя использовать `latest` в production-сборке без lock-файла и CI. Обновления зависимостей проходят CI и тесты оплаты/возврата.
 
