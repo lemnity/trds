@@ -76,6 +76,13 @@ export const Shows: CollectionConfig = {
               fields: [
                 { name: 'ageLimit', type: 'number', label: 'Возраст, +', min: 0, max: 18 },
                 { name: 'durationMinutes', type: 'number', label: 'Длительность, мин', min: 1 },
+                {
+                  name: 'intermission',
+                  type: 'checkbox',
+                  label: 'Антракт',
+                  defaultValue: false,
+                  admin: { description: 'На сайте к длительности добавится «+ антракт».' },
+                },
               ],
             },
             {

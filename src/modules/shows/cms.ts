@@ -116,6 +116,7 @@ export const showFromCms = (doc: CmsShow): Show | null => {
     genre: doc.genre ?? null,
     ageLimit: doc.ageLimit ?? null,
     durationMinutes: doc.durationMinutes ?? null,
+    intermission: doc.intermission ?? false,
     lead: doc.lead,
     description: paragraphs(doc.description),
     credits: creditsOf(doc.credits, doc.cast),
