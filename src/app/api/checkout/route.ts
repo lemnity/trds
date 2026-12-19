@@ -42,6 +42,11 @@ const requestSchema = z.object({
   bonusKopecks: z.number().int().min(0).max(100_000_000_000).default(0),
   /** Желаемая оплата сертификатом; итог посчитает сервер (остаток сертификатов из базы). */
   certificateKopecks: z.number().int().min(0).max(100_000_000_000).default(0),
+  /**
+   * Сумма «К оплате», которую зритель видел. Нет поля (старая вкладка) — AMOUNT_CHANGED с новыми
+   * цифрами, а не списание вслепую.
+   */
+  expectedCashKopecks: z.number().int().min(0).max(100_000_000_000).optional(),
 })
 
 const ERRORS: Record<CheckoutError, [number, string, string]> = {
@@ -64,17 +69,31 @@ const ERRORS: Record<CheckoutError, [number, string, string]> = {
     'payment_retry',
     'Банк не ответил вовремя. Повторите — второго платежа не будет.',
   ],
+  AMOUNT_CHANGED: [
+    409,
+    'amount_changed',
+    'Сумма к оплате изменилась — проверьте её и нажмите «Оплатить» ещё раз.',
+  ],
+  FREE_ORDER_NOT_ALLOWED: [
+    409,
+    'free_order_not_allowed',
+    'Билеты без оплаты на сайте не оформляются — обратитесь в театр.',
+  ],
 }
 
 /**
  * POST /api/checkout — бронь и платёж (T-044, architecture.md §9, §11).
  * Тело: `{ idempotencyKey, performanceId, selection, contact, bonusKopecks,
- * certificateKopecks }` — только выбор и пожелания по бонусам и сертификату; цены, сбор, списание и сумму сервер считает сам по данным показа.
+ * certificateKopecks, expectedCashKopecks }` — выбор, пожелания по бонусам и сертификату и сумма
+ * «К оплате», которую видел зритель; цены, сбор, списание и сумму сервер считает сам по данным
+ * показа и создаёт заказ, только если его сумма совпала с `expectedCashKopecks`.
  * 200 `{ ok, orderId, orderNumber, status, amountKopecks, holdUntil, redirectUrl, replay }` —
  * перейти на `redirectUrl` (страница банка или результата). Ошибки — `{ code, message,
  * correlationId }`: 400 invalid/invalid_contact/invalid_selection,
  * 403 forbidden, 404 performance_unavailable, 409 unavailable/idempotency_conflict/order_closed/
- * bonus_changed/certificate_changed, 413, 429, 502 payment_failed, 503 payment_unavailable/payment_retry.
+ * bonus_changed/certificate_changed/free_order_not_allowed, 409 amount_changed (+ `amounts`:
+ * `{ ticketsKopecks, feeKopecks, certificateKopecks, bonusKopecks, cashKopecks }`), 413, 429,
+ * 502 payment_failed, 503 payment_unavailable/payment_retry.
  */
 export const POST = withCorrelation('checkout.create', async (req: NextRequest, ctx) => {
   const fail = (status: number, code: string, message: string, headers?: Record<string, string>) =>
@@ -140,6 +159,8 @@ export const POST = withCorrelation('checkout.create', async (req: NextRequest, 
     customerId: await sessionCustomerId(req),
     requestedBonusKopecks: parsed.data.bonusKopecks,
     requestedCertificateKopecks: parsed.data.certificateKopecks,
+    // Всегда передаём: null — клиент суммы не прислал, сервер ответит AMOUNT_CHANGED.
+    expectedCashKopecks: parsed.data.expectedCashKopecks ?? null,
     method,
     siteOrigin: siteOrigin(req),
     correlationId: ctx.correlationId,
@@ -147,6 +168,12 @@ export const POST = withCorrelation('checkout.create', async (req: NextRequest, 
   if (!result.ok) {
     const [status, code, message] = ERRORS[result.error]
     if (result.error !== 'UNAVAILABLE') ctx.log.info('checkout.rejected', { error: result.error })
+    // Новая сумма — чтобы форма показала, что изменилось, до повторного «Оплатить».
+    if (result.error === 'AMOUNT_CHANGED' && result.amounts)
+      return Response.json(
+        { code, message, amounts: result.amounts, correlationId: ctx.correlationId },
+        { status, headers: { 'Cache-Control': 'no-store' } },
+      )
     return fail(
       status,
       code,

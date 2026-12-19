@@ -27,6 +27,20 @@ export type CheckoutRequest = {
   bonusKopecks: number
   /** Сколько оплатить подарочным сертификатом (пожелание; сервер пересчитает). */
   certificateKopecks?: number
+  /**
+   * Сумма «К оплате», которую видит зритель. Сервер создаст заказ, только если его расчёт даёт
+   * ровно её; иначе ответит `amount_changed` с новыми цифрами.
+   */
+  expectedCashKopecks: number
+}
+
+/** Серверный расчёт заказа при `amount_changed` (целые копейки). */
+export type CheckoutAmounts = {
+  ticketsKopecks: number
+  feeKopecks: number
+  certificateKopecks: number
+  bonusKopecks: number
+  cashKopecks: number
 }
 
 export type CheckoutOutcome =
@@ -37,6 +51,8 @@ export type CheckoutOutcome =
   | { kind: 'retry'; message: string }
   /** Нужно изменить заказ: новый ключ при следующей отправке. */
   | { kind: 'error'; message: string; code: string }
+  /** Сумма на сервере другая: показать её и оформить заново, когда зритель подтвердит. */
+  | { kind: 'amount_changed'; message: string; amounts: CheckoutAmounts }
 
 const RETRY_CODES = new Set(['payment_retry', 'internal_error', 'too_many'])
 
@@ -46,10 +62,32 @@ const MESSAGES: Record<string, string> = {
   order_closed: 'Бронь истекла. Нажмите «Оплатить» ещё раз — оформим новый заказ.',
   bonus_changed: 'Бонусный баланс изменился. Проверьте сумму списания и повторите.',
   certificate_changed: 'Остаток сертификата изменился. Проверьте сумму и повторите.',
+  amount_changed:
+    'Сумма к оплате изменилась. Проверьте новую сумму и нажмите «Оплатить» ещё раз — деньги не списаны.',
+  free_order_not_allowed: 'Билеты без оплаты на сайте не оформляются — обратитесь в театр.',
   payment_failed: 'Банк не принял платёж. Деньги не списаны — попробуйте ещё раз.',
   payment_retry: 'Банк не ответил вовремя. Повторите — второго платежа не будет.',
   performance_unavailable: 'Продажа на этот показ закрыта.',
   too_many: 'Слишком много попыток. Подождите несколько минут.',
+}
+
+const AMOUNT_KEYS = [
+  'ticketsKopecks',
+  'feeKopecks',
+  'certificateKopecks',
+  'bonusKopecks',
+  'cashKopecks',
+] as const
+
+/** Суммы из ответа сервера — только целые неотрицательные копейки, иначе null. */
+const amountsOf = (raw: unknown): CheckoutAmounts | null => {
+  if (!raw || typeof raw !== 'object') return null
+  const value = raw as Record<string, unknown>
+  for (const key of AMOUNT_KEYS) {
+    const n = value[key]
+    if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 0) return null
+  }
+  return Object.fromEntries(AMOUNT_KEYS.map((key) => [key, value[key]])) as CheckoutAmounts
 }
 
 const httpUrl = (raw: unknown): string | null => {
@@ -88,6 +126,10 @@ export async function submitCheckout(
   const code = typeof data?.code === 'string' ? data.code : 'internal_error'
   if (code === 'payment_unavailable') return { kind: 'unavailable' }
   const message = MESSAGES[code] ?? 'Не удалось оформить заказ. Повторите через минуту.'
+  if (code === 'amount_changed') {
+    const amounts = amountsOf(data?.amounts)
+    if (amounts) return { kind: 'amount_changed', message, amounts }
+  }
   if (RETRY_CODES.has(code)) return { kind: 'retry', message }
   return { kind: 'error', code, message }
 }

@@ -105,6 +105,14 @@ export type CheckoutInput = {
   requestedBonusKopecks: number
   /** Сколько зритель хочет оплатить сертификатом; сервер ограничит остатком и стоимостью билетов. */
   requestedCertificateKopecks?: number
+  /**
+   * Сумма «К оплате», которую зритель видел в форме. Новый заказ создаётся, только если серверный
+   * расчёт (сбор, сертификат, бонусы) даёт ровно её; иначе AMOUNT_CHANGED с новыми цифрами.
+   * null — клиент её не прислал (старая открытая вкладка): тоже AMOUNT_CHANGED, чтобы зритель
+   * увидел сумму. Не указано (undefined) — сверка не нужна (внутренние вызовы); маршрут
+   * POST /api/checkout передаёт поле всегда. Повтор с ключом уже созданного заказа не сверяется.
+   */
+  expectedCashKopecks?: number | null
   method: PaymentMethodHint
   /** Адрес сайта для возврата из банка. */
   siteOrigin: string
@@ -126,6 +134,22 @@ export type CheckoutError =
   | 'PAYMENT_FAILED'
   /** Исход неизвестен (таймаут): повторить с тем же ключом — второго платежа не будет. */
   | 'PAYMENT_RETRY'
+  /** Сумма к оплате не та, что видел зритель (сбор, сертификат, бонусы) — показать новую. */
+  | 'AMOUNT_CHANGED'
+  /**
+   * К оплате 0 ₽ без сертификата и бонусов вошедшего зрителя (билеты по нулевой цене): без банка
+   * заказ не подтверждаем.
+   */
+  | 'FREE_ORDER_NOT_ALLOWED'
+
+/** Серверный расчёт заказа: что показать зрителю при AMOUNT_CHANGED. */
+export type CheckoutAmounts = {
+  ticketsKopecks: number
+  feeKopecks: number
+  certificateKopecks: number
+  bonusKopecks: number
+  cashKopecks: number
+}
 
 export type CheckoutResult =
   | {
@@ -140,7 +164,7 @@ export type CheckoutResult =
       redirectUrl: string
       resultUrl: string
     }
-  | { ok: false; error: CheckoutError; unavailable?: Unavailable[] }
+  | { ok: false; error: CheckoutError; unavailable?: Unavailable[]; amounts?: CheckoutAmounts }
 
 /** Статус для страницы результата: только то, что нужно покупателю, без ПД. */
 export type PublicOrderStatus = 'pending' | 'paid' | 'refunded' | 'failed' | 'expired' | 'review'
@@ -386,11 +410,17 @@ export function createPurchaseService({
           ref,
           at,
         )
+        // Остатка сертификата уже не хватает (потрачен в другом заказе, истёк срок) — списание
+        // «всё или ничего», поэтому сертификат зрителя не тронут: деньги зрителя не теряются,
+        // недополучил театр. Билеты остаются действительными; заказ — в ручной разбор по сигналу
+        // (сумма в сигнале). Возврат такого заказа не вернёт на сертификат то, что с него не
+        // списано (refundCertificateSpend считает по фактическим списаниям).
         if (!spent.ok)
           log.alert(ALERTS.paymentReview, {
             orderId: order.id,
             reason: 'CERTIFICATE_SHORTFALL',
             error: spent.error,
+            certificateKopecks: order.certificateKopecks,
           })
       }
     }
@@ -550,6 +580,29 @@ export function createPurchaseService({
         bonusBalanceKopecks: balance,
         requestedBonusKopecks: input.customerId ? input.requestedBonusKopecks : 0,
       })
+      // Без банка (0 ₽ к оплате) — только заказ вошедшего зрителя, оплаченный сертификатом или
+      // бонусами. Билеты по нулевой цене без них сайт не оформляет.
+      if (
+        payment.cashKopecks === 0 &&
+        !(input.customerId && payment.certificate.spentKopecks + payment.bonus.spentKopecks > 0)
+      )
+        return { ok: false, error: 'FREE_ORDER_NOT_ALLOWED' }
+      // Сумма — та, что видел зритель: иначе он заплатил бы не то, на что соглашался.
+      if (
+        input.expectedCashKopecks !== undefined &&
+        input.expectedCashKopecks !== payment.cashKopecks
+      )
+        return {
+          ok: false,
+          error: 'AMOUNT_CHANGED',
+          amounts: {
+            ticketsKopecks: lines.ticketsKopecks,
+            feeKopecks: fee,
+            certificateKopecks: payment.certificate.spentKopecks,
+            bonusKopecks: payment.bonus.spentKopecks,
+            cashKopecks: payment.cashKopecks,
+          },
+        }
       await ensureInventory(input.performance)
       const placed = await orders.placeOrder(
         {
@@ -614,8 +667,14 @@ export function createPurchaseService({
       }
     }
 
-    // Денег к оплате нет (всё покрыли сертификат и бонусы; сбор 0) — банк не нужен.
+    // Денег к оплате нет (всё покрыли сертификат и бонусы; сбор 0) — банк не нужен. Только для
+    // заказа вошедшего зрителя с сертификатом или бонусами (как при оформлении выше): заказ,
+    // созданный до этой проверки, без них не подтверждается.
     if (order.cashKopecks === 0) {
+      if (!(order.customerId && order.certificateKopecks + order.bonusKopecks > 0)) {
+        await cancelWithBonus(order, 'free_order_not_allowed', 'customer')
+        return { ok: false, error: 'FREE_ORDER_NOT_ALLOWED' }
+      }
       const paid = await orders.confirmPayment(
         {
           orderId: order.id,
