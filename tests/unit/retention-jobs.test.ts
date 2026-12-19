@@ -4,9 +4,11 @@ import { describe, expect, it } from 'vitest'
 
 import { accountDeletionAutoJob } from '../../src/jobs/tasks/account-deletion-auto'
 import {
+  COOKIE_CONSENT_RETENTION_DAYS,
   LEADS_RETENTION_DAYS,
   OUTBOX_RETENTION_DAYS,
   RETENTION_BATCH,
+  cookieConsentRetentionJob,
   leadsRetentionJob,
   outboxRetentionJob,
   retentionDays,
@@ -93,6 +95,26 @@ describe('outbox.retention job', () => {
     expect(queries[0]!.params).toContain(new Date(NOW.getTime() - 90 * DAY).toISOString())
     expect(records()).toEqual([
       expect.objectContaining({ event: 'outbox.retention_deleted', deleted: 2 }),
+    ])
+  })
+})
+
+describe('cookie-consents.retention job', () => {
+  it('по умолчанию держит журнал решений по cookie три года, затем удаляет пачками', async () => {
+    expect(COOKIE_CONSENT_RETENTION_DAYS).toBe(1096)
+    const { db, queries } = fakeDb([RETENTION_BATCH, 1])
+    const { log, records } = capture()
+    const job = cookieConsentRetentionJob({ db: async () => db, log, now: () => NOW })
+    await job.run()
+
+    expect(job.name).toBe('cookie-consents.retention')
+    expect(queries).toHaveLength(2)
+    expect(queries[0]!.sql).toContain('delete from "accounts_cookie_consents"')
+    expect(queries[0]!.sql).toContain('"decided_at" <')
+    expect(queries[0]!.sql).toContain('for update skip locked')
+    expect(queries[0]!.params).toContain(new Date(NOW.getTime() - 1096 * DAY).toISOString())
+    expect(records()).toEqual([
+      expect.objectContaining({ event: 'cookie_consents.retention_deleted', deleted: 501 }),
     ])
   })
 })

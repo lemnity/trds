@@ -18,7 +18,7 @@ import { outboxMonitorJob } from './tasks/outbox-monitor'
 import { paymentsReconcileJob, workerPurchase } from './tasks/payments-reconcile'
 import { refundClaimsPurgeJob } from './tasks/refund-claims-purge'
 import { refundsReconcileJob, workerRefunds } from './tasks/refunds-reconcile'
-import { leadsRetentionJob, outboxRetentionJob } from './tasks/retention'
+import { cookieConsentRetentionJob, leadsRetentionJob, outboxRetentionJob } from './tasks/retention'
 import { walletExpireJob } from './tasks/wallet-expire'
 import { runWorker, type Job } from './worker'
 
@@ -58,6 +58,7 @@ const jobs: Job[] = [
   // Сроки хранения (152-ФЗ ст. 5 ч. 7): заявки на корпоративы, отправленные письма outbox.
   leadsRetentionJob({ db: async () => db, log }),
   outboxRetentionJob({ db: async () => db, log }),
+  cookieConsentRetentionJob({ db: async () => db, log }),
   // Документы заявок на возврат (сведения о здоровье) — удаление после срока хранения.
   refundClaimsPurgeJob({
     claims: async () => pgClaimStore(db as unknown as Parameters<typeof pgClaimStore>[0]),
