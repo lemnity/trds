@@ -1,4 +1,5 @@
 import {
+  boolean,
   index,
   integer,
   pgTable,
@@ -83,6 +84,23 @@ export const consents = pgTable('accounts_consents', {
 })
 
 /**
+ * Журнал решений о файлах cookie (152-ФЗ ст. 9 ч. 3): доказательство согласия на аналитику и
+ * отказа от неё. Без почты и без связи с кабинетом: версия текста, выбор, время, IP, браузер.
+ */
+export const cookieConsents = pgTable(
+  'accounts_cookie_consents',
+  {
+    id: uuid('id').primaryKey(),
+    version: text('version').notNull(),
+    analytics: boolean('analytics').notNull(),
+    decidedAt: timestamp('decided_at', { withTimezone: true }).notNull(),
+    ip: text('ip'),
+    userAgent: text('user_agent'),
+  },
+  (t) => [index('accounts_cookie_consents_decided_idx').on(t.decidedAt)],
+)
+
+/**
  * Внешние способы входа (T-056): какой аккаунт провайдера привязан к покупателю. `subject` —
  * постоянный идентификатор пользователя у провайдера (`id` из login.yandex.ru/info); почта и имя
  * не дублируются. Один аккаунт провайдера — один покупатель, у покупателя — один на провайдера.
@@ -109,5 +127,6 @@ export const accountsTables = {
   accounts_auth_codes: authCodes,
   accounts_sessions: sessions,
   accounts_consents: consents,
+  accounts_cookie_consents: cookieConsents,
   accounts_identities: identities,
 }

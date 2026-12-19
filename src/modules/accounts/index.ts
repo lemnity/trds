@@ -2,12 +2,12 @@ import config from '@payload-config'
 import { createHmac, randomUUID } from 'node:crypto'
 import { getPayload } from 'payload'
 
-import { CONSENT_DOCUMENTS, type ConsentDocument } from '@/modules/consent'
+import { CONSENT_DOCUMENTS, type ConsentDocument, type CookieDecision } from '@/modules/consent'
 import { codeEmail, getEmailProvider } from '@/modules/email'
 
 import { consentEntry, type ConsentMeta } from './consent'
 import { createDeletionService, pgDeletionStore, type DeletionService } from './deletion'
-import { pgAuthStore, recordAnonymousConsent, recordConsent } from './pgStore'
+import { pgAuthStore, recordAnonymousConsent, recordConsent, recordCookieConsent } from './pgStore'
 import { createAuthService, memoryAuthStore, type AuthService } from './service'
 
 export {
@@ -83,6 +83,8 @@ let service:
         context: string,
         document?: ConsentDocument,
       ) => Promise<void>
+      /** Решение о файлах cookie: версия текста, выбор, время, IP, браузер — без почты. */
+      cookieConsent: (decision: CookieDecision, meta?: ConsentMeta) => Promise<void>
     }>
   | undefined
 
@@ -110,6 +112,7 @@ export function getAccounts() {
         deletion: null,
         consent: async () => undefined,
         anonymousConsent: async () => undefined,
+        cookieConsent: async () => undefined,
       }
     }
     const payload = await getPayload({ config })
@@ -148,11 +151,19 @@ export function getAccounts() {
         subjectRef,
         givenAt: new Date(),
       })
+    const cookieConsent = (decision: CookieDecision, meta: ConsentMeta = {}) =>
+      recordCookieConsent(db, {
+        id: randomUUID(),
+        ...decision,
+        decidedAt: new Date(),
+        ip: meta.ip ?? null,
+        userAgent: meta.userAgent?.slice(0, 300) ?? null,
+      })
     const deletion = createDeletionService({
       store: pgDeletionStore(db),
       revokeSessions: (customerId, at) => store.revokeCustomerSessions(customerId, at),
     })
-    return { auth, deletion, consent, anonymousConsent }
+    return { auth, deletion, consent, anonymousConsent, cookieConsent }
   })()
   // Не запоминаем неудачу (база была недоступна) — следующий запрос попробует снова.
   service.catch(() => {

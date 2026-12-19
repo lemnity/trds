@@ -6,6 +6,8 @@ export {
   cookieConsentHeader,
   mayLoadAnalytics,
   parseCookieConsent,
+  parseCookieDecision,
+  type CookieDecision,
   parseMetrikaId,
   readCookie,
   serializeCookieConsent,
