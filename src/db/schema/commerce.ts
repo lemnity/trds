@@ -665,6 +665,7 @@ export const commercePerformanceCancellationOrders = pgTable(
     refundId: uuid('refund_id'),
     cashKopecks: bigint('cash_kopecks', { mode: 'number' }).notNull().default(0),
     bonusKopecks: bigint('bonus_kopecks', { mode: 'number' }).notNull().default(0),
+    certificateKopecks: bigint('certificate_kopecks', { mode: 'number' }).notNull().default(0),
     feeKopecks: bigint('fee_kopecks', { mode: 'number' }).notNull().default(0),
     attempts: integer('attempts').notNull().default(0),
     nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }),
@@ -695,7 +696,7 @@ export const commercePerformanceCancellationOrders = pgTable(
     index('commerce_perf_cancel_orders_order_idx').on(t.orderId),
     check(
       'commerce_perf_cancel_orders_amounts',
-      sql`${t.cashKopecks} >= 0 AND ${t.bonusKopecks} >= 0 AND ${t.feeKopecks} >= 0 AND ${t.attempts} >= 0 AND ${t.round} >= 0`,
+      sql`${t.cashKopecks} >= 0 AND ${t.bonusKopecks} >= 0 AND ${t.certificateKopecks} >= 0 AND ${t.feeKopecks} >= 0 AND ${t.attempts} >= 0 AND ${t.round} >= 0`,
     ),
   ],
 )

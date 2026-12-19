@@ -71,8 +71,10 @@ export type CancellationPreview = {
   tickets: number
   /** Деньги на карты: номинал (денежная часть) + сервисный сбор. */
   cashKopecks: number
-  /** Потраченные бонусы и сертификаты — вернутся на бонусный счёт. */
+  /** Потраченные бонусы — вернутся на бонусный счёт. */
   bonusKopecks: number
+  /** Оплачено сертификатом — вернётся на остаток сертификата (деньгами не выдаётся). */
+  certificateKopecks: number
   /** Сервисный сбор в составе `cashKopecks`. */
   feeKopecks: number
   /** Билеты, по которым уже идёт возврат (зритель вернул сам) — их итог дождёмся. */
@@ -86,6 +88,7 @@ export type CancellationOrderView = {
   status: CancellationOrderStatus
   cashKopecks: number
   bonusKopecks: number
+  certificateKopecks: number
   feeKopecks: number
   refundId: string | null
   attempts: number
@@ -109,6 +112,7 @@ export type CancellationView = {
     /** Возвращено (DONE) или в пути у банка (REFUNDING) — деньгами, с бонусами отдельно. */
     cashKopecks: number
     bonusKopecks: number
+    certificateKopecks: number
   }
   orders: CancellationOrderView[]
 }
@@ -164,6 +168,7 @@ export function createCancellationService({ store, refunds, log, now = () => new
       tickets: 0,
       cashKopecks: 0,
       bonusKopecks: 0,
+      certificateKopecks: 0,
       feeKopecks: 0,
       inProgressTickets: tickets.filter((t) => t.status === 'REFUND_PENDING').length,
       unrefundable: [],
@@ -181,6 +186,7 @@ export function createCancellationService({ store, refunds, log, now = () => new
       for (const t of issued) {
         result.cashKopecks += t.cashKopecks + t.feeKopecks
         result.bonusKopecks += t.bonusKopecks
+        result.certificateKopecks += t.certificateKopecks
         result.feeKopecks += t.feeKopecks
       }
     }
@@ -200,6 +206,7 @@ export function createCancellationService({ store, refunds, log, now = () => new
         refundId: null,
         cashKopecks: 0,
         bonusKopecks: 0,
+        certificateKopecks: 0,
         feeKopecks: 0,
         attempts: 0,
         nextAttemptAt: at,
@@ -244,7 +251,7 @@ export function createCancellationService({ store, refunds, log, now = () => new
       entity: 'performance',
       entityId: input.performanceId,
       reason,
-      result: `RUNNING orders=${before.orders} tickets=${before.tickets} cash=${before.cashKopecks} bonus=${before.bonusKopecks} fee=${before.feeKopecks} unrefundable=${before.unrefundable.length}`,
+      result: `RUNNING orders=${before.orders} tickets=${before.tickets} cash=${before.cashKopecks} bonus=${before.bonusKopecks} certificate=${before.certificateKopecks} fee=${before.feeKopecks} unrefundable=${before.unrefundable.length}`,
       correlationId: input.correlationId ?? null,
       at,
     })
@@ -405,6 +412,7 @@ export function createCancellationService({ store, refunds, log, now = () => new
       refundId: refund.id,
       cashKopecks: refund.cashKopecks,
       bonusKopecks: refund.bonusKopecks,
+      certificateKopecks: refund.certificateKopecks,
       feeKopecks: refund.feeKopecks,
       lastError:
         status === 'ERROR' ? 'REFUND_FAILED' : status === 'REVIEW' ? 'MANUAL_REVIEW' : null,
@@ -461,7 +469,7 @@ export function createCancellationService({ store, refunds, log, now = () => new
           entity: 'performance',
           entityId: c.performanceId,
           reason: null,
-          result: `DONE orders=${after.length} refunded=${totals.DONE} skipped=${totals.SKIPPED} cash=${totals.cashKopecks} bonus=${totals.bonusKopecks}`,
+          result: `DONE orders=${after.length} refunded=${totals.DONE} skipped=${totals.SKIPPED} cash=${totals.cashKopecks} bonus=${totals.bonusKopecks} certificate=${totals.certificateKopecks}`,
           correlationId: null,
           at,
         })
@@ -494,12 +502,19 @@ export function createCancellationService({ store, refunds, log, now = () => new
   }
 
   const summarize = (rows: readonly CancellationOrderRow[]) => {
-    const totals = { ...emptyTotals(), orders: rows.length, cashKopecks: 0, bonusKopecks: 0 }
+    const totals = {
+      ...emptyTotals(),
+      orders: rows.length,
+      cashKopecks: 0,
+      bonusKopecks: 0,
+      certificateKopecks: 0,
+    }
     for (const r of rows) {
       totals[r.status]++
       if (r.status === 'DONE' || r.status === 'REFUNDING') {
         totals.cashKopecks += r.cashKopecks
         totals.bonusKopecks += r.bonusKopecks
+        totals.certificateKopecks += r.certificateKopecks
       }
     }
     return totals
@@ -530,6 +545,7 @@ export function createCancellationService({ store, refunds, log, now = () => new
         status: r.status,
         cashKopecks: r.cashKopecks,
         bonusKopecks: r.bonusKopecks,
+        certificateKopecks: r.certificateKopecks,
         feeKopecks: r.feeKopecks,
         refundId: r.refundId,
         attempts: r.attempts,

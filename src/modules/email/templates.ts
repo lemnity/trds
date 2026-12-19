@@ -494,8 +494,10 @@ export type PerformanceCancelledEmailInput = {
   cashKopecks: number
   /** Сервисный сбор в составе `cashKopecks`. */
   feeKopecks: number
-  /** Потраченные бонусы и сертификаты — вернутся на бонусный счёт. */
+  /** Потраченные бонусы — вернутся на бонусный счёт. */
   bonusKopecks: number
+  /** Оплачено сертификатом — вернётся на остаток сертификата. */
+  certificateKopecks: number
   /** Банк уже подтвердил возврат. */
   completed: boolean
   accountUrl: string
@@ -517,13 +519,11 @@ export function performanceCancelledEmail(input: PerformanceCancelledEmailInput)
     ? 'Банк уже подтвердил возврат.'
     : 'Возврат передан в банк; когда он подтвердит операцию, придёт письмо «Возврат выполнен».'
   const rows: [string, string][] = [
+    ...(input.certificateKopecks > 0
+      ? [['На подарочный сертификат', formatRub(input.certificateKopecks)] as [string, string]]
+      : []),
     ...(input.bonusKopecks > 0
-      ? [
-          ['Бонусами и сертификатами — на бонусный счёт', formatRub(input.bonusKopecks)] as [
-            string,
-            string,
-          ],
-        ]
+      ? [['Бонусами — на бонусный счёт', formatRub(input.bonusKopecks)] as [string, string]]
       : []),
     ...(input.feeKopecks > 0
       ? [['В том числе сервисный сбор', formatRub(input.feeKopecks)] as [string, string]]

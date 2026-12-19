@@ -32,6 +32,7 @@ export function pgCancellationStore(db: Db): CancellationStore {
           orderStatus: commerceOrders.status,
           cashKopecks: commerceTickets.cashKopecks,
           bonusKopecks: commerceTickets.bonusKopecks,
+          certificateKopecks: commerceTickets.certificateKopecks,
           feeKopecks: commerceTickets.feeKopecks,
         })
         .from(commerceTickets)

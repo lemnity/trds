@@ -206,6 +206,7 @@ describe.skipIf(!url)('performance cancellation on PostgreSQL', () => {
         tickets: 5,
         feeKopecks: 5 * 20_000,
         bonusKopecks: 90_000,
+        certificateKopecks: 100_000,
         unrefundable: [],
       })
       expect(await cancel(perf)).toMatchObject({ ok: true, duplicate: false })
@@ -241,8 +242,8 @@ describe.skipIf(!url)('performance cancellation on PostgreSQL', () => {
         orders: 3,
         DONE: 3,
         cashKopecks: 150_000 + 340_000 + 170_000,
-        // Сертификат в строку отмены не входит (у неё нет такой колонки): только бонусы.
         bonusKopecks: 90_000,
+        certificateKopecks: 100_000,
       })
       expect(view.orders.every((o) => o.notified && o.feeKopecks > 0 && o.refundId)).toBe(true)
       expect(await audits('performance.cancelled', perf)).toBe(1)
