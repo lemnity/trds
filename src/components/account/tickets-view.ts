@@ -21,6 +21,19 @@ export const TICKET_STATE_HINTS: Record<TicketState, string | null> = {
   cancelled: 'Заказ не оплачен или на проверке у театра. По этому билету пройти нельзя.',
 }
 
+/**
+ * Показ отменён театром: что сказать зрителю. Возвращённый билет — только факт отмены; ещё не
+ * возвращённый — что деньги вернутся сами (100 % и сервисный сбор, ст. 52.1). Обмена театр пока
+ * не предлагает. null — показ не отменён.
+ */
+export const cancellationNotice = (t: Pick<TicketView, 'cancellation' | 'state'>) => {
+  if (!t.cancellation) return null
+  const reason = t.cancellation.reason.replace(/[.\s]+$/, '')
+  return t.state === 'refunded'
+    ? `Показ отменён театром: ${reason}.`
+    : `Показ отменён театром: ${reason}. Деньги вернутся автоматически — 100 % стоимости билета и сервисный сбор, письмо с суммой придёт на почту.`
+}
+
 export const ORDER_STATUS_LABELS: Partial<Record<OrderView['status'], string>> = {
   PAID: 'Оплачен',
   PARTIALLY_REFUNDED: 'Частично возвращён',

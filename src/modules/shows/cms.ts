@@ -204,6 +204,13 @@ export const performanceFromCms = (
     ...(doc.salesStartAt && { salesStartsAt: toTheatreIso(doc.salesStartAt) }),
     ...(doc.salesEndAt && { salesEndsAt: toTheatreIso(doc.salesEndAt) }),
     ...(widgetUrl && { widgetUrl }),
+    ...(doc.cancellation?.status === 'cancelled' && {
+      cancelled: {
+        at: doc.cancellation.cancelledAt ? toTheatreIso(doc.cancellation.cancelledAt) : null,
+        reason: doc.cancellation.reason?.trim() || 'Показ отменён театром',
+        note: doc.cancellation.publicNote?.trim() || null,
+      },
+    }),
   }
 }
 

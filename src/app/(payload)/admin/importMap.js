@@ -7,6 +7,7 @@ import { GalleryField as GalleryField_f6c639cc49e0699d456c73197d0e4669 } from '.
 import { ReadinessPanel as ReadinessPanel_80e17dd25847a148ce1ad6569cb7ded0 } from '../../../payload/components/performances/ReadinessPanel'
 import { SeatPricingField as SeatPricingField_6c1dd99f130615d13f3dabbf75fedfe9 } from '../../../payload/components/seating/SeatPricingField'
 import { CategoriesHint as CategoriesHint_a623f829d08e8c367a0ca0d681b5c813 } from '../../../payload/components/tickets/CategoriesHint'
+import { CancellationPanel as CancellationPanel_fbf44102e055200fc6ba9229705e12d0 } from '../../../payload/components/performances/CancellationPanel'
 import { MoreDates as MoreDates_c41876c0c54bd386db786985cffcbca9 } from '../../../payload/components/performances/MoreDates'
 import { VenueSeatingTemplates as VenueSeatingTemplates_a94205021fbed17a449d3e23eb59f555 } from '../../../payload/components/seating/VenueSeatingTemplates'
 import { PriceRubCell as PriceRubCell_708d6fd7d4399aa050974d8410326837 } from '../../../payload/components/tickets/PriceRubCell'
@@ -56,6 +57,7 @@ export const importMap = {
   "/payload/components/performances/ReadinessPanel#ReadinessPanel": ReadinessPanel_80e17dd25847a148ce1ad6569cb7ded0,
   "/payload/components/seating/SeatPricingField#SeatPricingField": SeatPricingField_6c1dd99f130615d13f3dabbf75fedfe9,
   "/payload/components/tickets/CategoriesHint#CategoriesHint": CategoriesHint_a623f829d08e8c367a0ca0d681b5c813,
+  "/payload/components/performances/CancellationPanel#CancellationPanel": CancellationPanel_fbf44102e055200fc6ba9229705e12d0,
   "/payload/components/performances/MoreDates#MoreDates": MoreDates_c41876c0c54bd386db786985cffcbca9,
   "/payload/components/seating/VenueSeatingTemplates#VenueSeatingTemplates": VenueSeatingTemplates_a94205021fbed17a449d3e23eb59f555,
   "/payload/components/tickets/PriceRubCell#PriceRubCell": PriceRubCell_708d6fd7d4399aa050974d8410326837,
