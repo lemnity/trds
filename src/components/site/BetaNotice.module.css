@@ -1,50 +1,76 @@
-/* Окно «бета-версия» на главной. */
-.betaOverlay {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  display: grid;
-  place-items: center;
-  padding: 1rem;
-  background: rgb(15 20 38 / 0.72);
-}
-
-.betaModal {
-  width: min(100%, 30rem);
-  max-height: calc(100dvh - 2rem);
-  overflow-y: auto;
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
-}
-
-.betaDialog {
-  display: grid;
-  gap: 1rem;
-  padding: clamp(1.25rem, 4vw, 2rem);
-  outline: none;
-}
-
-.betaKicker {
-  font-weight: 700;
+/* Полоса «бета-версия» над шапкой (не модальная: ничего не перекрывает). */
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem var(--page-gutter);
+  background: var(--color-night);
+  color: #ffffff;
   font-size: var(--step--1);
+  line-height: 1.4;
+}
+
+/* Уже закрыта в этой сессии — скрипт в <head> поставил атрибут до отрисовки. */
+:global(:root[data-beta-seen]) .bar {
+  display: none;
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.25rem 0.6rem;
+  margin: 0;
+  text-align: center;
+}
+
+.badge {
+  padding: 0.05rem 0.45rem;
+  border: 1px solid currentColor;
+  font-weight: 700;
+  font-size: 0.75em;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--color-muted);
 }
 
-.betaTitle {
-  font-weight: 700;
-  font-size: var(--step-2);
-  line-height: var(--leading-tight);
+/* На узком экране — коротко, чтобы полоса не занимала полэкрана. */
+@media (max-width: 40rem) {
+  .long {
+    display: none;
+  }
+
+  .badge {
+    display: none;
+  }
 }
 
-.betaText {
-  color: var(--color-muted);
+.help {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
 }
 
-.betaActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  margin-top: 0.5rem;
+.close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.close:hover {
+  background: rgb(255 255 255 / 0.12);
+}
+
+.help:focus-visible,
+.close:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
 }
