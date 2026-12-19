@@ -17,20 +17,36 @@ type WithCancellation = { cancellation?: Partial<PerformanceCancellationFields> 
 const isCancelled = (doc: WithCancellation | null | undefined) =>
   doc?.cancellation?.status === 'cancelled'
 
+/** Показ не отменён — значение группы отмены у всего, что пишется мимо действия отмены. */
+export const SCHEDULED: PerformanceCancellationFields = {
+  status: 'scheduled',
+  cancelledAt: null,
+  reason: null,
+  publicNote: null,
+}
+
 /**
- * Отмена показа необратима из формы: сохранение (в том числе публикация старого черновика, где
- * отмены ещё не было) не возвращает показ в продажу — деньги зрителям уже возвращаются. Поля
- * отмены пишет только действие «Отменить показ и вернуть деньги всем» (флаг в `req.context`).
+ * Поля отмены пишет только действие «Отменить показ и вернуть деньги всем» (флаг в `req.context`
+ * вместе с `overrideAccess`) — одновременно с постановкой массового возврата. Всё остальное
+ * (форма, REST/GraphQL, дублирование показа, «другие даты», восстановление версии) отмену
+ * не ставит и не снимает:
+ * - отменённый показ остаётся отменённым: сохранение (в том числе публикация старого черновика,
+ *   где отмены ещё не было) не возвращает его в продажу — деньги зрителям уже возвращаются;
+ * - новый (в том числе дубликат отменённого) и не отменённый показ — всегда «идёт по плану»:
+ *   иначе показ стал бы «отменённым» без очереди возвратов.
+ * Доступ к полям группы закрыт и на уровне полей (`access` → false); хук — второй рубеж.
  */
 export const keepPerformanceCancellation: CollectionBeforeChangeHook = ({
   data,
+  operation,
   originalDoc,
   req,
 }) => {
   if (req.context?.[CANCELLATION_CONTEXT]) return data
-  const original = originalDoc as WithCancellation | undefined
-  if (!isCancelled(original)) return data
-  return { ...data, cancellation: { ...original!.cancellation } }
+  const original =
+    operation === 'create' ? undefined : (originalDoc as WithCancellation | undefined)
+  if (isCancelled(original)) return { ...data, cancellation: { ...original!.cancellation } }
+  return { ...data, cancellation: { ...SCHEDULED } }
 }
 
 /** Поля, которые Payload не принимает обратно в `update` (служебные и join). */

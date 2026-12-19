@@ -1,4 +1,9 @@
-import type { Endpoint, PayloadRequest } from 'payload'
+import {
+  beforeValidateTraverseFields,
+  type Endpoint,
+  type Field,
+  type PayloadRequest,
+} from 'payload'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { performanceCancellationsJob } from '../../src/jobs/tasks/performance-cancellations'
@@ -32,6 +37,7 @@ import { performanceFromCms } from '../../src/modules/shows/cms'
 import { performanceLookupFrom } from '../../src/modules/tickets/performances'
 import { createWalletService, memoryWalletStore } from '../../src/modules/wallet/service'
 import type { StaffRole, StaffUser } from '../../src/payload/access/roles'
+import { Performances } from '../../src/payload/collections/Performances'
 import type { CmsAuditEntry } from '../../src/payload/audit'
 import { MFA_COOKIE, deriveMfaKeys, signMfaCookie } from '../../src/payload/auth/mfa'
 import {
@@ -40,6 +46,7 @@ import {
 } from '../../src/payload/endpoints/performance-cancellations'
 import {
   CANCELLATION_CONTEXT,
+  SCHEDULED,
   keepPerformanceCancellation,
   writePerformanceCancellation,
 } from '../../src/payload/hooks/performanceCancellation'
@@ -569,6 +576,47 @@ describe('cancellation email', () => {
     })
     expect(mail.html).not.toContain('<script>')
     expect(mail.subject).toBe('Показ «Бесы» 23 ноября 2026 г. отменён — возвращаем деньги')
+    expect(mail.text).toContain('включая сервисный сбор: деньги — на карту.')
+  })
+
+  it('no money to the card: no card line, no «returning money» promise, only the parts there are', () => {
+    const input = {
+      orderNumber: 'TRD-ABCDEFGH',
+      ticketNumbers: ['TRD-ABCDEFGH-01'],
+      showTitle: 'Бесы',
+      when: '23 ноября 2026 г., пн, 19:00 GMT+5',
+      venue: 'Лофт',
+      reason: 'Болезнь',
+      publicNote: null,
+      cashKopecks: 0,
+      feeKopecks: 0,
+      bonusKopecks: 30_000,
+      certificateKopecks: 120_000,
+      completed: true,
+      accountUrl: 'https://teatrturdus.ru/account',
+    }
+    const mail = performanceCancelledEmail(input)
+    expect(mail.subject).toBe('Показ «Бесы» 23 ноября 2026 г. отменён — возвращаем оплату')
+    expect(mail.text).not.toMatch(/На карту|на карту|рабочих дней|сервисный сбор/)
+    expect(mail.text).toContain(
+      'вернём стоимость билетов по заказу TRD-ABCDEFGH: оплата сертификатом — на сертификат, бонусы — на бонусный счёт.',
+    )
+    expect(mail.html).not.toContain('На карту')
+    // Только сертификат — без упоминания бонусов.
+    const certOnly = performanceCancelledEmail({ ...input, bonusKopecks: 0 })
+    expect(certOnly.text).toContain(': оплата сертификатом — на сертификат.')
+    expect(certOnly.text).not.toContain('бонусный счёт')
+    // Деньги и бонусы — обе части.
+    const mixed = performanceCancelledEmail({
+      ...input,
+      cashKopecks: 90_000,
+      feeKopecks: 20_000,
+      certificateKopecks: 0,
+    })
+    expect(mixed.subject).toContain('возвращаем деньги')
+    expect(mixed.text).toContain(
+      'включая сервисный сбор: деньги — на карту, бонусы — на бонусный счёт.',
+    )
   })
 })
 
@@ -588,6 +636,87 @@ describe('CMS: performance cancellation field', () => {
       req: { context: { [CANCELLATION_CONTEXT]: true } },
     } as never) as typeof data
     expect(action.cancellation).toEqual({ status: 'scheduled' })
+  })
+
+  const cancelled = {
+    status: 'cancelled',
+    cancelledAt: NOW.toISOString(),
+    reason: 'Болезнь',
+    publicNote: 'Деньги вернутся',
+  }
+
+  it('a new performance (form, API, duplicate) is never born cancelled without the action', () => {
+    const data = { title: 'Копия', cancellation: { ...cancelled } }
+    const created = keepPerformanceCancellation({
+      data,
+      operation: 'create',
+      originalDoc: undefined,
+      req: { context: {} },
+    } as never) as typeof data
+    expect(created.cancellation).toEqual({ ...SCHEDULED })
+    expect(created.title).toBe('Копия')
+  })
+
+  it('a save of a scheduled performance cannot cancel it past the refund queue', () => {
+    const data = { cancellation: { ...cancelled } }
+    const saved = keepPerformanceCancellation({
+      data,
+      operation: 'update',
+      originalDoc: { cancellation: { status: 'scheduled' } },
+      req: { context: {} },
+    } as never) as typeof data
+    expect(saved.cancellation).toEqual({ ...SCHEDULED })
+    // Частичное обновление без группы — тоже «по плану».
+    expect(
+      keepPerformanceCancellation({
+        data: { title: 'x' },
+        operation: 'update',
+        originalDoc: {},
+        req: { context: {} },
+      } as never),
+    ).toEqual({ title: 'x', cancellation: { ...SCHEDULED } })
+    // Действие отмены (флаг контекста) пишет как есть.
+    const action = keepPerformanceCancellation({
+      data,
+      operation: 'update',
+      originalDoc: { cancellation: { status: 'scheduled' } },
+      req: { context: { [CANCELLATION_CONTEXT]: true } },
+    } as never) as typeof data
+    expect(action.cancellation).toEqual(cancelled)
+  })
+
+  it('field access: the form and the API cannot write the group, overrideAccess (the action) can', async () => {
+    const group = Performances.fields.find(
+      (f) => 'name' in f && f.name === 'cancellation',
+    ) as Field & { access: Record<string, (args: unknown) => unknown> }
+    expect(await group.access.create!({} as never)).toBe(false)
+    expect(await group.access.update!({} as never)).toBe(false)
+    const run = async (overrideAccess: boolean, operation: 'create' | 'update') => {
+      const data: Record<string, unknown> = { cancellation: { ...cancelled } }
+      await beforeValidateTraverseFields({
+        id: operation === 'update' ? 1 : undefined,
+        collection: null,
+        context: {},
+        data,
+        doc: operation === 'update' ? { cancellation: { status: 'scheduled' } } : {},
+        fields: [group],
+        global: null,
+        operation,
+        overrideAccess,
+        parentIndexPath: '',
+        parentIsLocalized: false,
+        parentPath: '',
+        parentSchemaPath: '',
+        req: { context: {}, user: null, locale: null } as never,
+        siblingData: data,
+        siblingDoc: operation === 'update' ? { cancellation: { status: 'scheduled' } } : {},
+      } as never)
+      return (data.cancellation as { status?: string } | undefined)?.status
+    }
+    expect(await run(false, 'update')).toBe('scheduled')
+    expect(await run(false, 'create')).not.toBe('cancelled')
+    expect(await run(true, 'update')).toBe('cancelled')
+    expect(await run(true, 'create')).toBe('cancelled')
   })
 
   it('a pending draft does not unpublish the performance: published and draft saved in full', async () => {

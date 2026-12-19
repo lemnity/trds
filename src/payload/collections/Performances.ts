@@ -272,12 +272,15 @@ export const Performances: CollectionConfig = {
     },
     // Отмена показа театром (ст. 52.1 Закона о культуре): ставит только действие «Отменить показ
     // и вернуть деньги всем» (администратор театра) — вместе с массовым возвратом. Руками поля не
-    // правятся: отмену нельзя «снять» сохранением формы (хук keepPerformanceCancellation).
+    // правятся: отмену нельзя ни «снять» сохранением формы, ни поставить формой, API или
+    // дублированием мимо очереди возвратов (хук keepPerformanceCancellation).
     {
       name: 'cancellation',
       type: 'group',
       label: 'Отмена показа',
-      access: { create: fieldTheatreAdmins, update: fieldTheatreAdmins },
+      // Никто не пишет отмену через форму или API: только действие отмены (overrideAccess и флаг
+      // контекста, writePerformanceCancellation) — вместе с очередью возвратов.
+      access: { create: () => false, update: () => false },
       admin: {
         condition: (data) => data?.cancellation?.status === 'cancelled',
         description:

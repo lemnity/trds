@@ -12,6 +12,7 @@ import {
   createOutboxProcessor,
   emailConfigFromEnv,
   needsReviewEmail,
+  refundClaimDecisionEmail,
   refundEmail,
   ticketsEmail,
   type EmailMessage,
@@ -553,6 +554,54 @@ describe('email templates', () => {
     expect(refundEmail({ ...base, completed: false }).subject).toContain('обрабатывается')
     expect(refundEmail({ ...base, completed: false }).text).not.toContain('Деньги поступят')
     expect(refundEmail({ ...base, completed: true }).subject).toContain('выполнен')
+  })
+
+  it('refund notice without money to the card says nothing about the card or the bank', () => {
+    const mail = refundEmail({
+      orderNumber: 'TRD-ABCDEFGH',
+      ticketNumbers: ['TRD-ABCDEFGH-01'],
+      cashKopecks: 0,
+      bonusKopecks: 30_000,
+      certificateKopecks: 120_000,
+      completed: true,
+      accountUrl: 'https://teatrturdus.ru/account',
+    })
+    expect(mail.text).not.toMatch(/Деньгами|на карту|Банк/)
+    expect(mail.text).toContain('оплата сертификатом — на сертификат, бонусы — на бонусный счёт')
+    const text = mail.text.replace(/[\u00a0\u202f]/g, ' ')
+    expect(text).toContain('На сертификат: 1 200 ₽')
+    expect(text).toContain('Бонусами: 300 ₽')
+  })
+
+  it('approved claim without money to the card has no card line', () => {
+    const mail = refundClaimDecisionEmail({
+      claimNumber: 'В-000001',
+      orderNumber: 'TRD-ABCDEFGH',
+      ticketNumbers: ['TRD-ABCDEFGH-01'],
+      showTitle: 'Бесы',
+      decision: 'APPROVED',
+      percent: 100,
+      cashKopecks: 0,
+      bonusKopecks: 0,
+      certificateKopecks: 150_000,
+      comment: null,
+      accountUrl: 'https://teatrturdus.ru/account',
+    })
+    expect(mail.text).not.toMatch(/На карту|на карту/)
+    expect(mail.text).toContain('оплата сертификатом — на сертификат')
+    const withCash = refundClaimDecisionEmail({
+      claimNumber: 'В-000002',
+      orderNumber: 'TRD-ABCDEFGH',
+      ticketNumbers: ['TRD-ABCDEFGH-01'],
+      showTitle: 'Бесы',
+      decision: 'APPROVED',
+      percent: 100,
+      cashKopecks: 150_000,
+      bonusKopecks: 0,
+      comment: null,
+      accountUrl: 'https://teatrturdus.ru/account',
+    })
+    expect(withCash.text).toContain('На карту')
   })
 
   it('needs-review email explains the reason', () => {
