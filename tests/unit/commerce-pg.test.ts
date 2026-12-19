@@ -324,7 +324,7 @@ describe.skipIf(!url)('commerce on PostgreSQL', () => {
       'commerce_orders_cash_formula',
     )
     await rejects(
-      sql`INSERT INTO commerce_tickets SELECT gen_random_uuid(), number || '-dup', order_id, order_item_id, performance_id, ticket_type_id, seat_id, md5(random()::text), token_version, status, price_kopecks, bonus_kopecks, cash_kopecks, fee_kopecks, issued_at, refunded_at FROM commerce_tickets WHERE seat_id = 'r5-s7'`,
+      sql`INSERT INTO commerce_tickets (id, number, order_id, order_item_id, performance_id, ticket_type_id, seat_id, token_hash, token_version, status, price_kopecks, bonus_kopecks, certificate_kopecks, cash_kopecks, fee_kopecks, issued_at, refunded_at) SELECT gen_random_uuid(), number || '-dup', order_id, order_item_id, performance_id, ticket_type_id, seat_id, md5(random()::text), token_version, status, price_kopecks, bonus_kopecks, certificate_kopecks, cash_kopecks, fee_kopecks, issued_at, refunded_at FROM commerce_tickets WHERE seat_id = 'r5-s7'`,
       'commerce_tickets_seat_live_uq',
     )
     await rejects(

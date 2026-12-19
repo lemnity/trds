@@ -24,6 +24,7 @@ type Refund = {
   kind: 'customer' | 'staff'
   cashKopecks: number
   bonusKopecks: number
+  certificateKopecks?: number
   feeKopecks: number
   bonusReversalKopecks: number
   ticketNumbers: string[]
@@ -53,6 +54,7 @@ type OrderInfo = {
     status: string
     grossKopecks: number
     bonusKopecks: number
+    certificateKopecks?: number
     feeKopecks: number
     cashKopecks: number
     paidAt: string | null
@@ -373,6 +375,8 @@ function RefundsPanelView({
               Заказ <b>{info.order.number}</b> · {info.order.status}
               {info.order.guest ? ' · гость' : ''} · оплачено деньгами{' '}
               {formatRub(info.order.cashKopecks)}
+              {(info.order.certificateKopecks ?? 0) > 0 &&
+                `, сертификатом ${formatRub(info.order.certificateKopecks ?? 0)}`}
               {info.order.bonusKopecks > 0 && `, бонусами ${formatRub(info.order.bonusKopecks)}`}
               {info.order.reviewReason && ` · причина проверки: ${info.order.reviewReason}`}
             </p>
@@ -504,6 +508,12 @@ function RefundsPanelView({
                   </td>
                   <td>
                     {formatRub(r.cashKopecks)}
+                    {(r.certificateKopecks ?? 0) > 0 && (
+                      <>
+                        <br />
+                        <small>на сертификат {formatRub(r.certificateKopecks ?? 0)}</small>
+                      </>
+                    )}
                     {r.bonusKopecks > 0 && (
                       <>
                         <br />

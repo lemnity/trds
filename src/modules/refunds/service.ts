@@ -57,6 +57,14 @@ export const MAX_UNKNOWN_ATTEMPTS = 8
 /** Сколько ждать возврат «в обработке» у банка, прежде чем отдать человеку. */
 export const PENDING_REVIEW_AFTER_MS = 72 * 60 * 60_000
 const RECONCILE_BATCH = 100
+/**
+ * Сколько после успешного возврата сверка повторяет зачисление доли сертификата, если вернулось
+ * меньше нужного (оплата сертификатом по заказу могла появиться позже — поздняя оплата). Потом
+ * шаг закрывается с пометкой для ручного разбора, чтобы не крутиться вечно.
+ */
+export const CERTIFICATE_SHORTFALL_RETRY_MS = 24 * 60 * 60_000
+/** `last_error` успешного возврата: доля сертификата вернулась не целиком — ручной разбор. */
+export const CERTIFICATE_SHORTFALL = 'certificate_shortfall'
 const RECENT_LIMIT = 50
 const CLIENT_KEY = /^[A-Za-z0-9-]{16,100}$/
 const MAX_TICKETS = 20
@@ -80,6 +88,8 @@ export type RefundSummary = {
   kind: RefundRow['kind']
   cashKopecks: number
   bonusKopecks: number
+  /** Вернётся на остаток подарочного сертификата. */
+  certificateKopecks: number
   feeKopecks: number
   bonusReversalKopecks: number
   ticketNumbers: string[]
@@ -141,7 +151,7 @@ type Deps = {
   store: CommerceStore
   /** null — банк не подключён: деньги вернуть нельзя, возврат не создаётся. */
   provider: PaymentProvider | null
-  wallet: Pick<WalletService, 'compensateRefund' | 'unqualifyReferral'>
+  wallet: Pick<WalletService, 'compensateRefund' | 'unqualifyReferral' | 'refundCertificateSpend'>
   /** Начало показа для старых позиций без снимка (источник афиши). */
   performanceStart?: (performanceId: string) => Promise<Date | null>
   log: Logger
@@ -211,6 +221,7 @@ export function createRefundService({
       kind: refund.kind,
       cashKopecks: refund.cashKopecks,
       bonusKopecks: refund.bonusKopecks,
+      certificateKopecks: refund.certificateKopecks,
       feeKopecks: refund.feeKopecks,
       bonusReversalKopecks: refund.bonusReversalKopecks,
       ticketNumbers: numbers,
@@ -360,6 +371,7 @@ export function createRefundService({
               shares: [],
               cashKopecks: order.cashKopecks,
               bonusKopecks: order.bonusKopecks,
+              certificateKopecks: order.certificateKopecks,
               feeKopecks: order.feeKopecks,
             }
           : refundAmounts(chosen, { includeFee: input.includeFee, percent: input.percent })
@@ -373,6 +385,7 @@ export function createRefundService({
           kind: actor.kind,
           cashKopecks: amounts.cashKopecks,
           bonusKopecks: amounts.bonusKopecks,
+          certificateKopecks: amounts.certificateKopecks,
           feeKopecks: amounts.feeKopecks,
           bonusReversalKopecks: 0,
           idempotencyKey: key,
@@ -414,7 +427,7 @@ export function createRefundService({
             action: 'refund.requested',
             entityId: refund.id,
             reason: input.reason,
-            result: `REQUESTED order=${order.number} tickets=${ids.length} cash=${amounts.cashKopecks} bonus=${amounts.bonusKopecks} fee=${amounts.feeKopecks}`,
+            result: `REQUESTED order=${order.number} tickets=${ids.length} cash=${amounts.cashKopecks} bonus=${amounts.bonusKopecks} certificate=${amounts.certificateKopecks} fee=${amounts.feeKopecks}`,
           },
           at,
           input.correlationId,
@@ -697,7 +710,7 @@ export function createRefundService({
     const order = await store.order(refund.orderId)
     if (!order) throw new Error('refund without order')
     if (refund.cashKopecks === 0) {
-      // Денег к возврату нет (всё оплачено бонусами) — банк не нужен.
+      // Денег к возврату нет (всё оплачено бонусами и сертификатом) — банк не нужен.
       const done = await succeed(refund.id, null, actor)
       if (done?.status === 'SUCCEEDED') await settleBonuses(refund.id)
       return done ?? refund
@@ -766,6 +779,7 @@ export function createRefundService({
     const at = now()
     let note = 'guest'
     let reversal = 0
+    let certificateRetry = false
     if (order.customerId) {
       const [tickets, shares] = await Promise.all([
         store.tickets(order.id),
@@ -786,6 +800,35 @@ export function createRefundService({
       note = `returned=${result.returnedKopecks} reversed=${result.reversedKopecks} covered=${result.coveredKopecks} debt=${result.debtKopecks}${result.accrualMissing ? ' accrual=none' : ''}`
       if (result.returnedKopecks < refund.bonusKopecks && !result.duplicate)
         log.alert(ALERTS.paymentReview, { refundId, reason: 'REFUND_BONUS_SHORTFALL' })
+      // Оплаченное сертификатом возвращается на остаток тех же сертификатов (даже если кабинет
+      // уже удалён и сертификат отвязан: остаток принадлежит коду сертификата).
+      if (refund.certificateKopecks > 0) {
+        const cert = await wallet.refundCertificateSpend(
+          { orderId: order.id, refundId: refund.id, kopecks: refund.certificateKopecks },
+          at,
+        )
+        note += ` certificate=${cert.totalReturnedKopecks}`
+        // Вернулось меньше доли сертификата (оплаты сертификатом по заказу не нашлось целиком,
+        // например поздняя оплата ещё не списала сертификат) — шаг не закрываем: сверка повторит
+        // его (повтор досчитает недостающее, лишнего не даст). Сигнал — один раз (пометка
+        // `last_error`); через CERTIFICATE_SHORTFALL_RETRY_MS шаг закрывается с пометкой для
+        // ручного разбора. Деньги зрителя не теряются молча.
+        const short = refund.certificateKopecks - cert.totalReturnedKopecks
+        if (short > 0) {
+          note += ` certificate_short=${short}`
+          const since = (refund.completedAt ?? refund.updatedAt).getTime()
+          certificateRetry = at.getTime() - since < CERTIFICATE_SHORTFALL_RETRY_MS
+          if (refund.lastError !== CERTIFICATE_SHORTFALL || !certificateRetry)
+            log.alert(ALERTS.paymentReview, {
+              refundId,
+              reason: 'REFUND_CERTIFICATE_SHORTFALL',
+              expectedKopecks: refund.certificateKopecks,
+              returnedKopecks: cert.totalReturnedKopecks,
+              retry: certificateRetry,
+            })
+          else log.warn('refund.certificate_shortfall_retry', { refundId, short })
+        }
+      }
       // T-062: покупка друга возвращена целиком — он больше не засчитан (если нет другой
       // действующей покупки и награда за его тройку не выдана; выданную не отбираем).
       if (order.status === 'REFUNDED') {
@@ -797,6 +840,13 @@ export function createRefundService({
         if (referral.unqualified) log.info('wallet.referral_unqualified', { orderId: order.id })
       }
     }
+    if (certificateRetry)
+      return run(async (tx) => {
+        const r = await tx.lockRefund(refund.id)
+        if (!r || r.bonusSettledAt || r.lastError === CERTIFICATE_SHORTFALL) return r
+        await tx.updateRefund(r.id, 'SUCCEEDED', { lastError: CERTIFICATE_SHORTFALL }, at)
+        return { ...r, lastError: CERTIFICATE_SHORTFALL }
+      })
     return run(async (tx) => {
       const r = await tx.lockRefund(refund.id)
       if (!r || r.bonusSettledAt) return r
@@ -888,6 +938,7 @@ export function createRefundService({
       amounts: {
         cashKopecks: amounts.cashKopecks,
         bonusKopecks: amounts.bonusKopecks,
+        certificateKopecks: amounts.certificateKopecks,
         feeKopecks: amounts.feeKopecks,
       },
       feeKeptKopecks: rules.refundServiceFee ? 0 : chosen.reduce((n, t) => n + t.feeKopecks, 0),
@@ -1074,6 +1125,7 @@ export function createRefundService({
         status: order.status,
         grossKopecks: order.grossKopecks,
         bonusKopecks: order.bonusKopecks,
+        certificateKopecks: order.certificateKopecks,
         feeKopecks: order.feeKopecks,
         cashKopecks: order.cashKopecks,
         paidAt: order.paidAt,
@@ -1085,6 +1137,7 @@ export function createRefundService({
         status: t.status,
         cashKopecks: t.cashKopecks,
         bonusKopecks: t.bonusKopecks,
+        certificateKopecks: t.certificateKopecks,
         feeKopecks: t.feeKopecks,
       })),
       refunds: await Promise.all(refunds.map((r) => summarize(r, order))),

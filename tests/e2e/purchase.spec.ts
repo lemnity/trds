@@ -1,6 +1,11 @@
 import { formatRub } from '../../src/lib/money'
-import { closeDb, openDb, rows, sql } from './support/db'
-import { PERF_MAIN, SHOW_TITLE, TICKET_PRICE_KOPECKS } from './support/env'
+import { closeDb, openDb, rows, sql, withDb } from './support/db'
+import {
+  FEE_PER_TICKET_KOPECKS as FEE_PER_TICKET,
+  PERF_MAIN,
+  SHOW_TITLE,
+  TICKET_PRICE_KOPECKS,
+} from './support/env'
 import {
   apiHeaders,
   expect,
@@ -16,22 +21,25 @@ import {
  * страница результата берёт статус с сервера → «Мои билеты» с QR → возврат из кабинета.
  */
 
-const FEE_PER_TICKET = 20_000 // сервисный сбор-заглушка, src/modules/checkout/fees.ts
-
 test.describe.configure({ mode: 'serial' })
 
 test('покупка с бонусами, QR в кабинете и возврат', async ({ page }) => {
   const email = uniqueEmail('buyer')
   await signUpViaApi(page, email, 'Анна Покупатель')
 
-  // Бонусный баланс — сертификатом (номинал зачисляется на бонусный счёт, PRD §5.8).
-  const certificate = await readCertificate('purchase')
-  const activated = await page.request.post('/api/loyalty/certificates/activate', {
-    headers: apiHeaders(),
-    data: { code: certificate.code },
-  })
-  expect(activated.status(), await activated.text()).toBe(200)
-  const balance = certificate.amountKopecks
+  // Бонусный баланс — корректировкой в журнале (лот `manual`). Сертификат бонусы больше не
+  // пополняет: это отдельный счёт (пункт 13 аудита, tests/e2e/certificate.spec.ts).
+  const balance = 100_000
+  await withDb((db) =>
+    rows(
+      db,
+      sql`insert into wallet_ledger (id, customer_id, kind, amount_kopecks, lot_remaining_kopecks,
+            expires_at, source_ref, idempotency_key, created_at)
+          select gen_random_uuid(), id, 'manual', ${balance}, ${balance}, now() + interval '365 days',
+            'e2e', 'manual:e2e:' || id, now()
+          from accounts_customers where email = ${email}`,
+    ),
+  )
 
   // Главная → спектакль.
   await page.goto('/')
@@ -48,7 +56,9 @@ test('покупка с бонусами, QR в кабинете и возвра
   await page.getByRole('button', { name: 'Добавить билет: Входной билет' }).click()
   const bar = page.getByRole('status').filter({ hasText: 'Оформить заказ' })
   await expect(bar).toContainText('2 билета')
-  await expect(bar).toContainText(formatRub(2 * TICKET_PRICE_KOPECKS))
+  // Сбор виден до оформления: в сумме выбора и отдельной подписью (ЗоЗПП ст. 10).
+  await expect(bar).toContainText(formatRub(2 * (TICKET_PRICE_KOPECKS + FEE_PER_TICKET)))
+  await expect(bar).toContainText(`в том числе сервисный сбор ${formatRub(2 * FEE_PER_TICKET)}`)
   await page.getByRole('link', { name: 'Оформить заказ' }).click()
   await expect(page).toHaveURL(new RegExp(`/checkout/${PERF_MAIN}\\?tickets=standard(:|%3A)2`))
 

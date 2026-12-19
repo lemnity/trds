@@ -81,11 +81,13 @@ export function ticketNotificationHandlers({
       return {
         number: t.number,
         showTitle: info?.showTitle ?? null,
+        ageLimit: info?.ageLimit ?? null,
         when: info ? formatShowTime(info.startsAt) : null,
         venue: info?.venue ?? null,
         category: t.categoryTitle,
         seat: seatLabel(t.seatId),
         priceKopecks: t.priceKopecks,
+        feeKopecks: t.feeKopecks,
         qrPng: qrPng(tickets.tokenOf(t), 6),
         qrLink: tickets.qrLink(siteUrl, t),
       }
@@ -98,6 +100,7 @@ export function ticketNotificationHandlers({
         amounts: {
           grossKopecks: notice.grossKopecks,
           bonusKopecks: notice.bonusKopecks,
+          certificateKopecks: notice.certificateKopecks,
           feeKopecks: notice.feeKopecks,
           cashKopecks: notice.cashKopecks,
         },
@@ -117,6 +120,7 @@ export function ticketNotificationHandlers({
         ticketNumbers: refund.ticketNumbers,
         cashKopecks: refund.cashKopecks,
         bonusKopecks: refund.bonusKopecks,
+        certificateKopecks: refund.certificateKopecks,
         completed: refund.status === 'SUCCEEDED',
         accountUrl,
       }),

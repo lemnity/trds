@@ -1,5 +1,6 @@
 import type { Payload } from 'payload'
 
+import { resolveServiceFee, serviceFeeFromEnv } from '../checkout/fees'
 import { siteContentFromCms, type CmsContentDocs } from '../content/cms'
 import { demoSiteContent, type SiteContent } from '../content'
 import { showsDataFromCms, type CmsShowsDocs } from '../shows/cms'
@@ -103,11 +104,19 @@ export function createSiteData({
     }
   }
 
+  /**
+   * Афиша из CMS с сервисным сбором из настроек (запасной — SERVICE_FEE_PER_TICKET_RUB, иначе 0).
+   * Демо-набор и статическое превью — сбор из окружения, по умолчанию 0.
+   */
+  const fromDocs = (docs: CmsShowsDocs | null): ShowsData =>
+    docs
+      ? { ...showsDataFromCms(docs), serviceFeeKopecks: resolveServiceFee(docs.serviceFeeRub, env) }
+      : { ...demoShowsData, serviceFeeKopecks: serviceFeeFromEnv(env) }
+
   return {
     /** Афиша как в CMS (квоты без учёта продаж) — для оформления заказа, его проверяет acquire. */
     async loadShowsData(): Promise<ShowsData> {
-      const docs = await fromCms((r) => r.showsDocs())
-      return docs ? showsDataFromCms(docs) : demoShowsData
+      return fromDocs(await fromCms((r) => r.showsDocs()))
     },
     /**
      * Афиша для страниц: CMS + настоящие остатки. Демо-набор (превью, нет базы, пустая CMS)
@@ -115,7 +124,7 @@ export function createSiteData({
      */
     async loadSiteShows(): Promise<ShowsData> {
       const docs = await fromCms((r) => r.showsDocs())
-      return docs ? withStock(showsDataFromCms(docs)) : demoShowsData
+      return docs ? withStock(fromDocs(docs)) : fromDocs(null)
     },
     async loadSiteContent(): Promise<SiteContent> {
       const docs = await fromCms((r) => r.contentDocs())
@@ -146,7 +155,7 @@ export function payloadReaderFor(payload: Payload): CmsReader {
 
   return {
     async showsDocs() {
-      const [shows, venues, performances, ticketTypes, archive] = await Promise.all([
+      const [shows, venues, performances, ticketTypes, archive, settings] = await Promise.all([
         payload.find({ collection: 'shows', where: PUBLISHED, depth: 1, ...common }),
         payload.find({
           collection: 'venues',
@@ -170,6 +179,8 @@ export function payloadReaderFor(payload: Payload): CmsReader {
           sort: 'sortOrder',
           ...common,
         }),
+        // Сервисный сбор — часть цены на афише и в оформлении: читается вместе с показами.
+        payload.findGlobal({ slug: 'site-settings', depth: 0, overrideAccess: false }),
       ])
       return {
         shows: shows.docs,
@@ -177,6 +188,7 @@ export function payloadReaderFor(payload: Payload): CmsReader {
         performances: performances.docs,
         ticketTypes: ticketTypes.docs,
         archive: archive.docs,
+        serviceFeeRub: settings?.sales?.serviceFeeRub ?? null,
       }
     },
     async contentDocs() {

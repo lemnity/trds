@@ -21,6 +21,14 @@ export const PERF_LAST = 'three-poets-1103'
 export const LAST_CAPACITY = 3
 export const TICKET_TYPE = 'standard'
 export const TICKET_PRICE_KOPECKS = 100_000
+/**
+ * Сервисный сбор за билет в прогоне, ₽. На сайте по умолчанию сбора нет (0, театр не подтвердил);
+ * e2e задаёт его явно (SERVICE_FEE_PER_TICKET_RUB в global-setup), чтобы путь «сбор > 0» — показ
+ * до оформления, сумма с сервера, снимок в заказе — оставался проверенным. Свой сервер
+ * (E2E_BASE_URL) должен быть запущен с тем же значением.
+ */
+export const SERVICE_FEE_RUB = 200
+export const FEE_PER_TICKET_KOPECKS = SERVICE_FEE_RUB * 100
 
 /** Номинал сертификатов, которые выпускает global-setup (рубли) и их число. */
 export const CERTIFICATE_RUBLES = 500

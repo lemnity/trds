@@ -12,7 +12,8 @@ const siteOrigin = (req: NextRequest) =>
   (process.env.NEXT_PUBLIC_SITE_URL || req.nextUrl.origin).replace(/\/$/, '')
 
 /**
- * GET /api/loyalty/summary — баланс, сгорание, история, приглашения и сертификаты зрителя.
+ * GET /api/loyalty/summary — бонусы (баланс, сгорание, история), приглашения и отдельно —
+ * подарочные сертификаты зрителя (остаток, срок).
  * Ошибки — `{ code, message, correlationId }`: 401 unauthorized; 503 unavailable.
  */
 export const GET = guarded('loyalty.summary', async (req: NextRequest, ctx) => {
@@ -24,6 +25,8 @@ export const GET = guarded('loyalty.summary', async (req: NextRequest, ctx) => {
   const s = await wallet.summary(session.customer.id, new Date())
   return json({
     balanceKopecks: s.balanceKopecks,
+    // Сертификаты — отдельный счёт (предоплата), не бонусы.
+    certificateBalanceKopecks: s.certificateBalanceKopecks,
     expiring: s.expiring
       ? { amountKopecks: s.expiring.amountKopecks, earliest: s.expiring.earliest.toISOString() }
       : null,
@@ -44,8 +47,10 @@ export const GET = guarded('loyalty.summary', async (req: NextRequest, ctx) => {
       serial: c.serial,
       last4: c.last4,
       amountKopecks: c.amountKopecks,
+      remainingKopecks: c.remainingKopecks,
       activatedAt: c.activatedAt.toISOString(),
-      expiresAt: c.expiresAt.toISOString(),
+      expiresAt: c.usableUntil.toISOString(),
+      expired: c.expired,
     })),
   })
 })

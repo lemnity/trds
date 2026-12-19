@@ -77,7 +77,10 @@ export const getPersonPage = (data: ShowsData, slug: string, now: Date) => {
   const works: PersonWork[] = []
   for (const show of publishedShows(data)) {
     const next = data.performances
-      .filter((p) => p.showSlug === show.slug && Date.parse(p.startsAt) > now.getTime())
+      // Отменённый показ — не «ближайший».
+      .filter(
+        (p) => p.showSlug === show.slug && !p.cancelled && Date.parse(p.startsAt) > now.getTime(),
+      )
       .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))[0]
     for (const credit of show.credits)
       for (const entry of credit.entries)
@@ -175,7 +178,10 @@ export const getPersonProfile = (data: ShowsData, slug: string, now: Date) => {
     if (!roles.length) continue
     addFields(lines)
     const next = data.performances
-      .filter((p) => p.showSlug === show.slug && Date.parse(p.startsAt) > now.getTime())
+      // Отменённый показ — не «ближайший».
+      .filter(
+        (p) => p.showSlug === show.slug && !p.cancelled && Date.parse(p.startsAt) > now.getTime(),
+      )
       .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))[0]
     shows.push({
       slug: show.slug,
@@ -223,7 +229,7 @@ export const getPersonProfile = (data: ShowsData, slug: string, now: Date) => {
 
   const current = new Set(shows.map((s) => s.slug))
   const upcoming = data.performances.filter(
-    (p) => current.has(p.showSlug) && Date.parse(p.startsAt) > now.getTime(),
+    (p) => current.has(p.showSlug) && !p.cancelled && Date.parse(p.startsAt) > now.getTime(),
   ).length
   return {
     person,

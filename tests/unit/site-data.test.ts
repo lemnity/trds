@@ -183,7 +183,7 @@ describe('content source selection', () => {
   it('demo path never touches Payload', async () => {
     const load = vi.fn()
     const site = createSiteData({ reader: load, env: { PAGES_EXPORT: '1', ...DB } })
-    expect(await site.loadShowsData()).toBe(demoShowsData)
+    expect(await site.loadShowsData()).toEqual({ ...demoShowsData, serviceFeeKopecks: 0 })
     expect(await site.loadSiteContent()).toBe(demoSiteContent)
     expect(load).not.toHaveBeenCalled()
   })
@@ -254,6 +254,43 @@ describe('CMS read model (mocked Payload)', () => {
   })
 })
 
+// ЗоЗПП ст. 10: сервисный сбор — настройка театра, видна с афиши; по умолчанию сбора нет.
+describe('service fee setting', () => {
+  const withFee = (serviceFeeRub: number | null, env: Record<string, string> = {}) =>
+    createSiteData({
+      reader: async () => reader({ showsDocs: async () => ({ ...showsDocs(), serviceFeeRub }) }),
+      env: { ...DB, ...env },
+      logger: quiet,
+      now: () => NOW,
+    })
+
+  it('takes the fee from CMS settings and puts it on every performance view', async () => {
+    const data = await withFee(150).loadSiteShows()
+    expect(data.serviceFeeKopecks).toBe(15_000)
+    const views = listUpcoming(data, NOW)
+    expect(views.length).toBeGreaterThan(0)
+    for (const v of views) expect(v.serviceFeeKopecks).toBe(15_000)
+  })
+
+  it('no fee by default; an empty CMS field falls back to SERVICE_FEE_PER_TICKET_RUB', async () => {
+    expect((await withFee(null).loadShowsData()).serviceFeeKopecks).toBe(0)
+    const fallback = withFee(null, { SERVICE_FEE_PER_TICKET_RUB: '200' })
+    expect((await fallback.loadShowsData()).serviceFeeKopecks).toBe(20_000)
+    // 0 в CMS — театр решил, что сбора нет: окружение не подставляется.
+    const none = withFee(0, { SERVICE_FEE_PER_TICKET_RUB: '200' })
+    expect((await none.loadShowsData()).serviceFeeKopecks).toBe(0)
+    for (const v of listUpcoming(await none.loadSiteShows(), NOW))
+      expect(v.serviceFeeKopecks).toBe(0)
+  })
+
+  it('the static preview builds with the default (no fee) and never reads Payload', async () => {
+    const load = vi.fn()
+    const site = createSiteData({ reader: load, env: { PAGES_EXPORT: '1' } })
+    expect((await site.loadSiteShows()).serviceFeeKopecks).toBe(0)
+    expect(load).not.toHaveBeenCalled()
+  })
+})
+
 // T-042/T-033: страницы показывают остаток ядра продаж; оформление — квоты CMS (решает acquire).
 describe('real availability (stock overlay)', () => {
   const soldOut: StockReader = async (ids) =>
@@ -300,14 +337,14 @@ describe('real availability (stock overlay)', () => {
       stock,
       env: { ...DB, PAGES_EXPORT: '1' },
     })
-    expect(await demo.loadSiteShows()).toBe(demoShowsData)
+    expect(await demo.loadSiteShows()).toEqual({ ...demoShowsData, serviceFeeKopecks: 0 })
     const empty = createSiteData({
       reader: async () => reader({ countAllShows: async () => 0 }),
       stock,
       env: DB,
       logger: quiet,
     })
-    expect(await empty.loadSiteShows()).toBe(demoShowsData)
+    expect(await empty.loadSiteShows()).toEqual({ ...demoShowsData, serviceFeeKopecks: 0 })
     expect(stock).not.toHaveBeenCalled()
   })
 
@@ -336,7 +373,7 @@ describe('fallback rules', () => {
       env: DB,
       logger: { warn },
     })
-    expect(await empty.loadShowsData()).toBe(demoShowsData)
+    expect(await empty.loadShowsData()).toEqual({ ...demoShowsData, serviceFeeKopecks: 0 })
     const down = createSiteData({
       reader: async () => {
         throw new Error('ECONNREFUSED')
@@ -393,5 +430,17 @@ describe('Payload reader', () => {
         expect(call.where, String(call.collection)).toEqual({ _status: { equals: 'published' } })
     }
     expect(calls).toHaveLength(11)
+  })
+
+  it('reads the service fee from site settings together with the shows', async () => {
+    const fake = {
+      find: async () => ({ docs: [] }),
+      findGlobal: async (args: Record<string, unknown>) => {
+        expect(args).toMatchObject({ slug: 'site-settings', overrideAccess: false })
+        return { sales: { serviceFeeRub: 250 } }
+      },
+      count: async () => ({ totalDocs: 0 }),
+    }
+    expect((await payloadReaderFor(fake as never).showsDocs()).serviceFeeRub).toBe(250)
   })
 })

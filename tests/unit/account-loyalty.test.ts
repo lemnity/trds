@@ -24,7 +24,7 @@ import {
   rulesLine,
 } from '../../src/components/account/loyalty-view'
 import {
-  LOYALTY_RULES,
+  CERTIFICATE_RULES,
   generateCertificateCode,
   referralRemainingText,
 } from '../../src/modules/loyalty'
@@ -108,7 +108,7 @@ describe('certificate input', () => {
     expect(activationErrorText(503, 'unavailable')).toBe(CERTIFICATE_ERRORS.unavailable)
     expect(activationErrorText(0)).toBe(CERTIFICATE_ERRORS.unavailable)
     expect(plain(activationSuccessText(100_000, '2027-10-25T09:00:00Z'))).toBe(
-      'На баланс зачислено 1 000 ₽ · действуют до 25.10.2027',
+      'Сертификат активирован: 1 000 ₽ можно потратить на билеты до 25.10.2027',
     )
   })
 })
@@ -146,15 +146,17 @@ describe('demo loyalty store', () => {
     expect(first.ok).toBe(true)
     if (!first.ok) return
     expect(first.amountKopecks).toBe(DEMO_CERTIFICATE_KOPECKS)
-    expect(first.state.balanceKopecks).toBe(start.balanceKopecks + DEMO_CERTIFICATE_KOPECKS)
-    expect(first.state.history[0]?.kind).toBe('certificate')
+    // Сертификат — отдельный счёт: бонусы и их история не меняются.
+    expect(first.state.balanceKopecks).toBe(start.balanceKopecks)
+    expect(first.state.certificateBalanceKopecks).toBe(DEMO_CERTIFICATE_KOPECKS)
+    expect(first.state.history).toEqual(start.history)
     expect(first.state.certificates[0]).toMatchObject({
       serial: 'С-000001',
       last4: code.slice(-4),
       amountKopecks: DEMO_CERTIFICATE_KOPECKS,
     })
     expect(new Date(first.expiresAt).getTime() - now.getTime()).toBe(
-      LOYALTY_RULES.bonusLifetimeDays * 86_400_000,
+      CERTIFICATE_RULES.lifetimeDays * 86_400_000,
     )
     expect(activateDemoCertificate(first.state, code, now)).toEqual({
       ok: false,

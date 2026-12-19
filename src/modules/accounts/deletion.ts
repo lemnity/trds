@@ -6,6 +6,9 @@ import type { NodePgDatabase } from '@payloadcms/db-postgres/drizzle/node-postgr
 import { customers, identities, sessions } from '@/db/schema/accounts'
 import { commerceAuditLog } from '@/db/schema/commerce'
 
+import { pgWalletTx } from '../wallet/pgStore'
+import { detachCertificatesInTx } from '../wallet/service'
+
 /**
  * Удаление кабинета по просьбе покупателя (152-ФЗ ст. 21 ч. 5 — отзыв согласия: данные
  * уничтожаются не позже 30 дней с запроса). Покупатель нажимает «Удалить кабинет» — все сессии
@@ -16,6 +19,11 @@ import { commerceAuditLog } from '@/db/schema/commerce'
  * Удаление — обезличивание, а не стирание строки: на покупателя ссылаются заказы, заявки
  * на возврат и бонусный счёт. Почта и имя заменяются, пароль, сессии и привязки входа удаляются.
  * Заказы хранят почту покупки сами — их требуют учёт и закон о защите прав потребителей.
+ *
+ * Бонусы при удалении сгорают (остаются на обезличенном счёте, им никто не может воспользоваться).
+ * Подарочные сертификаты — нет: это деньги покупателя (пункт 13 аудита). Сертификат с остатком
+ * отвязывается от кабинета в той же транзакции и остаётся за своим кодом без ПД — владелец может
+ * активировать его на новый кабинет до конца срока (`detachCertificatesInTx`).
  */
 
 /** Сколько дней после запроса покупатель может восстановить кабинет. */
@@ -150,7 +158,15 @@ type MemoryCustomer = {
 }
 
 /** Для тестов: покупатели в памяти. */
-export function memoryDeletionStore(initial: MemoryCustomer[]) {
+export function memoryDeletionStore(
+  initial: MemoryCustomer[],
+  {
+    detachCertificates,
+  }: {
+    /** Отвязать сертификаты (в тестах — кошелёк в памяти); в pg — та же транзакция. */
+    detachCertificates?: (customerId: string, at: Date) => Promise<unknown>
+  } = {},
+) {
   const rows = new Map(
     initial.map((c) => [c.id, { deletionRequestedAt: null, deletedAt: null, ...c }]),
   )
@@ -192,6 +208,7 @@ export function memoryDeletionStore(initial: MemoryCustomer[]) {
       const c = rows.get(id)
       if (!c || c.deletedAt || !c.deletionRequestedAt || !(c.deletionRequestedAt < before))
         return false
+      await detachCertificates?.(id, at)
       Object.assign(c, {
         email: anonymizedEmail(id),
         name: null,
@@ -276,6 +293,8 @@ export function pgDeletionStore(db: Db): DeletionStore {
         if (done.length === 0) return false
         await tx.delete(identities).where(eq(identities.customerId, id))
         await tx.delete(sessions).where(eq(sessions.customerId, id))
+        // Остаток сертификатов не обнуляется: сертификаты отвязываются и остаются за кодом.
+        await detachCertificatesInTx(pgWalletTx(tx as unknown as Db), id, at)
         if (audit)
           await tx.insert(commerceAuditLog).values({
             id: randomUUID(),

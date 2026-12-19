@@ -204,6 +204,13 @@ export const performanceFromCms = (
     ...(doc.salesStartAt && { salesStartsAt: toTheatreIso(doc.salesStartAt) }),
     ...(doc.salesEndAt && { salesEndsAt: toTheatreIso(doc.salesEndAt) }),
     ...(widgetUrl && { widgetUrl }),
+    ...(doc.cancellation?.status === 'cancelled' && {
+      cancelled: {
+        at: doc.cancellation.cancelledAt ? toTheatreIso(doc.cancellation.cancelledAt) : null,
+        reason: doc.cancellation.reason?.trim() || 'Показ отменён театром',
+        note: doc.cancellation.publicNote?.trim() || null,
+      },
+    }),
   }
 }
 
@@ -225,6 +232,11 @@ export type CmsShowsDocs = {
   performances: CmsPerformance[]
   ticketTypes: CmsTicketType[]
   archive: CmsArchive[]
+  /**
+   * «Настройки сайта» → «Сервисный сбор за билет, ₽» (как в CMS, без проверки). Сбор итогом
+   * считает `@/modules/site-data` (`resolveServiceFee`: CMS → окружение → 0).
+   */
+  serviceFeeRub?: number | null
 }
 
 const performanceId = (t: CmsTicketType) =>

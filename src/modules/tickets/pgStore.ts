@@ -36,6 +36,7 @@ const ticketColumns = {
   startsAtSnapshot: commerceOrderItems.startsAtSnapshot,
   venueTitleSnapshot: commerceOrderItems.venueTitleSnapshot,
   venueAddressSnapshot: commerceOrderItems.venueAddressSnapshot,
+  ageLimitSnapshot: commerceOrderItems.ageLimitSnapshot,
   status: commerceTickets.status,
   tokenVersion: commerceTickets.tokenVersion,
   priceKopecks: commerceTickets.priceKopecks,
@@ -58,6 +59,7 @@ const itemColumns = {
   startsAtSnapshot: commerceOrderItems.startsAtSnapshot,
   venueTitleSnapshot: commerceOrderItems.venueTitleSnapshot,
   venueAddressSnapshot: commerceOrderItems.venueAddressSnapshot,
+  ageLimitSnapshot: commerceOrderItems.ageLimitSnapshot,
   unitPriceKopecks: commerceOrderItems.unitPriceKopecks,
   quantity: commerceOrderItems.quantity,
   lineGrossKopecks: commerceOrderItems.lineGrossKopecks,
@@ -82,6 +84,7 @@ export function pgTicketsStore(db: Db): TicketsStore {
         startsAtSnapshot,
         venueTitleSnapshot,
         venueAddressSnapshot,
+        ageLimitSnapshot,
         ...t
       }) => ({
         ...(t as Omit<TicketRecord, 'snapshot'>),
@@ -91,6 +94,7 @@ export function pgTicketsStore(db: Db): TicketsStore {
           startsAtSnapshot,
           venueTitleSnapshot,
           venueAddressSnapshot,
+          ageLimitSnapshot,
         }),
       }),
     )
@@ -111,6 +115,7 @@ export function pgTicketsStore(db: Db): TicketsStore {
       startsAtSnapshot,
       venueTitleSnapshot,
       venueAddressSnapshot,
+      ageLimitSnapshot,
       ...item
     } of rows) {
       const list = map.get(orderId) ?? []
@@ -122,6 +127,7 @@ export function pgTicketsStore(db: Db): TicketsStore {
           startsAtSnapshot,
           venueTitleSnapshot,
           venueAddressSnapshot,
+          ageLimitSnapshot,
         }),
       })
       map.set(orderId, list)
@@ -136,6 +142,7 @@ export function pgTicketsStore(db: Db): TicketsStore {
     status: commerceOrders.status,
     grossKopecks: commerceOrders.grossKopecks,
     bonusKopecks: commerceOrders.bonusKopecks,
+    certificateKopecks: commerceOrders.certificateKopecks,
     feeKopecks: commerceOrders.feeKopecks,
     cashKopecks: commerceOrders.cashKopecks,
     reviewReason: commerceOrders.reviewReason,
@@ -191,6 +198,7 @@ export function pgTicketsStore(db: Db): TicketsStore {
           status: commerceRefunds.status,
           cashKopecks: commerceRefunds.cashKopecks,
           bonusKopecks: commerceRefunds.bonusKopecks,
+          certificateKopecks: commerceRefunds.certificateKopecks,
           feeKopecks: commerceRefunds.feeKopecks,
           orderId: commerceOrders.id,
           orderNumber: commerceOrders.number,

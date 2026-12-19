@@ -1,0 +1,604 @@
+import { createHash, randomUUID } from 'node:crypto'
+
+import { errorInfo, type Logger } from '@/lib/log'
+import type { RefundService } from '@/modules/refunds/service'
+
+import type {
+  CancellationOrderRow,
+  CancellationOrderStatus,
+  CancellationRow,
+  CancellationStore,
+  PerformanceTicket,
+} from './store'
+
+/**
+ * Отмена показа театром и массовый возврат (ст. 52.1 Закона о культуре: при отмене или замене
+ * мероприятия зрителю возвращается 100 % стоимости билета; сервисный сбор — тоже, это убыток по
+ * вине организатора). Деньги двигает только сервис возвратов (`@/modules/refunds`) — тот же
+ * банк, та же идемпотентность и то же возмещение бонусов/сертификатов, что у ручного возврата.
+ *
+ *   1. `cancel` (админка, только администратор театра): строка отмены + аудит; сразу же список
+ *      заказов с действующими билетами показа (прогресс виден в админке).
+ *   2. `run` (worker, `performances.cancellation`): для каждого заказа — возврат 100 % номинала
+ *      и сбора по билетам этого показа с ключом `cancel-<hash(показ, заказ)>-<раунд>` от имени
+ *      отменившего сотрудника. Повтор (рестарт worker, второй worker) находит тот же возврат по
+ *      ключу — деньги второй раз не уходят. Сбой одного заказа не мешает остальным.
+ *   3. Письмо зрителю (outbox `performance.cancelled`, одно на заказ) — как только возврат открыт.
+ *   4. Итог: возврат выполнен — DONE; банк отказал — ERROR (сотрудник жмёт «Повторить» — новый
+ *      раунд и новый ключ); ручной разбор — REVIEW (решается в разделе «Возвраты»).
+ *
+ * Обмен на другой показ театр ещё не выбрал — его здесь нет. Если театр решит предлагать обмен,
+ * место для него — шаг 2: вместо возврата заказ ждал бы выбора зрителя (новый статус строки,
+ * срок выбора) и письмо с двумя вариантами (`performanceCancelledEmail`).
+ */
+
+export const CANCELLATION_EVENT_KIND = 'performance.cancelled'
+/** Сколько раз автоматически повторять заказ с ошибкой, прежде чем ждать сотрудника. */
+export const MAX_ORDER_ATTEMPTS = 6
+/**
+ * Сколько после завершения ещё проверять поздние оплаты броней, сделанных до отмены: 30 дней —
+ * с запасом на поздние уведомления и ручную сверку платежей банком.
+ */
+export const LATE_PAYMENT_WINDOW_MS = 30 * 24 * 60 * 60_000
+/** Пауза, если по билетам уже идёт чужой возврат (зритель вернул сам): дождаться его итога. */
+export const IN_PROGRESS_WAIT_MS = 5 * 60_000
+const REASON_MIN = 3
+const REASON_MAX = 300
+const NOTE_MAX = 2000
+const ACTIVE_LIMIT = 50
+const ORDERS_PER_RUN = 200
+
+/** Пауза перед повтором заказа с ошибкой: 2, 4, 8… минут, не больше часа. */
+export const orderRetryDelayMs = (attempts: number) =>
+  Math.min(60 * 60_000, 60_000 * 2 ** Math.max(1, attempts))
+
+/**
+ * Ключ возврата заказа в массовом возврате. Детерминирован: тот же показ, заказ и раунд — тот же
+ * возврат (`requestStaffRefund` вернёт его как дубль, банк не дёргается).
+ */
+export const cancellationClientKey = (performanceId: string, orderId: string, round: number) =>
+  `cancel-${createHash('sha256').update(`${performanceId}:${orderId}`).digest('hex').slice(0, 32)}-${round}`
+
+/**
+ * Ключ возврата в `commerce_refunds` для сотрудника — тот же, что строит `open()` сервиса
+ * возвратов (`refund:staff:<id>:<clientKey>`); формат сверяет тест восстановления после сбоя.
+ */
+export const refundKey = (staffId: string, clientKey: string) =>
+  `refund:staff:${staffId}:${clientKey}`
+
+export type CancellationStaff = { staffId: string; role: string }
+
+export type CancellationPreview = {
+  /** Заказы с действующими билетами показа, которые вернутся автоматически. */
+  orders: number
+  tickets: number
+  /** Деньги на карты: номинал (денежная часть) + сервисный сбор. */
+  cashKopecks: number
+  /** Потраченные бонусы — вернутся на бонусный счёт. */
+  bonusKopecks: number
+  /** Оплачено сертификатом — вернётся на остаток сертификата (деньгами не выдаётся). */
+  certificateKopecks: number
+  /** Сервисный сбор в составе `cashKopecks`. */
+  feeKopecks: number
+  /** Билеты, по которым уже идёт возврат (зритель вернул сам) — их итог дождёмся. */
+  inProgressTickets: number
+  /** Заказы не в оплаченном статусе (на проверке) — автоматически не вернутся. */
+  unrefundable: { orderNumber: string; orderStatus: string }[]
+}
+
+export type CancellationOrderView = {
+  orderNumber: string
+  status: CancellationOrderStatus
+  cashKopecks: number
+  bonusKopecks: number
+  certificateKopecks: number
+  feeKopecks: number
+  refundId: string | null
+  attempts: number
+  lastError: string | null
+  notified: boolean
+  updatedAt: Date
+}
+
+export type CancellationView = {
+  performanceId: string
+  status: CancellationRow['status']
+  showTitle: string
+  startsAt: Date
+  reason: string
+  publicNote: string | null
+  requestedBy: string
+  createdAt: Date
+  finishedAt: Date | null
+  totals: Record<CancellationOrderStatus, number> & {
+    orders: number
+    /** Возвращено (DONE) или в пути у банка (REFUNDING) — деньгами, с бонусами отдельно. */
+    cashKopecks: number
+    bonusKopecks: number
+    certificateKopecks: number
+  }
+  orders: CancellationOrderView[]
+}
+
+export type CancelInput = {
+  performanceId: string
+  showTitle: string
+  startsAt: Date
+  venueTitle: string | null
+  reason: string
+  publicNote: string | null
+  staff: CancellationStaff
+  correlationId?: string | null
+}
+
+export type CancelResult =
+  | { ok: true; duplicate: boolean; cancellation: CancellationRow }
+  | { ok: false; error: 'INVALID_REASON' | 'NOTE_TOO_LONG' }
+
+type Deps = {
+  store: CancellationStore
+  refunds: Pick<RefundService, 'requestStaffRefund' | 'refund'>
+  log: Logger
+  now?: () => Date
+}
+
+const LIVE_ORDER = ['PAID', 'PARTIALLY_REFUNDED']
+const FINAL: readonly CancellationOrderStatus[] = ['DONE', 'SKIPPED']
+
+const emptyTotals = (): Record<CancellationOrderStatus, number> => ({
+  PENDING: 0,
+  REFUNDING: 0,
+  DONE: 0,
+  SKIPPED: 0,
+  ERROR: 0,
+  REVIEW: 0,
+})
+
+export function createCancellationService({ store, refunds, log, now = () => new Date() }: Deps) {
+  const staffLabel = (staffId: string) => `staff:${staffId}`
+
+  const byOrder = (tickets: readonly PerformanceTicket[]) => {
+    const map = new Map<string, PerformanceTicket[]>()
+    for (const t of tickets) map.set(t.orderId, [...(map.get(t.orderId) ?? []), t])
+    return map
+  }
+
+  /** Сколько вернётся, если отменить сейчас (окно подтверждения в админке). */
+  async function preview(performanceId: string): Promise<CancellationPreview> {
+    const tickets = await store.performanceTickets(performanceId)
+    const result: CancellationPreview = {
+      orders: 0,
+      tickets: 0,
+      cashKopecks: 0,
+      bonusKopecks: 0,
+      certificateKopecks: 0,
+      feeKopecks: 0,
+      inProgressTickets: tickets.filter((t) => t.status === 'REFUND_PENDING').length,
+      unrefundable: [],
+    }
+    for (const list of byOrder(tickets).values()) {
+      const issued = list.filter((t) => t.status === 'ISSUED')
+      if (!issued.length) continue
+      const order = issued[0]!
+      if (!LIVE_ORDER.includes(order.orderStatus)) {
+        result.unrefundable.push({ orderNumber: order.orderNumber, orderStatus: order.orderStatus })
+        continue
+      }
+      result.orders++
+      result.tickets += issued.length
+      for (const t of issued) {
+        result.cashKopecks += t.cashKopecks + t.feeKopecks
+        result.bonusKopecks += t.bonusKopecks
+        result.certificateKopecks += t.certificateKopecks
+        result.feeKopecks += t.feeKopecks
+      }
+    }
+    return result
+  }
+
+  /** Добавить в возврат заказы с действующими билетами показа (повторно — только новые). */
+  async function enumerate(c: CancellationRow, at: Date, tickets?: PerformanceTicket[]) {
+    const list = tickets ?? (await store.performanceTickets(c.performanceId))
+    const orderIds = [...new Set(list.filter((t) => t.status === 'ISSUED').map((t) => t.orderId))]
+    return store.addOrders(
+      orderIds.map((orderId) => ({
+        performanceId: c.performanceId,
+        orderId,
+        status: 'PENDING',
+        round: 0,
+        refundId: null,
+        cashKopecks: 0,
+        bonusKopecks: 0,
+        certificateKopecks: 0,
+        feeKopecks: 0,
+        attempts: 0,
+        nextAttemptAt: at,
+        lastError: null,
+        notifiedAt: null,
+        createdAt: at,
+        updatedAt: at,
+      })),
+    )
+  }
+
+  /**
+   * Отменить показ (только администратор театра — проверяет вызывающий). Повтор — та же отмена
+   * (`duplicate`), новые причина и текст не перезаписывают уже разосланные.
+   */
+  async function cancel(input: CancelInput): Promise<CancelResult> {
+    const reason = input.reason.trim()
+    if (reason.length < REASON_MIN || reason.length > REASON_MAX)
+      return { ok: false, error: 'INVALID_REASON' }
+    const note = input.publicNote?.trim() || null
+    if (note && note.length > NOTE_MAX) return { ok: false, error: 'NOTE_TOO_LONG' }
+    const at = now()
+    const row: CancellationRow = {
+      performanceId: input.performanceId,
+      status: 'RUNNING',
+      showTitle: input.showTitle,
+      startsAt: input.startsAt,
+      venueTitle: input.venueTitle,
+      reason,
+      publicNote: note,
+      requestedBy: staffLabel(input.staff.staffId),
+      staffId: input.staff.staffId,
+      createdAt: at,
+      updatedAt: at,
+      finishedAt: null,
+    }
+    const before = await preview(input.performanceId)
+    const inserted = await store.insertCancellation(row, {
+      id: randomUUID(),
+      actor: staffLabel(input.staff.staffId),
+      action: 'performance.cancelled',
+      entity: 'performance',
+      entityId: input.performanceId,
+      reason,
+      result: `RUNNING orders=${before.orders} tickets=${before.tickets} cash=${before.cashKopecks} bonus=${before.bonusKopecks} certificate=${before.certificateKopecks} fee=${before.feeKopecks} unrefundable=${before.unrefundable.length}`,
+      correlationId: input.correlationId ?? null,
+      at,
+    })
+    const current = inserted ? row : await store.cancellation(input.performanceId)
+    if (!current) throw new Error('cancellation vanished')
+    try {
+      // Сразу — список заказов (прогресс в админке); не вышло — сделает worker.
+      await enumerate(current, at)
+    } catch (error) {
+      log.warn('cancellation.enumerate_failed', {
+        performanceId: input.performanceId,
+        error: errorInfo(error),
+      })
+    }
+    return { ok: true, duplicate: !inserted, cancellation: current }
+  }
+
+  type ProcessStats = { refunded: number; skipped: number; errors: number; notified: number }
+
+  async function notify(c: CancellationRow, row: CancellationOrderRow, at: Date) {
+    await store.enqueueNotice(
+      {
+        id: randomUUID(),
+        kind: CANCELLATION_EVENT_KIND,
+        // Одно письмо на заказ при любом числе повторов и раундов.
+        dedupeKey: `${CANCELLATION_EVENT_KIND}:${c.performanceId}:${row.orderId}`,
+        aggregateId: row.orderId,
+        // Без ПД: письмо само читает отмену, заказ и возврат.
+        payload: { performanceId: c.performanceId, orderId: row.orderId },
+        status: 'pending',
+        attempts: 0,
+        nextAttemptAt: at,
+        lastError: null,
+        createdAt: at,
+        processedAt: null,
+      },
+      c.performanceId,
+      row.orderId,
+    )
+  }
+
+  const statusOfRefund = (status: string): CancellationOrderStatus =>
+    status === 'SUCCEEDED'
+      ? 'DONE'
+      : status === 'FAILED'
+        ? 'ERROR'
+        : status === 'MANUAL_REVIEW'
+          ? 'REVIEW'
+          : 'REFUNDING'
+
+  /** Один заказ: открыть возврат или проверить уже открытый. Ошибка — в строке, не наружу. */
+  async function processOrder(
+    c: CancellationRow,
+    row: CancellationOrderRow,
+    tickets: readonly PerformanceTicket[],
+    at: Date,
+    stats: ProcessStats,
+  ) {
+    const set = (patch: Parameters<CancellationStore['updateOrder']>[2]) =>
+      store.updateOrder(c.performanceId, row.orderId, patch, at)
+
+    // Возврат уже открыт: следим за банком (повторы делает refunds.reconcile).
+    if (row.refundId && (row.status === 'REFUNDING' || row.status === 'REVIEW')) {
+      const refund = await refunds.refund(row.refundId)
+      if (!refund) return
+      const status = statusOfRefund(refund.status)
+      if (status !== row.status)
+        await set({
+          status,
+          lastError:
+            status === 'ERROR' ? 'REFUND_FAILED' : status === 'REVIEW' ? 'MANUAL_REVIEW' : null,
+          nextAttemptAt: null,
+        })
+      if (status === 'DONE') stats.refunded++
+      if (!row.notifiedAt) {
+        await notify(c, row, at)
+        stats.notified++
+      }
+      return
+    }
+    if (row.status !== 'PENDING' && row.status !== 'ERROR') return
+    if (!row.nextAttemptAt || row.nextAttemptAt > at) return
+
+    const mine = tickets.filter((t) => t.orderId === row.orderId)
+    const issued = mine.filter((t) => t.status === 'ISSUED')
+    const orderNumber = mine[0]?.orderNumber
+    if (!orderNumber)
+      return set({ status: 'SKIPPED', lastError: 'NO_TICKETS', nextAttemptAt: null })
+
+    const clientKey = cancellationClientKey(c.performanceId, row.orderId, row.round)
+    const fail = async (code: string) => {
+      const attempts = row.attempts + 1
+      stats.errors++
+      log.warn('cancellation.order_failed', {
+        performanceId: c.performanceId,
+        orderNumber,
+        code,
+        attempts,
+      })
+      await set({
+        status: 'ERROR',
+        attempts,
+        lastError: code,
+        nextAttemptAt:
+          attempts < MAX_ORDER_ATTEMPTS
+            ? new Date(at.getTime() + orderRetryDelayMs(attempts))
+            : null,
+      })
+    }
+
+    // Возврат этого раунда уже открыт (сбой между банком и записью строки) — подхватить его.
+    const known = await store.refundIdByKey(refundKey(c.staffId, clientKey))
+    let refund = known ? await refunds.refund(known) : null
+    if (!refund) {
+      if (!issued.length) {
+        if (mine.some((t) => t.status === 'REFUND_PENDING'))
+          // Идёт чужой возврат (зритель вернул сам) — дождаться: отказ банка вернёт билеты.
+          return set({
+            status: 'PENDING',
+            lastError: 'IN_PROGRESS',
+            nextAttemptAt: new Date(at.getTime() + IN_PROGRESS_WAIT_MS),
+          })
+        // Билеты этого показа уже возвращены раньше (по одному).
+        stats.skipped++
+        return set({ status: 'SKIPPED', lastError: 'NOTHING_TO_REFUND', nextAttemptAt: null })
+      }
+      let result: Awaited<ReturnType<typeof refunds.requestStaffRefund>>
+      try {
+        result = await refunds.requestStaffRefund({
+          staff: { kind: 'staff', staffId: c.staffId, role: 'admin' },
+          orderNumber,
+          // Только билеты отменённого показа: другие показы того же заказа не трогаем.
+          ticketNumbers: issued.map((t) => t.number),
+          reason: `Отмена показа театром: ${c.reason}`.slice(0, 500),
+          // 100 % номинала и сервисный сбор (ст. 52.1: отмена по инициативе организатора).
+          includeFee: true,
+          percent: 100,
+          clientKey,
+        })
+      } catch (error) {
+        return fail(`EXCEPTION:${errorInfo(error).name}`)
+      }
+      if (!result.ok) {
+        if (result.error === 'IN_PROGRESS')
+          return set({
+            status: 'PENDING',
+            lastError: 'IN_PROGRESS',
+            nextAttemptAt: new Date(at.getTime() + IN_PROGRESS_WAIT_MS),
+          })
+        return fail(result.error)
+      }
+      refund = result.refund
+    }
+
+    const status = statusOfRefund(refund.status)
+    await set({
+      status,
+      refundId: refund.id,
+      cashKopecks: refund.cashKopecks,
+      bonusKopecks: refund.bonusKopecks,
+      certificateKopecks: refund.certificateKopecks,
+      feeKopecks: refund.feeKopecks,
+      lastError:
+        status === 'ERROR' ? 'REFUND_FAILED' : status === 'REVIEW' ? 'MANUAL_REVIEW' : null,
+      nextAttemptAt: null,
+    })
+    if (status === 'DONE') stats.refunded++
+    if (status === 'ERROR') stats.errors++
+    // Письмо — как только возврат открыт (сумма известна); банк отказал — пока не пишем.
+    if (status !== 'ERROR' && !row.notifiedAt) {
+      await notify(c, row, at)
+      stats.notified++
+    }
+  }
+
+  async function processCancellation(c: CancellationRow, at: Date, stats: ProcessStats) {
+    const tickets = await store.performanceTickets(c.performanceId)
+    const added = await enumerate(c, at, tickets)
+    if (added && c.status === 'DONE') {
+      // Поздняя оплата брони, сделанной до отмены: снова в работе.
+      await store.setCancellationStatus(c.performanceId, 'DONE', 'RUNNING', at)
+      log.info('cancellation.reopened', { performanceId: c.performanceId, added })
+    }
+    const rows = await store.orders(c.performanceId)
+    // Выполнен, а письмо не легло в outbox (сбой между шагами) — дописать.
+    const noticeDue = (r: CancellationOrderRow) =>
+      r.status === 'DONE' && r.refundId !== null && r.notifiedAt === null
+    let calls = 0
+    for (const row of rows) {
+      if (FINAL.includes(row.status) && !noticeDue(row)) continue
+      if (calls++ >= ORDERS_PER_RUN) break
+      try {
+        if (noticeDue(row)) {
+          await notify(c, row, at)
+          stats.notified++
+        } else await processOrder(c, row, tickets, at, stats)
+      } catch (error) {
+        stats.errors++
+        log.warn('cancellation.order_crashed', {
+          performanceId: c.performanceId,
+          orderId: row.orderId,
+          error: errorInfo(error),
+        })
+      }
+    }
+    const after = await store.orders(c.performanceId)
+    const finished = after.every((r) => FINAL.includes(r.status))
+    if (finished && (added || c.status === 'RUNNING')) {
+      if (await store.setCancellationStatus(c.performanceId, 'RUNNING', 'DONE', at)) {
+        const totals = summarize(after)
+        await store.insertAudit({
+          id: randomUUID(),
+          actor: 'worker',
+          action: 'performance.cancellation_done',
+          entity: 'performance',
+          entityId: c.performanceId,
+          reason: null,
+          result: `DONE orders=${after.length} refunded=${totals.DONE} skipped=${totals.SKIPPED} cash=${totals.cashKopecks} bonus=${totals.bonusKopecks} certificate=${totals.certificateKopecks}`,
+          correlationId: null,
+          at,
+        })
+        log.info('cancellation.done', { performanceId: c.performanceId, orders: after.length })
+      }
+    }
+  }
+
+  /** Проход worker: все идущие отмены (и недавно завершённые — поздние оплаты). */
+  async function run() {
+    const at = now()
+    const stats = { cancellations: 0, refunded: 0, skipped: 0, errors: 0, notified: 0 }
+    const active = await store.activeCancellations(
+      new Date(at.getTime() - LATE_PAYMENT_WINDOW_MS),
+      ACTIVE_LIMIT,
+    )
+    for (const c of active) {
+      stats.cancellations++
+      try {
+        await processCancellation(c, at, stats)
+      } catch (error) {
+        stats.errors++
+        log.warn('cancellation.run_failed', {
+          performanceId: c.performanceId,
+          error: errorInfo(error),
+        })
+      }
+    }
+    return stats
+  }
+
+  const summarize = (rows: readonly CancellationOrderRow[]) => {
+    const totals = {
+      ...emptyTotals(),
+      orders: rows.length,
+      cashKopecks: 0,
+      bonusKopecks: 0,
+      certificateKopecks: 0,
+    }
+    for (const r of rows) {
+      totals[r.status]++
+      if (r.status === 'DONE' || r.status === 'REFUNDING') {
+        totals.cashKopecks += r.cashKopecks
+        totals.bonusKopecks += r.bonusKopecks
+        totals.certificateKopecks += r.certificateKopecks
+      }
+    }
+    return totals
+  }
+
+  /** Отмена и прогресс для админки (номера заказов, без ПД покупателей). */
+  async function view(performanceId: string): Promise<CancellationView | null> {
+    const c = await store.cancellation(performanceId)
+    if (!c) return null
+    const [rows, tickets] = await Promise.all([
+      store.orders(performanceId),
+      store.performanceTickets(performanceId),
+    ])
+    const numbers = new Map(tickets.map((t) => [t.orderId, t.orderNumber]))
+    return {
+      performanceId: c.performanceId,
+      status: c.status,
+      showTitle: c.showTitle,
+      startsAt: c.startsAt,
+      reason: c.reason,
+      publicNote: c.publicNote,
+      requestedBy: c.requestedBy,
+      createdAt: c.createdAt,
+      finishedAt: c.finishedAt,
+      totals: summarize(rows),
+      orders: rows.map((r) => ({
+        orderNumber: numbers.get(r.orderId) ?? '—',
+        status: r.status,
+        cashKopecks: r.cashKopecks,
+        bonusKopecks: r.bonusKopecks,
+        certificateKopecks: r.certificateKopecks,
+        feeKopecks: r.feeKopecks,
+        refundId: r.refundId,
+        attempts: r.attempts,
+        lastError: r.lastError,
+        notified: r.notifiedAt !== null,
+        updatedAt: r.updatedAt,
+      })),
+    }
+  }
+
+  /**
+   * «Повторить» в админке: заказы с ошибкой — снова в очередь. Отказ банка — новый раунд (новый
+   * ключ: прежний возврат окончательно FAILED, его билеты снова действуют).
+   */
+  async function retryErrors(performanceId: string, staff: CancellationStaff) {
+    const c = await store.cancellation(performanceId)
+    if (!c) return null
+    const at = now()
+    const rows = (await store.orders(performanceId)).filter((r) => r.status === 'ERROR')
+    for (const r of rows) {
+      const bankFailed = r.lastError === 'REFUND_FAILED'
+      await store.updateOrder(
+        performanceId,
+        r.orderId,
+        {
+          status: 'PENDING',
+          attempts: 0,
+          nextAttemptAt: at,
+          ...(bankFailed && { round: r.round + 1, refundId: null }),
+        },
+        at,
+      )
+    }
+    if (rows.length && c.status === 'DONE')
+      await store.setCancellationStatus(performanceId, 'DONE', 'RUNNING', at)
+    await store.insertAudit({
+      id: randomUUID(),
+      actor: staffLabel(staff.staffId),
+      action: 'performance.cancellation_retry',
+      entity: 'performance',
+      entityId: performanceId,
+      reason: null,
+      result: `orders=${rows.length}`,
+      correlationId: null,
+      at,
+    })
+    return rows.length
+  }
+
+  return { preview, cancel, run, view, retryErrors, cancellation: store.cancellation }
+}
+
+export type CancellationService = ReturnType<typeof createCancellationService>

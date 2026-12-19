@@ -40,6 +40,9 @@ x-app-env: &app-env
   YANDEX_CLIENT_ID: ${YANDEX_CLIENT_ID:-}
   YANDEX_CLIENT_SECRET: ${YANDEX_CLIENT_SECRET:-}
   YANDEX_REDIRECT_URI: ${YANDEX_REDIRECT_URI:-}
+  # Сроки сертификатов, дней (src/modules/loyalty/rules.ts): пусто — 365 и 90.
+  CERTIFICATE_LIFETIME_DAYS: ${CERTIFICATE_LIFETIME_DAYS:-}
+  CERTIFICATE_REFUND_GRACE_DAYS: ${CERTIFICATE_REFUND_GRACE_DAYS:-}
 
 # Образы: по умолчанию собираются на сервере (trds-app:local). Готовые из GitHub Actions
 # (.github/workflows/image.yml) — через .env: TRDS_APP_IMAGE / TRDS_MIGRATE_IMAGE / TRDS_TAG,

@@ -1,4 +1,4 @@
-import { THEATRE_TIME_ZONE } from '@/modules/shows'
+import { THEATRE_TIME_ZONE, formatAge } from '@/modules/shows'
 import type { AccountTickets, OrderView, TicketState, TicketView } from '@/modules/tickets'
 
 /**
@@ -19,6 +19,19 @@ export const TICKET_STATE_HINTS: Record<TicketState, string | null> = {
   refund_pending: 'Банк ещё не подтвердил возврат. QR-код на это время скрыт.',
   refunded: 'Деньги возвращены, билет больше не действует.',
   cancelled: 'Заказ не оплачен или на проверке у театра. По этому билету пройти нельзя.',
+}
+
+/**
+ * Показ отменён театром: что сказать зрителю. Возвращённый билет — только факт отмены; ещё не
+ * возвращённый — что деньги вернутся сами (100 % и сервисный сбор, ст. 52.1). Обмена театр пока
+ * не предлагает. null — показ не отменён.
+ */
+export const cancellationNotice = (t: Pick<TicketView, 'cancellation' | 'state'>) => {
+  if (!t.cancellation) return null
+  const reason = t.cancellation.reason.replace(/[.\s]+$/, '')
+  return t.state === 'refunded'
+    ? `Показ отменён театром: ${reason}.`
+    : `Показ отменён театром: ${reason}. Деньги вернутся автоматически — 100 % стоимости билета и сервисный сбор, письмо с суммой придёт на почту.`
 }
 
 export const ORDER_STATUS_LABELS: Partial<Record<OrderView['status'], string>> = {
@@ -50,6 +63,12 @@ export const formatTicketDate = (iso: string | null) => {
   if (!iso) return { date: 'Дата уточняется', time: null }
   const d = new Date(iso)
   return { date: dateFormat.format(d), time: timeFormat.format(d) }
+}
+
+/** Название с возрастной маркировкой (ФЗ-436): «Ромео и Джульетта, 16+». */
+export const titleWithAge = (title: string, ageLimit: number | null) => {
+  const age = formatAge(ageLimit)
+  return age ? `${title}, ${age}` : title
 }
 
 export const ticketPlace = (t: Pick<TicketView, 'category' | 'seat'>) =>

@@ -52,6 +52,8 @@ export type OrderRow = {
   status: OrderStatus
   grossKopecks: number
   bonusKopecks: number
+  /** Оплачено подарочным сертификатом (предоплата покупателя, не бонусы). */
+  certificateKopecks: number
   feeKopecks: number
   cashKopecks: number
   currency: 'RUB'
@@ -80,10 +82,13 @@ export type OrderItemRow = {
   startsAtSnapshot: Date | null
   venueTitleSnapshot: string | null
   venueAddressSnapshot: string | null
+  /** Возрастное ограничение спектакля на момент покупки (ФЗ-436); null — нет снимка. */
+  ageLimitSnapshot: number | null
   unitPriceKopecks: number
   quantity: number
   lineGrossKopecks: number
   lineBonusKopecks: number
+  lineCertificateKopecks: number
   lineCashKopecks: number
   lineFeeKopecks: number
 }
@@ -103,6 +108,7 @@ export type TicketRow = {
   status: TicketStatus
   priceKopecks: number
   bonusKopecks: number
+  certificateKopecks: number
   cashKopecks: number
   feeKopecks: number
   issuedAt: Date
@@ -160,6 +166,8 @@ export type RefundRow = {
   cashKopecks: number
   /** Потраченные бонусы, которые вернутся на счёт. */
   bonusKopecks: number
+  /** Оплаченное сертификатом — вернётся на остаток сертификата. */
+  certificateKopecks: number
   /** Часть `cashKopecks`, приходящаяся на сервисный сбор. */
   feeKopecks: number
   /** Сторно начисленных бонусов (после компенсации). */
@@ -185,6 +193,7 @@ export type RefundTicketRow = {
   ticketId: string
   cashKopecks: number
   bonusKopecks: number
+  certificateKopecks: number
   feeKopecks: number
   voidedAt: Date | null
 }

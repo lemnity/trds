@@ -80,12 +80,15 @@ export {
   type SmtpConfig,
 } from './config'
 export {
+  CANCELLATION_REFUND_TERM,
   needsReviewEmail,
+  performanceCancelledEmail,
   refundClaimDecisionEmail,
   refundClaimNewEmail,
   refundEmail,
   ticketsEmail,
   type NeedsReviewEmailInput,
+  type PerformanceCancelledEmailInput,
   type RefundClaimDecisionEmailInput,
   type RefundClaimNewEmailInput,
   type RefundEmailInput,
