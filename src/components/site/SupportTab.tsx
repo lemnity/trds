@@ -280,8 +280,7 @@ export function SupportTab() {
                     </TextField>
 
                     <p className={styles.hint}>
-                      Обращение и почту для ответа театр обрабатывает, чтобы ответить вам, —
-                      по{' '}
+                      Обращение и почту для ответа театр обрабатывает, чтобы ответить вам, — по{' '}
                       <a href="/documents/privacy" target="_blank" rel="noopener">
                         политике конфиденциальности
                       </a>
