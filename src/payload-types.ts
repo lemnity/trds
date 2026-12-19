@@ -168,6 +168,10 @@ export interface Show {
   genre?: string | null;
   ageLimit?: number | null;
   durationMinutes?: number | null;
+  /**
+   * На сайте к длительности добавится «+ антракт».
+   */
+  intermission?: boolean | null;
   premiere?: boolean | null;
   pushkinCard?: boolean | null;
   studentOffer?: boolean | null;
@@ -971,6 +975,7 @@ export interface ShowsSelect<T extends boolean = true> {
   genre?: T;
   ageLimit?: T;
   durationMinutes?: T;
+  intermission?: T;
   premiere?: T;
   pushkinCard?: T;
   studentOffer?: T;

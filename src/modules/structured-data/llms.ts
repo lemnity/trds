@@ -33,7 +33,7 @@ export function llmsTxt(
     const facts = [
       s.genre ?? EVENT_TYPE_LABELS[s.eventType],
       formatAge(s.ageLimit),
-      formatDuration(s.durationMinutes),
+      formatDuration(s.durationMinutes, s.intermission),
       s.pushkinCard ? 'по Пушкинской карте' : null,
     ].filter(Boolean)
     return `- [${s.title}](${link(`/shows/${s.slug}`)}): ${facts.join(', ')}. ${s.lead}`
