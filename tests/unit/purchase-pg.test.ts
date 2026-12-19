@@ -68,6 +68,7 @@ describe.skipIf(!url)('purchase on PostgreSQL', () => {
       venue: { id: 'loft', title: 'Лофт', address: '—', kind: 'loft' },
       ticketTypes: [{ id: 'std', title: 'Стандарт', priceKopecks: 150_000, capacity }],
       seating: null,
+      serviceFeeKopecks: 20_000,
     }) as unknown as SalePerformance
 
   const customer = async (rubles = 0) => {
