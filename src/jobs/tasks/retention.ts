@@ -1,5 +1,6 @@
 import { sql } from '@payloadcms/db-postgres/drizzle'
 
+import { cookieConsents } from '@/db/schema/accounts'
 import { commerceOutbox } from '@/db/schema/commerce'
 import { leadRequests } from '@/db/schema/leads'
 import type { Logger } from '@/lib/log'
@@ -14,12 +15,17 @@ import type { SqlExecutor } from './types'
  *   изменения; история статусов удаляется каскадом, журнал согласий (без ПД) остаётся;
  * - очередь писем (`commerce_outbox`) — отправленные (`done`) и окончательно упавшие (`dead`)
  *   события через `OUTBOX_RETENTION_DAYS` (90) после отправки/последней попытки: в событиях писем
- *   есть почта и имя получателя. Ждущие отправки (`pending`, `processing`) не трогаются.
+ *   есть почта и имя получателя. Ждущие отправки (`pending`, `processing`) не трогаются;
+ * - журнал решений по cookie (`accounts_cookie_consents`: IP и браузер) — через
+ *   `COOKIE_CONSENT_RETENTION_DAYS` (1096, три года) после решения: доказательство согласия
+ *   (152-ФЗ ст. 9 ч. 3) держим срок исковой давности (ГК ст. 196), дальше оно не нужно.
  * Платёжные события (`commerce_payment_events`) не удаляются: это учётные данные (сверка с банком,
  * бухгалтерия); карточных данных в них нет — только уведомление банка.
  */
 export const LEADS_RETENTION_DAYS = 365
 export const OUTBOX_RETENTION_DAYS = 90
+// Три года с запасом на високосный: 3 × 365 + 1.
+export const COOKIE_CONSENT_RETENTION_DAYS = 1096
 
 export const RETENTION_EVERY_MS = 6 * 60 * 60 * 1000
 // Удаляем пачками: короткие транзакции, без долгих блокировок.
@@ -109,6 +115,36 @@ export const outboxRetentionJob = ({
     if (deleted > 0)
       log.info('outbox.retention_deleted', {
         job: 'outbox.retention',
+        deleted,
+        retentionDays: days,
+      })
+  },
+})
+
+/** Записи журнала решений по cookie старше срока (три года по умолчанию). */
+export const cookieConsentRetentionJob = ({
+  db,
+  log,
+  now = () => new Date(),
+  days = retentionDays('COOKIE_CONSENT_RETENTION_DAYS', COOKIE_CONSENT_RETENTION_DAYS),
+  everyMs = RETENTION_EVERY_MS,
+}: RetentionDeps): Job => ({
+  name: 'cookie-consents.retention',
+  everyMs,
+  run: async () => {
+    const before = new Date(now().getTime() - days * DAY_MS).toISOString()
+    const deleted = await removeBatches(
+      await db(),
+      () => sql`with doomed as (
+        select ${cookieConsents.id} as id from ${cookieConsents}
+        where ${cookieConsents.decidedAt} < ${before}::timestamptz
+        limit ${RETENTION_BATCH} for update skip locked
+      )
+      delete from ${cookieConsents} where ${cookieConsents.id} in (select id from doomed)`,
+    )
+    if (deleted > 0)
+      log.info('cookie_consents.retention_deleted', {
+        job: 'cookie-consents.retention',
         deleted,
         retentionDays: days,
       })

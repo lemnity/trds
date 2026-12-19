@@ -100,6 +100,7 @@ curl -s https://<домен>/api/health
 | `accounts.deletion_auto_erase` | раз в час | кабинеты, которые сотрудник не удалил до 30-го дня после запроса покупателя (152-ФЗ ст. 21 ч. 5), обезличивает сам; запись `account_deletion.auto_erase` в журнале действий, в логе — `accounts.deletion_auto_erased` (warn, только число) |
 | `leads.retention` | раз в 6 часов | удаляет заявки на корпоративы через `LEADS_RETENTION_DAYS` (365) дней после последнего изменения; история статусов — каскадом, журнал согласий остаётся |
 | `outbox.retention` | раз в 6 часов | удаляет из `commerce_outbox` отправленные (`done`) и окончательно упавшие (`dead`) события старше `OUTBOX_RETENTION_DAYS` (90) дней |
+| `cookie-consents.retention` | раз в 6 часов | удаляет из журнала решений по cookie (`accounts_cookie_consents`) записи старше `COOKIE_CONSENT_RETENTION_DAYS` (1096, три года) дней |
 
 Сроки хранения в `accounts.cleanup` — консервативные значения до утверждения политики театром
 (`src/jobs/tasks/accounts-cleanup.ts`). Платёжные события (`commerce_payment_events`) по сроку
