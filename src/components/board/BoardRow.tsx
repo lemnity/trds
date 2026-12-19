@@ -38,9 +38,12 @@ export function BoardRow({ item, highlight = false, showTitle = true }: Props) {
         {date.time}
       </p>
       <div className={styles.title}>
-        {(highlight || item.show.premiere) && (
+        {(highlight || item.show.premiere || item.cancelled) && (
           <p className={styles.badges}>
-            {highlight && <span className={styles.badge}>Ближайший показ</span>}
+            {item.cancelled && (
+              <span className={`${styles.badge} ${styles.cancelledBadge}`}>Отменён</span>
+            )}
+            {highlight && !item.cancelled && <span className={styles.badge}>Ближайший показ</span>}
             {item.show.premiere && <PremiereBadge />}
           </p>
         )}
@@ -52,6 +55,12 @@ export function BoardRow({ item, highlight = false, showTitle = true }: Props) {
         <p className={styles.genre}>
           {showTitle ? [item.show.genre, age].filter(Boolean).join(' · ') : item.venue.address}
         </p>
+        {item.cancelled && (
+          <p className={styles.cancelReason}>
+            Показ отменён: {item.cancelled.reason.replace(/[.\s]+$/, '')}. Деньги за билеты вернутся
+            автоматически.
+          </p>
+        )}
       </div>
       <div className={styles.venue}>
         <VenueTag kind={item.venue.kind} />
@@ -79,7 +88,11 @@ export function BoardRow({ item, highlight = false, showTitle = true }: Props) {
           </>
         ) : null}
         <div className={styles.availability}>
-          <Availability availability={item.availability} salesOpen={item.salesOpen} />
+          <Availability
+            availability={item.availability}
+            salesOpen={item.salesOpen}
+            cancelled={item.cancelled !== null}
+          />
         </div>
       </div>
     </article>

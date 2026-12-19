@@ -12,6 +12,8 @@ export type PerformanceInfo = {
   startsAt: string
   durationMinutes: number | null
   venue: { title: string; address: string } | null
+  /** Показ отменён театром (из афиши): причина и текст для зрителей. */
+  cancelled?: { reason: string; note: string | null } | null
 }
 
 export type PerformanceLookup = (performanceId: string) => PerformanceInfo | null
@@ -34,6 +36,7 @@ export const performanceLookupFrom = (data: ShowsData): PerformanceLookup => {
       startsAt: p.startsAt,
       durationMinutes: show.durationMinutes,
       venue: venue ? { title: venue.title, address: venue.address } : null,
+      cancelled: p.cancelled ? { reason: p.cancelled.reason, note: p.cancelled.note } : null,
     }
   }
 }
@@ -106,6 +109,7 @@ export const performanceInfoFor = (
     startsAt: snapshot.startsAt.toISOString(),
     durationMinutes: live?.durationMinutes ?? null,
     venue: snapshot.venue,
+    cancelled: live?.cancelled ?? null,
   }
 }
 

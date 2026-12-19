@@ -109,6 +109,19 @@ export type Performance = {
    * открывает этот адрес в окне; категории и схема зала не используются.
    */
   widgetUrl?: string
+  /**
+   * Показ отменён театром (CMS «Показ отменён»): снят с продажи, на сайте помечен «Отменён» с
+   * причиной, деньги возвращаются автоматически (`@/modules/performance-cancellations`).
+   */
+  cancelled?: PerformanceCancellation
+}
+
+/** Отмена показа для зрителей: когда, почему и текст театра. */
+export type PerformanceCancellation = {
+  /** ISO 8601. */
+  at: string | null
+  reason: string
+  note: string | null
 }
 
 /** Прошедшая постановка (архив сайта театра): без показов и продаж, только состав. */
@@ -153,6 +166,8 @@ export type PerformanceView = {
   salesOpen: boolean
   /** null — продажа на сайте не открыта, остаток неизвестен. */
   availability: Availability | null
+  /** Показ отменён театром: продажи нет, на сайте — «Отменён» с причиной. */
+  cancelled: PerformanceCancellation | null
 }
 
 /** Актёрская строка старого «Состава»: «В ролях» / «Действующие лица» или с персонажами. */

@@ -21,6 +21,7 @@ import { accountDeletionEndpoints } from './payload/endpoints/account-deletions'
 import { auditLogEndpoints } from './payload/endpoints/audit-log'
 import { certificateEndpoints } from './payload/endpoints/certificates'
 import { leadEndpoints } from './payload/endpoints/leads'
+import { performanceCancellationEndpoints } from './payload/endpoints/performance-cancellations'
 import { SiteSettings } from './payload/globals/SiteSettings'
 import { storagePlugins } from './payload/storage'
 
@@ -101,6 +102,7 @@ const config = buildConfig({
     ...auditLogEndpoints(),
     ...refundEndpoints(),
     ...refundClaimEndpoints(),
+    ...performanceCancellationEndpoints(),
   ],
   // Коллекции и настройки CMS — src/payload (роли и доступы — src/payload/access/roles.ts).
   collections,
