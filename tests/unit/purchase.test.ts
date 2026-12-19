@@ -91,6 +91,7 @@ const setup = ({ provider = true, capacity = 5 } = {}) => {
       certificate?: number
       quantity?: number
       perf?: SalePerformance
+      expectedCash?: number | null
     } = {},
   ) =>
     purchase.checkout({
@@ -101,6 +102,7 @@ const setup = ({ provider = true, capacity = 5 } = {}) => {
       customerId: opts.customerId ?? null,
       requestedBonusKopecks: opts.bonus ?? 0,
       requestedCertificateKopecks: opts.certificate ?? 0,
+      ...(opts.expectedCash !== undefined && { expectedCashKopecks: opts.expectedCash }),
       method: 'card',
       siteOrigin: ORIGIN,
     })
@@ -261,6 +263,87 @@ describe('checkout', () => {
     const view = (await t.orders.getOrder(placed.orderId))!
     expect(view.order.feeKopecks).toBe(0)
     expect(view.tickets.every((x) => x.feeKopecks === 0)).toBe(true)
+  })
+
+  it('creates the order only for the amount the viewer saw; otherwise AMOUNT_CHANGED with new figures', async () => {
+    const t = setup()
+    // Зритель видел старый сбор (200 ₽ → 350 ₽): заказ не создаётся, деньги и бонусы не трогаются.
+    const raised = { ...t.perf, serviceFeeKopecks: 35_000 }
+    const stale = await t.buy('key-amount-000000001', {
+      quantity: 1,
+      perf: raised,
+      expectedCash: 170_000,
+    })
+    expect(stale).toEqual({
+      ok: false,
+      error: 'AMOUNT_CHANGED',
+      amounts: {
+        ticketsKopecks: 150_000,
+        feeKopecks: 35_000,
+        certificateKopecks: 0,
+        bonusKopecks: 0,
+        cashKopecks: 185_000,
+      },
+    })
+    expect(t.store.dump().orders).toHaveLength(0)
+    expect(t.bankState.payments.size).toBe(0)
+    // Старая вкладка без суммы — тоже показать сумму, а не списать вслепую.
+    expect(
+      await t.buy('key-amount-000000002', { quantity: 1, perf: raised, expectedCash: null }),
+    ).toMatchObject({ ok: false, error: 'AMOUNT_CHANGED', amounts: { cashKopecks: 185_000 } })
+    // Подтвердил новую сумму — заказ на неё.
+    const placed = await t.buy('key-amount-000000003', {
+      quantity: 1,
+      perf: raised,
+      expectedCash: 185_000,
+    })
+    expect(placed).toMatchObject({ ok: true, amountKopecks: 185_000 })
+    // Повтор того же ключа (ответ потерялся) — тот же заказ, даже если сумма сверки «устарела».
+    const replay = await t.buy('key-amount-000000003', {
+      quantity: 1,
+      perf: { ...raised, serviceFeeKopecks: 40_000 },
+      expectedCash: 185_000,
+    })
+    expect(replay).toMatchObject({ ok: true, replay: true, amountKopecks: 185_000 })
+    if (placed.ok && replay.ok) expect(replay.orderId).toBe(placed.orderId)
+    expect(t.bankState.payments.size).toBe(1)
+  })
+
+  it('a bonus balance that shrank changes the amount: AMOUNT_CHANGED before any order', async () => {
+    const t = setup()
+    const customer = await t.customerWith('c-shrunk', 300)
+    // Зритель видел списание 900 ₽ (баланс был больше), сейчас на счёте 300 ₽.
+    const result = await t.buy('key-amount-000000010', {
+      customerId: customer,
+      bonus: 90_000,
+      expectedCash: 250_000,
+    })
+    expect(result).toMatchObject({
+      ok: false,
+      error: 'AMOUNT_CHANGED',
+      amounts: { bonusKopecks: 30_000, cashKopecks: 310_000 },
+    })
+    expect(t.store.dump().orders).toHaveLength(0)
+    expect(await t.wallet.balance(customer, t.now())).toBe(30_000)
+  })
+
+  it('0 ₽ to pay without certificate or bonuses (free tickets, guest) is refused before the order', async () => {
+    const t = setup()
+    const free = {
+      ...t.perf,
+      serviceFeeKopecks: 0,
+      ticketTypes: t.perf.ticketTypes.map((type) => ({ ...type, priceKopecks: 0 })),
+    } as SalePerformance
+    expect(await t.buy('key-free-00000000001', { perf: free, expectedCash: 0 })).toEqual({
+      ok: false,
+      error: 'FREE_ORDER_NOT_ALLOWED',
+    })
+    const customer = await t.customerWith('c-free', 100)
+    expect(
+      await t.buy('key-free-00000000002', { perf: free, customerId: customer, bonus: 10_000 }),
+    ).toEqual({ ok: false, error: 'FREE_ORDER_NOT_ALLOWED' })
+    expect(t.store.dump().orders).toHaveLength(0)
+    expect(t.bankState.payments.size).toBe(0)
   })
 
   it('snapshots the show age limit (ФЗ-436) on the order items', async () => {
@@ -454,6 +537,22 @@ describe('gift certificate in checkout (audit item 13)', () => {
     expect(t.paymentOf(placed.orderId).amountKopecks).toBe(150_000)
     expect(await t.wallet.certificateBalance(customer, t.now())).toBe(0)
     expect(await t.wallet.balance(customer, t.now())).toBe(410_000)
+  })
+
+  it('0 ₽ to pay: a signed-in order fully covered by the certificate is confirmed without the bank', async () => {
+    const t = setup()
+    const customer = await withCertificate(t, 'c-cert-full', 5000)
+    const nofee = { ...t.perf, serviceFeeKopecks: 0 }
+    const placed = await t.buy('key-cert-full-000001', {
+      customerId: customer,
+      certificate: 300_000,
+      perf: nofee,
+      expectedCash: 0,
+    })
+    expect(placed).toMatchObject({ ok: true, status: 'PAID', amountKopecks: 0 })
+    if (!placed.ok) return
+    expect((await t.orders.getOrder(placed.orderId))!.order.paymentProvider).toBe('wallet')
+    expect(t.bankState.payments.size).toBe(0)
   })
 
   it('a declined payment gives the certificate money back', async () => {
@@ -826,6 +925,7 @@ describe('checkout client', () => {
       rulesAccepted: true as const,
     },
     bonusKopecks: 0,
+    expectedCashKopecks: 170_000,
   }
 
   it('maps server answers to what the form shows', async () => {
@@ -854,6 +954,36 @@ describe('checkout client', () => {
       throw new TypeError('network')
     }) as unknown as typeof fetch
     expect(await submitCheckout(request, offline)).toMatchObject({ kind: 'retry' })
+  })
+
+  it('sends the amount the viewer saw and shows the new amounts on amount_changed', async () => {
+    let sent: Record<string, unknown> | null = null
+    const amounts = {
+      ticketsKopecks: 150_000,
+      feeKopecks: 35_000,
+      certificateKopecks: 0,
+      bonusKopecks: 0,
+      cashKopecks: 185_000,
+    }
+    const capture = (async (_url: string, init: RequestInit) => {
+      sent = JSON.parse(String(init.body)) as Record<string, unknown>
+      return new Response(JSON.stringify({ code: 'amount_changed', message: 'x', amounts }), {
+        status: 409,
+      })
+    }) as unknown as typeof fetch
+    const outcome = await submitCheckout(request, capture)
+    expect(sent!.expectedCashKopecks).toBe(170_000)
+    expect(outcome).toMatchObject({ kind: 'amount_changed', amounts })
+    // Битые суммы не показываем — обычная ошибка с новым ключом.
+    expect(
+      await submitCheckout(
+        request,
+        reply(409, { code: 'amount_changed', amounts: { ...amounts, cashKopecks: 1.5 } }),
+      ),
+    ).toMatchObject({ kind: 'error', code: 'amount_changed' })
+    expect(
+      await submitCheckout(request, reply(409, { code: 'free_order_not_allowed' })),
+    ).toMatchObject({ kind: 'error', message: expect.stringContaining('без оплаты') })
   })
 
   it('reads the order status only from the server answer', async () => {

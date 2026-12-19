@@ -1,7 +1,15 @@
 import { randomUUID } from 'node:crypto'
 
 import { rows, sql, withDb } from './support/db'
-import { LAST_CAPACITY, PERF_LAST, PERF_MAIN, SHOW_SLUG, TICKET_TYPE } from './support/env'
+import {
+  FEE_PER_TICKET_KOPECKS,
+  LAST_CAPACITY,
+  PERF_LAST,
+  PERF_MAIN,
+  SHOW_SLUG,
+  TICKET_PRICE_KOPECKS,
+  TICKET_TYPE,
+} from './support/env'
 import { apiHeaders, expect, randomIp, test, uniqueEmail } from './support/fixtures'
 
 /**
@@ -38,6 +46,8 @@ const checkoutBody = (key: string, performanceId = PERF_LAST) => ({
     rulesAccepted: true,
   },
   bonusKopecks: 0,
+  // Сумма «К оплате», которую видел бы зритель: билет + сбор (гость, без бонусов и сертификата).
+  expectedCashKopecks: TICKET_PRICE_KOPECKS + FEE_PER_TICKET_KOPECKS,
 })
 
 // Без #якоря: повторный переход на тот же адрес с якорем браузер не перезагружает.
@@ -163,4 +173,28 @@ test('один ключ попытки, два параллельных запр
   }[]
   expect(ja!.orderId).toBe(jb!.orderId)
   expect([ja!.replay, jb!.replay].filter(Boolean)).toHaveLength(1)
+})
+
+test('сумма не та, что видел зритель (или её нет) — 409 amount_changed с новой суммой, без заказа', async ({
+  request,
+}) => {
+  for (const expectedCashKopecks of [TICKET_PRICE_KOPECKS, undefined]) {
+    const body = { ...checkoutBody(randomUUID(), PERF_MAIN), expectedCashKopecks }
+    const res = await request.post('/api/checkout', { headers: apiHeaders(), data: body })
+    expect(res.status()).toBe(409)
+    const json = (await res.json()) as { code: string; amounts: Record<string, number> }
+    expect(json.code).toBe('amount_changed')
+    expect(json.amounts).toMatchObject({
+      ticketsKopecks: TICKET_PRICE_KOPECKS,
+      feeKopecks: FEE_PER_TICKET_KOPECKS,
+      cashKopecks: TICKET_PRICE_KOPECKS + FEE_PER_TICKET_KOPECKS,
+    })
+    const orders = await withDb((db) =>
+      rows<{ n: number }>(
+        db,
+        sql`select count(*)::int as n from commerce_orders where idempotency_key like ${`%:${body.idempotencyKey}`}`,
+      ),
+    )
+    expect(orders[0]!.n).toBe(0)
+  }
 })

@@ -80,8 +80,9 @@ getOrders(): Promise<OrderService>
 use-case `getPurchase()` из `@/modules/orders`:
 
 ```ts
-checkout({ clientKey, performance, selection, email, customerId, requestedBonusKopecks, method, siteOrigin })
-  // цены показа → applyBonus по балансу из базы → placeOrder (ключ checkout:<customer|guest>:<clientKey>)
+checkout({ clientKey, performance, selection, email, customerId, requestedBonusKopecks, expectedCashKopecks, method, siteOrigin })
+  // цены показа → applyPayment по балансам из базы → сумма ≠ expectedCashKopecks — AMOUNT_CHANGED (+ amounts);
+  // 0 ₽ без сертификата/бонусов вошедшего — FREE_ORDER_NOT_ALLOWED → placeOrder (ключ checkout:<customer|guest>:<clientKey>)
   // → wallet.spend(spend:<orderId>) → createPayment(payment:<orderId>) вне транзакций → attachPayment
   // → { redirectUrl } | PAYMENT_UNAVAILABLE | UNAVAILABLE | BONUS_CHANGED | ORDER_CLOSED | PAYMENT_FAILED | PAYMENT_RETRY …
 orderStatus(orderId, { token | customerId }) // подписанная ссылка возврата; ожидающий — сверка с банком (≤ 1/5 с)
