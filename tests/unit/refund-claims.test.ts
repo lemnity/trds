@@ -142,6 +142,18 @@ const setup = ({
   promoTypes = [] as string[],
   performance = (() => null) as Parameters<typeof createClaimService>[0]['performance'],
 } = {}) => {
+  // Хранилище файлов, которое можно «сломать» на удалении (порядок журнала и удаления).
+  const fileStorage = memoryClaimFileStorage()
+  const storage = {
+    failRemove: false,
+    files: {
+      ...fileStorage,
+      remove: async (key: string) => {
+        if (storage.failRemove) throw new Error('disk error')
+        return fileStorage.remove(key)
+      },
+    },
+  }
   let clock = at(daysBefore)
   const now = () => clock
   const log = createLogger({ level: 'error', write: () => {} })
@@ -180,7 +192,7 @@ const setup = ({
   const claims = createClaimService({
     claims: claimStore,
     commerce: store,
-    files: memoryClaimFileStorage(),
+    files: storage.files,
     policy: refunds.policy,
     staffRefund: (input) => refunds.requestStaffRefund(input),
     isPromo: (_, ticketTypeId) => promo || promoTypes.includes(ticketTypeId),
@@ -232,6 +244,7 @@ const setup = ({
   return {
     claims,
     claimStore,
+    storage,
     events,
     store,
     buy,
@@ -753,6 +766,21 @@ describe('заявка: акция по каждому билету, перен�
     expect(s.claimStore.audit[0]!.reason).toContain(claim.number)
     expect(s.claimStore.audit[0]!.reason).toContain('файлов: 2')
     expect(s.claimStore.audit[0]!.reason).toContain('срок хранения')
+  })
+
+  it('запись об уничтожении — до удаления: сбой диска не теряет её, остаток удалит следующий запуск', async () => {
+    const s = setup({ daysBefore: 1 })
+    const claim = await withDocument(s)
+    await s.claims.reject({ staff: STAFF, claimId: claim.id, comment: 'Документ не подходит.' })
+    s.tick(91 * DAY)
+    s.storage.failRemove = true
+    await expect(s.claims.purgeDocuments()).rejects.toThrow('disk error')
+    expect(s.claimStore.audit).toHaveLength(1)
+    expect(await s.claimStore.files(claim.id)).toHaveLength(2)
+    s.storage.failRemove = false
+    expect(await s.claims.purgeDocuments()).toBe(2)
+    expect(await s.claimStore.files(claim.id)).toEqual([])
+    expect(s.claimStore.audit).toHaveLength(2)
   })
 
   it('досрочное удаление документов сотрудником по отзыву согласия — с записью в журнал', async () => {

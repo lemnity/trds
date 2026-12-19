@@ -450,7 +450,7 @@ describe('account deletion endpoints', () => {
         {
           id: ID,
           email: 'anna@example.ru',
-          deleteBy: new Date(NOW.getTime() + 4.5 * 24 * 60 * 60_000).toISOString(),
+          deleteBy: new Date(NOW.getTime() + 3.5 * 24 * 60 * 60_000).toISOString(),
           urgent: false,
         },
       ],

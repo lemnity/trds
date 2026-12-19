@@ -32,7 +32,11 @@ const daysAfter = (at: Date, days: number) => new Date(at.getTime() + days * DAY
 const daysBefore = (at: Date, days: number) => new Date(at.getTime() - days * DAY_MS)
 
 export const restoreUntilOf = (requestedAt: Date) => daysAfter(requestedAt, DELETION_RESTORE_DAYS)
-export const deleteByOf = (requestedAt: Date) => daysAfter(requestedAt, DELETION_DEADLINE_DAYS)
+/**
+ * Срок для сотрудника — момент автоудаления (начало 30-го дня), а не последний день по закону:
+ * иначе в админке «удалить до» показывало бы дату, когда кабинета уже нет.
+ */
+export const deleteByOf = (requestedAt: Date) => daysAfter(requestedAt, AUTO_ERASE_AFTER_DAYS)
 
 export const anonymizedEmail = (customerId: string) => `deleted-${customerId}@deleted.invalid`
 

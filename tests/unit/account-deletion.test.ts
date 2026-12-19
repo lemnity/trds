@@ -39,11 +39,11 @@ describe('удаление кабинета по запросу (152-ФЗ ст. 
     expect(AUTO_ERASE_AFTER_DAYS).toBe(29)
   })
 
-  it('запрос: восстановить до +25 дней, удалить до +30 дней, сессии закрыты; повтор не сдвигает', async () => {
+  it('запрос: восстановить до +25 дней, удалить до +29 суток (момент автоудаления), сессии закрыты; повтор не сдвигает', async () => {
     const s = setup()
     const r = await s.service.request('c1')
     expect(r.restoreUntil.toISOString()).toBe('2026-12-26T10:00:00.000Z')
-    expect(r.deleteBy.toISOString()).toBe('2026-12-31T10:00:00.000Z')
+    expect(r.deleteBy.toISOString()).toBe('2026-12-30T10:00:00.000Z')
     expect(s.revoked).toEqual(['c1'])
     s.tick(5 * DAY)
     expect((await s.service.request('c1')).restoreUntil.toISOString()).toBe(
@@ -88,7 +88,7 @@ describe('удаление кабинета по запросу (152-ФЗ ст. 
         id: 'c1',
         email: 'anna@example.ru',
         requestedAt: new Date('2026-12-01T10:00:00Z'),
-        deleteBy: new Date('2026-12-31T10:00:00Z'),
+        deleteBy: new Date('2026-12-30T10:00:00Z'),
         urgent: false,
       },
     ])
