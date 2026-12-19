@@ -40,6 +40,16 @@ const domainOf = (from: string) => /@([^\s>]+)/.exec(from)?.[1] ?? 'turdus.local
 export const messageIdFor = (key: string, from: string) =>
   `<${createHash('sha256').update(key).digest('hex').slice(0, 32)}@${domainOf(from)}>`
 
+const addressOf = (value: string) => (/<([^>]+)>/.exec(value)?.[1] ?? value).trim().toLowerCase()
+
+/**
+ * Reply-To для письма: общий адрес театра, но не в письмах самому театру (заявки, обращения,
+ * возвраты). Reply-To, равный получателю, бессмыслен, а антиспам штрафует его
+ * (rspamd REPLYTO_EQ_TO_ADDR, +5 из 6 баллов до отказа).
+ */
+export const replyToFor = (replyTo: string | null, to: string) =>
+  replyTo && addressOf(replyTo) !== addressOf(to) ? replyTo : null
+
 type Transport = { sendMail: (options: Record<string, unknown>) => Promise<unknown> }
 
 export function createSmtpProvider(
@@ -60,11 +70,12 @@ export function createSmtpProvider(
 ): EmailProvider {
   return {
     async send(message: EmailMessage) {
+      const replyTo = replyToFor(config.replyTo, message.to)
       try {
         await transport.sendMail({
           from: config.from,
           to: message.to,
-          ...(config.replyTo && { replyTo: config.replyTo }),
+          ...(replyTo && { replyTo }),
           subject: message.subject,
           text: message.text,
           ...(message.html && { html: message.html }),
