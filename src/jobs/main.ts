@@ -5,10 +5,12 @@ import { drizzle } from '@payloadcms/db-postgres/drizzle/node-postgres'
 import { assertServerEnv } from '../lib/env'
 import { ALERTS, createLogger } from '../lib/log'
 import { writeStatusFile } from '../lib/status-file'
+import { pgDeletionStore } from '../modules/accounts/deletion'
 import { diskClaimFileStorage } from '../modules/refund-claims/files'
 import { pgClaimStore } from '../modules/refund-claims/pgStore'
 import { pgWalletStore } from '../modules/wallet/pgStore'
 import { createWalletService } from '../modules/wallet/service'
+import { accountDeletionAutoJob } from './tasks/account-deletion-auto'
 import { accountsCleanupJob } from './tasks/accounts-cleanup'
 import { emailOutboxJobs } from './tasks/outbox-email'
 import { leadOutboxJobs } from './tasks/outbox-leads'
@@ -16,6 +18,7 @@ import { outboxMonitorJob } from './tasks/outbox-monitor'
 import { paymentsReconcileJob, workerPurchase } from './tasks/payments-reconcile'
 import { refundClaimsPurgeJob } from './tasks/refund-claims-purge'
 import { refundsReconcileJob, workerRefunds } from './tasks/refunds-reconcile'
+import { leadsRetentionJob, outboxRetentionJob } from './tasks/retention'
 import { walletExpireJob } from './tasks/wallet-expire'
 import { runWorker, type Job } from './worker'
 
@@ -47,6 +50,14 @@ const wallet = createWalletService({
 const jobs: Job[] = [
   walletExpireJob({ wallet: async () => wallet, log }),
   accountsCleanupJob({ db: async () => db, log }),
+  // Кабинеты, не удалённые сотрудником до 30-го дня после запроса (152-ФЗ ст. 21 ч. 5).
+  accountDeletionAutoJob({
+    store: async () => pgDeletionStore(db as unknown as Parameters<typeof pgDeletionStore>[0]),
+    log,
+  }),
+  // Сроки хранения (152-ФЗ ст. 5 ч. 7): заявки на корпоративы, отправленные письма outbox.
+  leadsRetentionJob({ db: async () => db, log }),
+  outboxRetentionJob({ db: async () => db, log }),
   // Документы заявок на возврат (сведения о здоровье) — удаление после срока хранения.
   refundClaimsPurgeJob({
     claims: async () => pgClaimStore(db as unknown as Parameters<typeof pgClaimStore>[0]),

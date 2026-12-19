@@ -53,10 +53,19 @@ x-app-build: &app-build
     NEXT_PUBLIC_YANDEX_VERIFICATION: ${NEXT_PUBLIC_YANDEX_VERIFICATION:-}
     NEXT_PUBLIC_GOOGLE_VERIFICATION: ${NEXT_PUBLIC_GOOGLE_VERIFICATION:-}
 
+# Ротация логов Docker (152-ФЗ ст. 5 ч. 7: в логах бывают адреса и технические данные запросов —
+# не копим их бесконечно): до 5 файлов по 10 МБ на контейнер, старые удаляются Docker.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: '10m'
+    max-file: '5'
+
 services:
   postgres:
     image: postgres:16.15-alpine@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea
     restart: unless-stopped
+    logging: *default-logging
     environment:
       POSTGRES_USER: trds
       POSTGRES_DB: trds
@@ -78,6 +87,7 @@ services:
       <<: *app-build
       target: migrator
     restart: 'no'
+    logging: *default-logging
     environment:
       <<: *app-env
     depends_on:
@@ -90,6 +100,7 @@ services:
     image: ${TRDS_APP_IMAGE:-trds-app}:${TRDS_TAG:-local}
     build: *app-build
     restart: unless-stopped
+    logging: *default-logging
     environment:
       <<: *app-env
     depends_on:
@@ -120,11 +131,15 @@ services:
     image: ${TRDS_APP_IMAGE:-trds-app}:${TRDS_TAG:-local}
     build: *app-build
     restart: unless-stopped
+    logging: *default-logging
     command: ['node', 'worker.mjs']
     environment:
       <<: *app-env
       # Такт worker: письма с билетами и сверка оплат идут не чаще такта — держать коротким.
       WORKER_TICK_MS: ${WORKER_TICK_MS:-20000}
+      # Сроки хранения, дней (src/jobs/tasks/retention.ts): пусто — 365 и 90.
+      LEADS_RETENTION_DAYS: ${LEADS_RETENTION_DAYS:-}
+      OUTBOX_RETENTION_DAYS: ${OUTBOX_RETENTION_DAYS:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -144,6 +159,7 @@ services:
   backup:
     image: postgres:16.15-alpine@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea
     restart: unless-stopped
+    logging: *default-logging
     entrypoint: ['bash', '/scripts/backup-scheduler.sh']
     environment:
       PGHOST: postgres
@@ -182,6 +198,7 @@ services:
     # boky/postfix (github.com/bokysan/docker-postfix), закреплён по дайджесту 11.12.2026.
     image: boky/postfix:latest@sha256:0632783c64183446c4edeae9092a2e015fdc0c4e8a3976bdf8878a7fc2146361
     restart: unless-stopped
+    logging: *default-logging
     hostname: ${MAIL_HOSTNAME:-mail.teatrturdus.ru}
     environment:
       ALLOWED_SENDER_DOMAINS: ${MAIL_SENDER_DOMAIN:-teatrturdus.ru}
@@ -202,6 +219,7 @@ services:
   caddy:
     image: caddy:2.11.4-alpine@sha256:6aeddd44c3078b0f9a35206472a11420648a79c184603ef95957d0a20044cb2b
     restart: unless-stopped
+    logging: *default-logging
     environment:
       SITE_DOMAIN: ${SITE_DOMAIN:?задайте SITE_DOMAIN в .env}
       HSTS_MAX_AGE: ${HSTS_MAX_AGE:-31536000}
