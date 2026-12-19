@@ -140,6 +140,7 @@ services:
       # Сроки хранения, дней (src/jobs/tasks/retention.ts): пусто — 365 и 90.
       LEADS_RETENTION_DAYS: ${LEADS_RETENTION_DAYS:-}
       OUTBOX_RETENTION_DAYS: ${OUTBOX_RETENTION_DAYS:-}
+      COOKIE_CONSENT_RETENTION_DAYS: ${COOKIE_CONSENT_RETENTION_DAYS:-}
     depends_on:
       postgres:
         condition: service_healthy
