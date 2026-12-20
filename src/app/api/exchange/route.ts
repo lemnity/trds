@@ -44,13 +44,33 @@ const ERRORS: Record<ExchangeError | 'EXCHANGED', [number, string, string]> = {
     'seated',
     'Билеты с местами по схеме зала на сайте не обмениваются — выберите возврат или позвоните в театр.',
   ],
+  NOT_EXCHANGEABLE: [
+    409,
+    'not_exchangeable',
+    'Этот показ выбрать нельзя — выберите другой показ или возврат денег.',
+  ],
+  ORDER_LOCKED: [
+    409,
+    'order_locked',
+    'Обмен по этому заказу на сайте недоступен — напишите в поддержку театра. Вернуть деньги можно кнопкой «Вернуть деньги».',
+  ],
+  NOTHING_TO_EXCHANGE: [
+    409,
+    'nothing_to_exchange',
+    'Действующих билетов на отменённый показ в заказе нет — обменивать нечего.',
+  ],
   EXCHANGED: [409, 'exchanged', 'Билеты уже обменяны на другой показ.'],
 }
+
+/** Срок ссылки вышел — данных заказа не отдаём (см. `offer` в `exchange.ts`). */
+const EXPIRED_MESSAGE =
+  'Ссылка больше не действует: срок выбора истёк. Если вы не выбрали обмен, деньги возвращаются автоматически — письмо с суммой приходит на почту. Вопросы — в поддержку театра.'
 
 /**
  * GET /api/exchange?token=… — страница выбора после отмены показа театром: отменённый показ, заказ,
  * сколько вернётся и на какие показы можно обменять. Доступ — только подписанная ссылка из письма
- * (без входа: гость покупал по почте). 200 — `ChoiceView`; 404 not_found (ссылка чужая/битая).
+ * (без входа: гость покупал по почте). 200 — `ChoiceView`; 404 not_found (ссылка чужая/битая);
+ * 410 expired — срок выбора вышел (данных заказа нет; итог обмена виден до нового показа).
  */
 export const GET = withCorrelation('exchange.view', async (req: NextRequest, ctx) => {
   if (!(await readByIp.hit(clientIp(req))))
@@ -61,6 +81,7 @@ export const GET = withCorrelation('exchange.view', async (req: NextRequest, ctx
     return apiError(404, 'not_found', message, ctx.correlationId)
   const view = await (await getCancellationExchange()).offer(token)
   if (!view) return apiError(404, 'not_found', message, ctx.correlationId)
+  if (view === 'EXPIRED') return apiError(410, 'expired', EXPIRED_MESSAGE, ctx.correlationId)
   return noStore(view, 200, { 'Referrer-Policy': 'no-referrer' })
 })
 

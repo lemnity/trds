@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 
 import { errorInfo, type Logger } from '@/lib/log'
+import type { OrderStatus } from '@/modules/checkout'
 import type { CommerceStore, OrderItemRow, TicketRow } from '@/modules/inventory/store'
 import type { OrderService } from '@/modules/orders/service'
 import { findPerformance, type Performance, type ShowsData } from '@/modules/shows'
@@ -22,6 +23,11 @@ import { verifyChoiceToken } from './token'
  *      (гонка за последние места — как у оформления);
  *   3. успех — EXCHANGED (возврата не будет); мест не хватило — обратно AWAITING_CHOICE.
  * Процесс упал между 1 и 3 — строку разберёт worker (`EXCHANGING_STALE_MS`).
+ *
+ * Ссылка — личная и живёт ограниченно: после срока выбора страница не показывает данные заказа
+ * (`offer` → 'EXPIRED'), кроме состоявшегося обмена — его итог (дата и площадка нового показа)
+ * виден до начала нового показа: зрителю нужно знать, куда идти. Деньги после срока возвращаются
+ * сами, сумма — в письме; показывать её по вечной ссылке незачем.
  *
  * Ограничение: обмен только билетов без мест (продажа по категориям) и только на показы без схемы
  * зала с той же категорией билета (по коду категории). Билеты с местом по схеме зала обменять здесь
@@ -74,6 +80,11 @@ export type ChoiceView = {
   }
   /** Билеты с местами по схеме зала — обмен на сайте недоступен. */
   seated: boolean
+  /**
+   * Заказ не в обычном оплаченном состоянии (например, на ручной проверке) — обмен на сайте
+   * недоступен, только возврат или поддержка.
+   */
+  orderLocked: boolean
   options: ExchangeOption[]
   exchangedTo: { performanceId: string; startsAt: string | null; venue: string | null } | null
 }
@@ -91,6 +102,12 @@ export type ExchangeError =
   /** Места закончились, пока зритель выбирал. */
   | 'SOLD_OUT'
   | 'SEATED'
+  /** На этот показ обменять нельзя (например, в заказе уже есть такие билеты на него). */
+  | 'NOT_EXCHANGEABLE'
+  /** Заказ не в обычном оплаченном состоянии (ручная проверка и т. п.) — только поддержка/возврат. */
+  | 'ORDER_LOCKED'
+  /** Действующих билетов на отменённый показ нет (вернули раньше) — обменивать нечего. */
+  | 'NOTHING_TO_EXCHANGE'
 
 export type ExchangeResult =
   | { ok: true; duplicate: boolean; view: ChoiceView }
@@ -117,6 +134,7 @@ type Context = {
   cancellation: CancellationRow
   row: CancellationOrderRow
   orderNumber: string
+  orderStatus: OrderStatus
   tickets: TicketRow[]
   items: OrderItemRow[]
 }
@@ -158,8 +176,19 @@ export function createExchangeService({
       commerce.items(row.orderId),
     ])
     if (!order) return null
-    return { cancellation, row, orderNumber: order.number, tickets, items }
+    return {
+      cancellation,
+      row,
+      orderNumber: order.number,
+      orderStatus: order.status,
+      tickets,
+      items,
+    }
   }
+
+  /** Обмен ядро продаж оформляет только для обычного оплаченного заказа. */
+  const exchangeableOrder = (ctx: Context) =>
+    ctx.orderStatus === 'PAID' || ctx.orderStatus === 'PARTIALLY_REFUNDED'
 
   /** Действующие билеты отменённого показа (их обменивают или возвращают). */
   const liveOf = (ctx: Context) =>
@@ -194,8 +223,14 @@ export function createExchangeService({
       ctx.items.find((i) => i.performanceId === from)?.showSlugSnapshot ??
       null
     if (!slug) return []
+    // В заказе уже есть позиция той же категории на этот показ — ядро продаж такой обмен не
+    // оформит (одна позиция на показ и категорию), не предлагаем его.
+    const taken = (performanceId: string) =>
+      ctx.items.some(
+        (i) => i.performanceId === performanceId && i.seatId === null && need.has(i.ticketTypeId),
+      )
     const candidates = data.performances
-      .filter((p) => p.showSlug === slug && p.id !== from)
+      .filter((p) => p.showSlug === slug && p.id !== from && !taken(p.id))
       .map((p) => ({ raw: p, sale: findPerformance(data, p.id, at) }))
       .filter(
         (c): c is { raw: Performance; sale: NonNullable<typeof c.sale> } =>
@@ -246,8 +281,11 @@ export function createExchangeService({
       live.length || state !== 'refund'
         ? live
         : ctx.tickets.filter((t) => t.performanceId === c.performanceId)
+    const orderLocked = !exchangeableOrder(ctx)
     const options =
-      state === 'awaiting' ? await optionsFor(ctx, live, data ?? (await shows()), at) : []
+      state === 'awaiting' && !orderLocked
+        ? await optionsFor(ctx, live, data ?? (await shows()), at)
+        : []
     const target = ctx.row.exchangedTo
     const targetItem = target ? ctx.items.find((i) => i.performanceId === target) : undefined
     const sum = (pick: (t: TicketRow) => number) => forView.reduce((s, t) => s + pick(t), 0)
@@ -266,6 +304,7 @@ export function createExchangeService({
         certificateKopecks: sum((t) => t.certificateKopecks),
       },
       seated: live.some((t) => t.seatId !== null),
+      orderLocked,
       options: options.map((o) => ({
         performanceId: o.performanceId,
         startsAt: o.startsAt,
@@ -284,15 +323,59 @@ export function createExchangeService({
     }
   }
 
-  /** Страница выбора: null — ссылка недействительна (не раскрываем, есть ли такой заказ). */
-  async function offer(token: string): Promise<ChoiceView | null> {
-    const ctx = await load(token)
-    return ctx ? viewOf(ctx) : null
+  /**
+   * Ссылка отслужила: срок выбора вышел (или обмен не предлагался). Исключение — состоявшийся
+   * обмен: его итог виден до начала нового показа; «обмен оформляется» — секунды, тоже виден.
+   */
+  function expired(ctx: Context, at: Date) {
+    const deadline = ctx.cancellation.choiceDeadline
+    if (deadline && at < deadline) return false
+    if (ctx.row.status === 'EXCHANGING') return false
+    if (ctx.row.status === 'EXCHANGED') {
+      const target = ctx.items.find((i) => i.performanceId === ctx.row.exchangedTo)
+      const startsAt = target?.startsAtSnapshot
+      return !startsAt || at >= startsAt
+    }
+    return true
   }
 
+  /**
+   * Страница выбора: null — ссылка недействительна (не раскрываем, есть ли такой заказ);
+   * 'EXPIRED' — подпись верна, но срок ссылки вышел: данных заказа не отдаём.
+   */
+  async function offer(token: string): Promise<ChoiceView | 'EXPIRED' | null> {
+    const ctx = await load(token)
+    if (!ctx) return null
+    return expired(ctx, now()) ? 'EXPIRED' : viewOf(ctx)
+  }
+
+  /** Актуальное состояние для ответа на действие; после срока ссылки — без данных заказа. */
   const reload = async (token: string) => {
     const ctx = await load(token)
-    return ctx ? viewOf(ctx) : undefined
+    return ctx && !expired(ctx, now()) ? viewOf(ctx) : undefined
+  }
+
+  /** Отказ ядра продаж — в ошибку для зрителя (честная причина, а не «срок истёк»). */
+  async function refusalOf(
+    ctx: Context,
+    error: Exclude<Awaited<ReturnType<OrderService['exchangeTickets']>>, { ok: true }>['error'],
+  ): Promise<ExchangeError> {
+    switch (error) {
+      case 'UNAVAILABLE':
+        return 'SOLD_OUT'
+      case 'SEATED':
+      case 'IN_PROGRESS':
+      case 'NOT_FOUND':
+      case 'NOTHING_TO_EXCHANGE':
+        return error
+      case 'NOT_EXCHANGEABLE': {
+        // Либо заказ сменил статус (ручная проверка), либо на этот показ обменять нельзя.
+        const order = await commerce.order(ctx.row.orderId)
+        return order && exchangeableOrder({ ...ctx, orderStatus: order.status })
+          ? 'NOT_EXCHANGEABLE'
+          : 'ORDER_LOCKED'
+      }
+    }
   }
 
   /** «Обменять на этот показ». Идемпотентно: повтор после успеха — тот же обмен (`duplicate`). */
@@ -316,12 +399,14 @@ export function createExchangeService({
       case 'AWAITING_CHOICE':
         break
       case 'SKIPPED':
-        return fail('CLOSED')
+        return fail('NOTHING_TO_EXCHANGE')
       default:
         return fail('REFUND_CHOSEN')
     }
     if (c.mode !== 'EXCHANGE' || !c.choiceDeadline || at >= c.choiceDeadline) return fail('CLOSED')
+    if (!exchangeableOrder(ctx)) return fail('ORDER_LOCKED')
     const live = liveOf(ctx)
+    if (!live.length) return fail('NOTHING_TO_EXCHANGE')
     if (live.some((t) => t.seatId !== null)) return fail('SEATED')
     const data = await shows()
     const option = (await optionsFor(ctx, live, data, at)).find(
@@ -346,7 +431,11 @@ export function createExchangeService({
         return { ok: true, duplicate: true, view: await viewOf(fresh) }
       const state = STATE[fresh.row.status]
       return fail(
-        state === 'refund' ? 'REFUND_CHOSEN' : state === 'closed' ? 'CLOSED' : 'IN_PROGRESS',
+        state === 'refund'
+          ? 'REFUND_CHOSEN'
+          : state === 'closed'
+            ? 'NOTHING_TO_EXCHANGE'
+            : 'IN_PROGRESS',
       )
     }
     const release = () =>
@@ -381,25 +470,39 @@ export function createExchangeService({
         at,
       )
     } catch (error) {
-      // Транзакция откатилась целиком — вернуть выбор зрителю (повторит или выберет возврат).
-      await release().catch(() => false)
       log.warn('cancellation.exchange_failed', {
         performanceId: c.performanceId,
         orderId: ctx.row.orderId,
         error: errorInfo(error),
       })
-      throw error
+      // Ошибка не значит, что транзакция откатилась (обрыв связи после фиксации): смотрим на
+      // билеты, как worker при разборе зависших. Не смогли посмотреть — строка остаётся в
+      // EXCHANGING, её разберёт worker (`EXCHANGING_STALE_MS`).
+      const after = await commerce.tickets(ctx.row.orderId).catch(() => null)
+      if (!after) throw error
+      const fromNow = after.filter((t) => t.performanceId === c.performanceId)
+      const done =
+        fromNow.some((t) => t.status === 'EXCHANGED') &&
+        !fromNow.some((t) => t.status === 'ISSUED') &&
+        after.some((t) => t.performanceId === toPerformanceId)
+      if (!done) {
+        // Обмена не было — вернуть выбор зрителю (повторит или выберет возврат).
+        await release().catch(() => false)
+        throw error
+      }
+      log.warn('cancellation.exchange_committed_despite_error', {
+        performanceId: c.performanceId,
+        orderId: ctx.row.orderId,
+      })
+      result = {
+        ok: true,
+        duplicate: false,
+        tickets: after.filter((t) => t.performanceId === toPerformanceId),
+      }
     }
     if (!result.ok) {
       await release()
-      const error: ExchangeError =
-        result.error === 'UNAVAILABLE'
-          ? 'SOLD_OUT'
-          : result.error === 'SEATED'
-            ? 'SEATED'
-            : result.error === 'IN_PROGRESS'
-              ? 'IN_PROGRESS'
-              : 'CLOSED'
+      const error = await refusalOf(ctx, result.error)
       log.info('cancellation.exchange_refused', {
         performanceId: c.performanceId,
         orderId: ctx.row.orderId,

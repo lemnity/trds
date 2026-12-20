@@ -13,7 +13,12 @@ import {
   performanceCancelledEmail,
   type EmailMessage,
 } from '../../src/modules/email'
-import { REFUND_TERM } from '../../src/components/exchange/exchange-api'
+import {
+  REFUND_TERM,
+  TOKEN_STORAGE_KEY,
+  hideChoiceToken,
+  readChoiceToken,
+} from '../../src/components/exchange/exchange-api'
 import { accrualFor } from '../../src/modules/loyalty'
 import {
   capacityFromPerformance,
@@ -1050,6 +1055,11 @@ describe('exchange offer on cancellation', () => {
       )
   const stock = async (s: ReturnType<typeof setup>, perf: string) =>
     (await s.store.inventory(perf)).find((r) => r.ticketTypeId === 'std')
+  const viewFor = async (s: ReturnType<typeof setup>, token: string) => {
+    const view = await s.exchange.offer(token)
+    if (!view || view === 'EXPIRED') throw new Error(`no view: ${view}`)
+    return view
+  }
 
   it('orders wait for the choice: one offer email each, no money moves', async () => {
     const s = setup()
@@ -1084,7 +1094,7 @@ describe('exchange offer on cancellation', () => {
     await s.cancel({ mode: 'EXCHANGE' })
     await s.service.run()
 
-    const offer = (await s.exchange.offer(tokenOf(a.orderId)))!
+    const offer = await viewFor(s, tokenOf(a.orderId))
     expect(offer).toMatchObject({
       state: 'awaiting',
       orderNumber: a.orderNumber,
@@ -1411,6 +1421,195 @@ describe('exchange offer on cancellation', () => {
     await s.exchange.refund(tokenOf(a.orderId))
     await deliver(CHOICE_REMINDER_EVENT_KIND)
     expect(sent).toHaveLength(2)
+  })
+
+  // Ревью M1: после срока выбора ссылка не раскрывает заказ (кроме итога обмена до нового показа).
+  it('after the deadline the link shows no order data; an exchange result lives until the new show', async () => {
+    const s = setup()
+    await s.ready
+    const a = await s.buyPaid({ quantity: 1 })
+    const b = await s.buyPaid({ quantity: 1 })
+    const c = await s.buyPaid({ quantity: 1 })
+    await s.cancel({ mode: 'EXCHANGE', choiceDays: 3 })
+    expect((await s.exchange.exchange(tokenOf(a.orderId), NEXT)).ok).toBe(true)
+    expect((await s.exchange.refund(tokenOf(b.orderId))).ok).toBe(true)
+    s.tick(3 * DAY)
+    // Срок вышел (worker ещё не дошёл): ни ожидающему, ни выбравшему возврат — данных нет.
+    expect(await s.exchange.offer(tokenOf(b.orderId))).toBe('EXPIRED')
+    expect(await s.exchange.offer(tokenOf(c.orderId))).toBe('EXPIRED')
+    const late = await s.exchange.exchange(tokenOf(c.orderId), NEXT)
+    expect(late).toMatchObject({ ok: false, error: 'CLOSED' })
+    expect(late.view).toBeUndefined()
+    // Обменявший видит, куда идти, — до начала нового показа (24.11 19:00 +05).
+    expect(await viewFor(s, tokenOf(a.orderId))).toMatchObject({
+      state: 'exchanged',
+      exchangedTo: { performanceId: NEXT },
+    })
+    s.tick(DAY + 5 * 60 * MIN)
+    expect(await s.exchange.offer(tokenOf(a.orderId))).toBe('EXPIRED')
+    // Чужая/битая ссылка — по-прежнему «недействительна», а не «истекла».
+    expect(await s.exchange.offer('garbage')).toBeNull()
+  })
+
+  it('the exchange page takes the token out of the address bar and keeps it in the tab', () => {
+    const stored = new Map<string, string>()
+    const replaced: string[] = []
+    const win = {
+      location: { href: 'https://teatrturdus.ru/exchange?token=abc.def&action=refund' },
+      history: {
+        replaceState: (_: unknown, __: string, url?: string | null) => {
+          replaced.push(url ?? '')
+          win.location.href = `https://teatrturdus.ru${url}`
+        },
+      },
+      sessionStorage: {
+        getItem: (k: string) => stored.get(k) ?? null,
+        setItem: (k: string, v: string) => void stored.set(k, v),
+      },
+    }
+    const token = readChoiceToken(win)
+    expect(token).toBe('abc.def')
+    hideChoiceToken(win, token)
+    expect(replaced).toEqual(['/exchange?action=refund'])
+    expect(stored.get(TOKEN_STORAGE_KEY)).toBe('abc.def')
+    // Обновили страницу — токена в адресе нет, он во вкладке.
+    expect(readChoiceToken(win)).toBe('abc.def')
+    hideChoiceToken(win, 'abc.def')
+    expect(replaced).toHaveLength(1)
+  })
+
+  // Ревью M2: вариант, на который обмен всегда падал, и ложное «срок истёк».
+  it('a show where the order already has this category is not offered; refusal is honest', async () => {
+    const s = setup()
+    await s.ready
+    const a = await s.buyPaid({ quantity: 1 })
+    await s.cancel({ mode: 'EXCHANGE' })
+    const item = s.store.dump().items.find((i) => i.orderId === a.orderId)!
+    await s.store.transaction((tx) =>
+      tx.insertItems([
+        { ...item, id: '00000000-0000-4000-8000-0000000000aa', performanceId: NEXT },
+      ]),
+    )
+    const view = await viewFor(s, tokenOf(a.orderId))
+    expect(view.options.map((o) => o.performanceId)).toEqual([CHEAP])
+    // Прямой запрос на этот показ — «нет такого варианта», не «срок истёк».
+    expect(await s.exchange.exchange(tokenOf(a.orderId), NEXT)).toMatchObject({
+      ok: false,
+      error: 'NOT_AVAILABLE',
+      view: { state: 'awaiting' },
+    })
+    expect((await s.service.view(PERF))!.totals).toMatchObject({ AWAITING_CHOICE: 1 })
+  })
+
+  it('the sales core refusing the show maps to NOT_EXCHANGEABLE, a locked order to ORDER_LOCKED', async () => {
+    const s = setup()
+    await s.ready
+    const a = await s.buyPaid({ quantity: 1 })
+    const b = await s.buyPaid({ quantity: 1 })
+    await s.cancel({ mode: 'EXCHANGE' })
+    const inventory = createInventoryService({ store: s.store })
+    const refusing = createExchangeService({
+      store: s.cancellations,
+      cancellations: s.service,
+      commerce: s.store,
+      orders: { exchangeTickets: async () => ({ ok: false, error: 'NOT_EXCHANGEABLE' }) },
+      ensureInventory: async (p) => void (await inventory.syncCapacity(capacityFromPerformance(p))),
+      shows: async () => s.shows,
+      secret: CHOICE_SECRET,
+      log: s.log,
+      now: s.now,
+    })
+    expect(await refusing.exchange(tokenOf(a.orderId), NEXT)).toMatchObject({
+      ok: false,
+      error: 'NOT_EXCHANGEABLE',
+      view: { state: 'awaiting' },
+    })
+    // Заказ на ручной проверке: обмена на сайте нет (и вариантов не показываем), возврат — есть.
+    expect(
+      await s.store.transaction((tx) =>
+        tx.updateOrder(b.orderId, 'PAID', { status: 'NEEDS_REVIEW' }, s.now()),
+      ),
+    ).toBe(true)
+    const locked = await viewFor(s, tokenOf(b.orderId))
+    expect(locked).toMatchObject({ state: 'awaiting', orderLocked: true, options: [] })
+    expect(await s.exchange.exchange(tokenOf(b.orderId), NEXT)).toMatchObject({
+      ok: false,
+      error: 'ORDER_LOCKED',
+    })
+    expect(await refusing.exchange(tokenOf(b.orderId), NEXT)).toMatchObject({
+      ok: false,
+      error: 'ORDER_LOCKED',
+    })
+    expect((await s.exchange.refund(tokenOf(b.orderId))).ok).toBe(true)
+  })
+
+  it('an error after the sales core committed still marks the exchange; before — gives the choice back', async () => {
+    const s = setup()
+    await s.ready
+    const a = await s.buyPaid({ quantity: 1 })
+    const b = await s.buyPaid({ quantity: 1 })
+    await s.cancel({ mode: 'EXCHANGE' })
+    const inventory = createInventoryService({ store: s.store })
+    const withOrders = (exchangeTickets: typeof s.orders.exchangeTickets) =>
+      createExchangeService({
+        store: s.cancellations,
+        cancellations: s.service,
+        commerce: s.store,
+        orders: { exchangeTickets },
+        ensureInventory: async (p) =>
+          void (await inventory.syncCapacity(capacityFromPerformance(p))),
+        shows: async () => s.shows,
+        secret: CHOICE_SECRET,
+        log: s.log,
+        now: s.now,
+      })
+    const lostAck = withOrders(async (input, at) => {
+      await s.orders.exchangeTickets(input, at)
+      throw new Error('connection lost after commit')
+    })
+    expect(await lostAck.exchange(tokenOf(a.orderId), NEXT)).toMatchObject({
+      ok: true,
+      view: { state: 'exchanged', exchangedTo: { performanceId: NEXT } },
+    })
+    const crashed = withOrders(async () => {
+      throw new Error('db down')
+    })
+    await expect(crashed.exchange(tokenOf(b.orderId), NEXT)).rejects.toThrow('db down')
+    const rows = (await s.service.view(PERF))!.orders
+    expect(rows.find((o) => o.orderNumber === a.orderNumber)!.status).toBe('EXCHANGED')
+    expect(rows.find((o) => o.orderNumber === b.orderNumber)).toMatchObject({
+      status: 'AWAITING_CHOICE',
+      exchangedTo: null,
+    })
+  })
+
+  it('a repeated sales-core exchange is a duplicate only for the same target show', async () => {
+    const s = setup()
+    await s.ready
+    const a = await s.buyPaid({ quantity: 1 })
+    await s.cancel({ mode: 'EXCHANGE' })
+    expect((await s.exchange.exchange(tokenOf(a.orderId), NEXT)).ok).toBe(true)
+    const again = (to: string) =>
+      s.orders.exchangeTickets(
+        {
+          orderId: a.orderId,
+          fromPerformanceId: PERF,
+          to: {
+            performanceId: to,
+            snapshot: {
+              showTitle: 'Бесы',
+              showSlug: 'besy',
+              startsAt: new Date(STARTS),
+              venue: null,
+            },
+            titles: {},
+          },
+          actor: 'test',
+        },
+        s.now(),
+      )
+    expect(await again(NEXT)).toMatchObject({ ok: true, duplicate: true })
+    expect(await again(CHEAP)).toEqual({ ok: false, error: 'NOTHING_TO_EXCHANGE' })
   })
 
   it('the refund term is the standard wording everywhere; the account shows exchanged tickets', () => {

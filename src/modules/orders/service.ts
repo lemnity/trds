@@ -660,12 +660,10 @@ export function createOrderService({ store, ticketSecret, randomInt, retry }: De
         if (from.some((t) => t.status === 'REFUND_PENDING'))
           return { ok: false, error: 'IN_PROGRESS' }
         if (!issued.length) {
-          if (from.some((t) => t.status === 'EXCHANGED'))
-            return {
-              ok: true,
-              duplicate: true,
-              tickets: all.filter((t) => t.performanceId === input.to.performanceId),
-            }
+          // Повтор — только если обменяли именно на этот показ (иначе это не тот же обмен).
+          const exchangedTo = all.filter((t) => t.performanceId === input.to.performanceId)
+          if (from.some((t) => t.status === 'EXCHANGED') && exchangedTo.length)
+            return { ok: true, duplicate: true, tickets: exchangedTo }
           return { ok: false, error: 'NOTHING_TO_EXCHANGE' }
         }
         if (issued.some((t) => t.seatId !== null)) return { ok: false, error: 'SEATED' }
