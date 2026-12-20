@@ -63,7 +63,7 @@ type OrderInfo = {
   }
   tickets: {
     number: string
-    status: 'ISSUED' | 'REFUND_PENDING' | 'REFUNDED'
+    status: 'ISSUED' | 'REFUND_PENDING' | 'REFUNDED' | 'EXCHANGED'
     cashKopecks: number
     bonusKopecks: number
     feeKopecks: number
@@ -79,7 +79,12 @@ const STATUS_LABEL: Record<RefundStatus, string> = {
   MANUAL_REVIEW: 'На ручном разборе',
 }
 
-const TICKET_LABEL = { ISSUED: 'Действует', REFUND_PENDING: 'Возврат идёт', REFUNDED: 'Возвращён' }
+const TICKET_LABEL = {
+  ISSUED: 'Действует',
+  REFUND_PENDING: 'Возврат идёт',
+  REFUNDED: 'Возвращён',
+  EXCHANGED: 'Обменян на другой показ',
+}
 
 const ERRORS: Record<string, string> = {
   not_found: 'Заказ или билет не найден.',
