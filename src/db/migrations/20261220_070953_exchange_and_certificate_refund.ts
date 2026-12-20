@@ -22,6 +22,15 @@ export async function up({ db, payload, req }: MigrateUpArgs): Promise<void> {
 }
 
 export async function down({ db, payload, req }: MigrateDownArgs): Promise<void> {
+  // Откат возможен только до первого возврата остатка сертификата деньгами: старое правило знаков
+  // не знает движения cash_refund, а молча удалять записи о выплаченных деньгах нельзя.
+  await db.execute(sql`
+  DO $$
+  BEGIN
+    IF EXISTS (SELECT 1 FROM "wallet_certificate_moves" WHERE "kind" = 'cash_refund') THEN
+      RAISE EXCEPTION 'Rollback refused: wallet_certificate_moves has cash_refund moves (certificate cash refunds already recorded). Roll back only before the first cash refund; the records must not be deleted.';
+    END IF;
+  END $$;`)
   await db.execute(sql`
    ALTER TABLE "wallet_certificates" DROP CONSTRAINT "wallet_certificates_refund_request_shape";
   ALTER TABLE "wallet_certificates" DROP CONSTRAINT "wallet_certificates_cash_refund_shape";
