@@ -5,7 +5,7 @@ import { IS_PREVIEW, SITE_URL } from '@/lib/site'
 export const dynamic = 'force-static'
 
 /** Служебное — кабинет, оформление заказа, вход, админка и API — не индексируется. */
-const PRIVATE = ['/admin', '/api', '/account', '/checkout', '/login', '/register']
+const PRIVATE = ['/admin', '/api', '/account', '/checkout', '/exchange', '/login', '/register']
 
 /**
  * ИИ-поиск и ассистенты (ChatGPT, Claude, Perplexity, Gemini, Алиса/YandexGPT): разрешены явно,
