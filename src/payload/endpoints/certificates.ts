@@ -100,6 +100,19 @@ export const startOfMoscowDay = (iso: string) => {
   return new Date(`${iso}T00:00:00.000+03:00`)
 }
 
+/**
+ * Дата заявления — не раньше чем столько дней назад (по Москве). Защита от опечатки в годе: дата
+ * заявления задаёт срок ответа, старая дата сразу делает возврат «просроченным».
+ */
+export const CLAIM_MAX_AGE_DAYS = 60
+
+/** Самая ранняя допустимая дата заявления: начало дня по Москве `CLAIM_MAX_AGE_DAYS` дней назад. */
+export const earliestClaimDay = (at: Date) => {
+  const today = at.toLocaleDateString('sv-SE', { timeZone: 'Europe/Moscow' })
+  const start = startOfMoscowDay(today)!
+  return new Date(start.getTime() - CLAIM_MAX_AGE_DAYS * 24 * 60 * 60_000)
+}
+
 const rubText = (kopecks: number) => `${(kopecks / 100).toFixed(2)} RUB`
 
 /** Ошибки шагов возврата остатка → HTTP. */
@@ -243,6 +256,16 @@ export function certificateEndpoints(overrides: Partial<CertificateEndpointDeps>
         if (!claimedAt || claimedAt > now())
           return json(
             { error: 'invalid', fields: { claimedOn: 'Дата заявления — не позже сегодняшней' } },
+            400,
+          )
+        if (claimedAt < earliestClaimDay(now()))
+          return json(
+            {
+              error: 'invalid',
+              fields: {
+                claimedOn: `Дата заявления — не раньше чем ${CLAIM_MAX_AGE_DAYS} дней назад. Проверьте дату (год) на заявлении.`,
+              },
+            },
             400,
           )
         const r = await (

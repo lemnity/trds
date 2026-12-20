@@ -74,6 +74,13 @@ const ERRORS: Record<string, string> = {
 
 /** Сегодня по Москве в формате поля даты (YYYY-MM-DD). */
 const todayInMoscow = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Moscow' })
+/** Совпадает с `CLAIM_MAX_AGE_DAYS` в `endpoints/certificates.ts` (сервер проверяет сам). */
+const CLAIM_MAX_AGE_DAYS = 60
+/** Самая ранняя дата заявления, которую примет сервер (подсказка для поля даты). */
+const earliestClaimOn = () => {
+  const [y, m, d] = todayInMoscow().split('-').map(Number)
+  return new Date(Date.UTC(y!, m! - 1, d! - CLAIM_MAX_AGE_DAYS)).toISOString().slice(0, 10)
+}
 
 /** Открытый порядковый номер, как в кабинете: С-000123. */
 const serialLabel = (n: number) => certificateSerial(n)
@@ -533,9 +540,14 @@ function CertificatesAdminView({
               type="date"
               value={claimForm.claimedOn}
               max={todayInMoscow()}
+              min={earliestClaimOn()}
               required
               onChange={(e) => setClaimForm((f) => ({ ...f, claimedOn: e.target.value }))}
             />
+            <span style={{ fontSize: 13 }}>
+              Дата с заявления: не позже сегодняшней и не раньше чем {CLAIM_MAX_AGE_DAYS} дней
+              назад.
+            </span>
           </label>
           <label style={{ display: 'block', marginBottom: '0.75rem' }}>
             Способ связи / комментарий

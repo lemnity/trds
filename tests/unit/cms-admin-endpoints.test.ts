@@ -481,7 +481,12 @@ describe('certificate cash refund by written claim (ZoZPP art. 32)', () => {
     const s = await setup()
     for (const claimedOn of ['2026-10-27', '2026-02-31', ''])
       expect((await s.post(admin, 'refund-request', { claimedOn })).status).toBe(400)
+    // Не раньше чем 60 дней назад (опечатка в годе сразу «просрочила» бы ответ).
+    const old = await s.post(admin, 'refund-request', { claimedOn: '2025-10-26' })
+    expect(old).toMatchObject({ status: 400, body: { fields: { claimedOn: /60 дней/ } } })
+    expect((await s.post(admin, 'refund-request', { claimedOn: '2026-08-26' })).status).toBe(400)
     expect(s.store.dump().certificates[0]!.refundRequestedAt).toBeNull()
+    expect((await s.post(admin, 'refund-request', { claimedOn: '2026-08-27' })).status).toBe(200)
   })
 
   it('admin: cancel unblocks; cash refund takes the whole rest once (double click), then the claim cannot be cancelled', async () => {
