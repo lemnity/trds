@@ -515,7 +515,10 @@ export function createRefundService({
           order.id,
           at,
         )
-      const left = tickets.filter((t) => !ids.includes(t.id) && t.status !== 'REFUNDED')
+      // Обменянные на другой показ (отмена театром) не действуют: в остаток заказа не входят.
+      const left = tickets.filter(
+        (t) => !ids.includes(t.id) && t.status !== 'REFUNDED' && t.status !== 'EXCHANGED',
+      )
       const event: OrderEvent =
         left.length === 0 ? { type: 'REFUNDED_FULLY', at } : { type: 'REFUNDED_PARTIALLY', at }
       const step = transition(order, event)

@@ -39,7 +39,8 @@ export const ORDER_STATUSES = [
 ] as const
 export const SEAT_STATUSES = ['free', 'held', 'sold', 'blocked'] as const
 export const HOLD_STATUSES = ['ACTIVE', 'COMMITTED', 'RELEASED', 'EXPIRED'] as const
-export const TICKET_STATUSES = ['ISSUED', 'REFUND_PENDING', 'REFUNDED'] as const
+/** EXCHANGED — билет отменённого показа обменян зрителем на билет другого показа (не действует). */
+export const TICKET_STATUSES = ['ISSUED', 'REFUND_PENDING', 'REFUNDED', 'EXCHANGED'] as const
 export const REFUND_STATUSES = [
   'REQUESTED',
   'PENDING',
@@ -58,7 +59,15 @@ export const CLAIM_REASON_CODES = [
 ] as const
 export const OUTBOX_STATUSES = ['pending', 'processing', 'done', 'dead'] as const
 export const CANCELLATION_STATUSES = ['RUNNING', 'DONE'] as const
+/** REFUND — сразу возврат всем; EXCHANGE — зритель выбирает обмен или возврат до срока. */
+export const CANCELLATION_MODES = ['REFUND', 'EXCHANGE'] as const
 export const CANCELLATION_ORDER_STATUSES = [
+  /** Ждём выбора зрителя (обмен или возврат) до `choice_deadline` отмены. */
+  'AWAITING_CHOICE',
+  /** Зритель выбрал обмен, обмен оформляется (короткое состояние; зависшее разбирает worker). */
+  'EXCHANGING',
+  /** Обменян на другой показ — возврата нет. */
+  'EXCHANGED',
   'PENDING',
   'REFUNDING',
   'DONE',
@@ -626,6 +635,10 @@ export const commercePerformanceCancellations = pgTable(
   {
     performanceId: text('performance_id').primaryKey(),
     status: text('status', { enum: CANCELLATION_STATUSES }).notNull(),
+    /** Режим: REFUND — сразу возврат всем; EXCHANGE — сначала выбор зрителя (обмен/возврат). */
+    mode: text('mode', { enum: CANCELLATION_MODES }).notNull().default('REFUND'),
+    /** Срок выбора в режиме EXCHANGE: после него не выбравшим — автоматический возврат. */
+    choiceDeadline: timestamp('choice_deadline', { withTimezone: true }),
     showTitle: text('show_title').notNull(),
     startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
     venueTitle: text('venue_title'),
@@ -646,6 +659,10 @@ export const commercePerformanceCancellations = pgTable(
     check(
       'commerce_performance_cancellations_finished_shape',
       sql`(${t.status} = 'DONE') = (${t.finishedAt} IS NOT NULL)`,
+    ),
+    check(
+      'commerce_performance_cancellations_mode_shape',
+      sql`(${t.mode} = 'EXCHANGE') = (${t.choiceDeadline} IS NOT NULL)`,
     ),
   ],
 )
@@ -671,6 +688,14 @@ export const commercePerformanceCancellationOrders = pgTable(
     nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }),
     lastError: text('last_error'),
     notifiedAt: timestamp('notified_at', { withTimezone: true }),
+    /** Код показа, на который обменян (или обменивается) заказ. */
+    exchangedTo: text('exchanged_to'),
+    /** Когда зритель сделал выбор (обмен или возврат) по ссылке из письма. */
+    choiceAt: timestamp('choice_at', { withTimezone: true }),
+    /** Письмо с выбором (обмен или возврат) поставлено в outbox. */
+    offerSentAt: timestamp('offer_sent_at', { withTimezone: true }),
+    /** Напоминание за 2 дня до срока выбора поставлено в outbox. */
+    reminderSentAt: timestamp('reminder_sent_at', { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -697,6 +722,10 @@ export const commercePerformanceCancellationOrders = pgTable(
     check(
       'commerce_perf_cancel_orders_amounts',
       sql`${t.cashKopecks} >= 0 AND ${t.bonusKopecks} >= 0 AND ${t.certificateKopecks} >= 0 AND ${t.feeKopecks} >= 0 AND ${t.attempts} >= 0 AND ${t.round} >= 0`,
+    ),
+    check(
+      'commerce_perf_cancel_orders_exchange_shape',
+      sql`${t.status} NOT IN ('EXCHANGING', 'EXCHANGED') OR ${t.exchangedTo} IS NOT NULL`,
     ),
   ],
 )

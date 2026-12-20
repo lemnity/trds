@@ -13,6 +13,8 @@ export {
   MAX_CERTIFICATES_PER_BATCH,
   type ActivateResult,
   type AttachResult,
+  type CashRefundResult,
+  type CertificateRefundError,
   type CustomerCertificate,
   type EarlierRefund,
   type LedgerKind,

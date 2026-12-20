@@ -42,12 +42,20 @@ export function AccountDeletion() {
     loyalty.status === 'ready' ? certificatesKeptOnDeletion(loyalty.data.certificates) : []
   const keptNote = kept.length > 0 && (
     <p>
-      {kept.map((c) => (
-        <span key={`${c.serial}-${c.last4}`}>
-          На сертификате {c.serial} (••••{c.last4}) остаётся {formatRub(c.remainingKopecks)} — его
-          можно будет активировать заново по коду сертификата до {formatDate(c.expiresAt)}.{' '}
-        </span>
-      ))}
+      {kept.map((c) =>
+        c.refundRequested ? (
+          <span key={`${c.serial}-${c.last4}`}>
+            По сертификату {c.serial} (••••{c.last4}) подано заявление на возврат остатка{' '}
+            {formatRub(c.remainingKopecks)} — оно останется в работе у театра и после удаления
+            кабинета.{' '}
+          </span>
+        ) : (
+          <span key={`${c.serial}-${c.last4}`}>
+            На сертификате {c.serial} (••••{c.last4}) остаётся {formatRub(c.remainingKopecks)} — его
+            можно будет активировать заново по коду сертификата до {formatDate(c.expiresAt)}.{' '}
+          </span>
+        ),
+      )}
       Сохраните номер сертификата: после удаления кабинета театр не сможет его подсказать.
     </p>
   )

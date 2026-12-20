@@ -82,6 +82,19 @@ export type CertificateRow = {
   usableUntil: Date | null
   /** Когда отвязан от удалённого кабинета; остаток сохранён за кодом. */
   detachedAt: Date | null
+  /**
+   * Дата письменного заявления владельца о возврате остатка деньгами (ЗоЗПП ст. 32). Пока
+   * заполнена — сертификатом нельзя платить и его нельзя активировать.
+   */
+  refundRequestedAt: Date | null
+  /** Способ связи / комментарий к заявлению (без паспортных данных и реквизитов). */
+  refundRequestNote: string | null
+  /** Кто зарегистрировал заявление: `admin-users:<id>`. */
+  refundRequestedBy: string | null
+  /** Когда отмечен возврат денег (сертификат закрыт); перевод делается вне сайта. */
+  cashRefundedAt: Date | null
+  /** Кто отметил возврат денег: `admin-users:<id>`. */
+  cashRefundedBy: string | null
   issuedBy: string
   comment: string | null
   activatedByCustomer: string | null
@@ -92,7 +105,8 @@ export type CertificateRow = {
 /** Новый сертификат: порядковый номер выдаёт хранилище (последовательность БД). */
 export type NewCertificate = Omit<CertificateRow, 'serial'>
 
-export type CertificateMoveKind = 'activate' | 'spend' | 'release' | 'refund' | 'detach'
+export type CertificateMoveKind =
+  'activate' | 'spend' | 'release' | 'refund' | 'detach' | 'cash_refund'
 
 /** Движение остатка сертификата (`wallet_certificate_moves`), только добавление. */
 export type CertificateMove = {
@@ -100,7 +114,10 @@ export type CertificateMove = {
   certificateId: string
   customerId: string | null
   kind: CertificateMoveKind
-  /** Со знаком: оплата < 0; компенсация и возврат > 0; активация и отвязка — 0. */
+  /**
+   * Со знаком: оплата и возврат деньгами по заявлению < 0; компенсация и возврат на сертификат
+   * > 0; активация и отвязка — 0.
+   */
   amountKopecks: number
   balanceAfterKopecks: number
   sourceRef: string | null
@@ -183,6 +200,23 @@ export interface WalletTx {
   insertCertificateMove(move: CertificateMove): Promise<boolean>
   /** Движения вида `kind` с источником `sourceRef` (например, оплата заказа). */
   certificateMovesBySource(kind: CertificateMoveKind, sourceRef: string): Promise<CertificateMove[]>
+  /** Движения вида `kind` одного сертификата (по времени). */
+  certificateMovesOf(certificateId: string, kind: CertificateMoveKind): Promise<CertificateMove[]>
+  /** Сертификат по порядковому номеру, заблокированный FOR UPDATE; null — нет такого. */
+  lockCertificateBySerial(serial: number): Promise<CertificateRow | null>
+  /**
+   * Зарегистрировать заявление на возврат остатка (`request`) или снять его (`null`). Условно:
+   * регистрация — только если заявления ещё нет; снятие — только если деньги не возвращены.
+   */
+  setCertificateRefundRequest(
+    id: string,
+    request: { at: Date; note: string | null; by: string } | null,
+  ): Promise<boolean>
+  /**
+   * Отметить возврат денег: остаток → 0, `cash_refunded_at/by`. Только при поданном заявлении
+   * и остатке, всё ещё равном `expected`.
+   */
+  markCertificateCashRefunded(id: string, expected: number, at: Date, by: string): Promise<boolean>
   /** Заблокировать пригласившего: подсчёт засчитанных друзей идёт по одному. */
   lockReferrer(referrerId: string): Promise<void>
   findReferral(referredCustomerId: string): Promise<ReferralRow | null>
@@ -288,7 +322,34 @@ export type CustomerCertificate = {
   activatedAt: Date
   usableUntil: Date
   expired: boolean
+  /** Подано заявление на возврат остатка деньгами — платить сертификатом нельзя. */
+  refundRequested: boolean
+  /** Остаток возвращён деньгами по заявлению — сертификат закрыт. */
+  cashRefunded: boolean
 }
+
+/** Результат шага «Заявление получено» / «Отмена заявления» / «Деньги возвращены». */
+export type CertificateRefundError =
+  | 'NOT_FOUND'
+  /** Аннулирован или остатка нет — возвращать нечего. */
+  | 'NOT_REFUNDABLE'
+  | 'ALREADY_REQUESTED'
+  | 'NO_REQUEST'
+  /** Деньги уже возвращены — заявление не отменить. */
+  | 'ALREADY_REFUNDED'
+
+export type CashRefundResult =
+  | {
+      ok: true
+      serial: number
+      /** Сколько возвращено деньгами (весь остаток на момент отметки). */
+      refundedKopecks: number
+      /** Повтор (двойной клик): возврат уже отмечен, ничего не списано. */
+      duplicate: boolean
+    }
+  | { ok: false; error: 'NOT_FOUND' | 'NO_REQUEST' }
+  /** Остаток изменился с тех пор, как сотрудник его видел: показать новый и подтвердить снова. */
+  | { ok: false; error: 'AMOUNT_CHANGED'; remainingKopecks: number }
 
 export type ActivateResult =
   | {
@@ -326,6 +387,8 @@ const certificateBalanceOf = (c: CertificateRow): CertificateBalance => ({
   remainingKopecks: c.remainingKopecks,
   // У активированного срок есть всегда; без него — недоступен (защита от неполных данных).
   usableUntil: c.usableUntil ?? new Date(0),
+  // Заявление на возврат остатка деньгами — сертификатом платить нельзя.
+  blocked: c.refundRequestedAt !== null,
 })
 
 /**
@@ -456,6 +519,8 @@ export function createWalletService({
           activatedAt: c.activatedAt!,
           usableUntil,
           expired: !(usableUntil > now),
+          refundRequested: c.refundRequestedAt !== null && c.cashRefundedAt === null,
+          cashRefunded: c.cashRefundedAt !== null,
         }
       }),
     }
@@ -794,6 +859,11 @@ export function createWalletService({
             remainingKopecks: amountKopecks,
             usableUntil: null,
             detachedAt: null,
+            refundRequestedAt: null,
+            refundRequestNote: null,
+            refundRequestedBy: null,
+            cashRefundedAt: null,
+            cashRefundedBy: null,
             issuedBy,
             comment,
             activatedByCustomer: null,
@@ -921,6 +991,115 @@ export function createWalletService({
   async function annulCertificate(serial: number) {
     if (!Number.isSafeInteger(serial) || serial < 1) return false
     return store.transaction((tx) => tx.annulCertificate(serial))
+  }
+
+  const staffRef = (by: string) => {
+    const value = by.trim()
+    if (!value || value.length > 100) throw new RangeError('by is required')
+    return value
+  }
+  const validSerial = (serial: number) => Number.isSafeInteger(serial) && serial >= 1
+
+  /**
+   * Шаг 1 «Заявление получено»: письменное заявление владельца о возврате остатка деньгами
+   * (ЗоЗПП ст. 32). Сертификат сразу блокируется — платить им и активировать его нельзя, пока
+   * заявление не отменят. Подходит любой сертификат с остатком, кроме аннулированного: в том
+   * числе просроченный, отвязанный от удалённого кабинета и ещё не активированный. Сам перевод
+   * денег — вне сайта; сайт только фиксирует шаги.
+   */
+  async function requestCertificateRefund(input: {
+    serial: number
+    /** Дата заявления (от неё — срок ответа). */
+    claimedAt: Date
+    note?: string | null
+    by: string
+  }): Promise<
+    | { ok: true; serial: number; remainingKopecks: number }
+    | { ok: false; error: CertificateRefundError }
+  > {
+    if (!validSerial(input.serial)) return { ok: false, error: 'NOT_FOUND' }
+    const by = staffRef(input.by)
+    const note = input.note?.trim().slice(0, 300) || null
+    return store.transaction(async (tx) => {
+      const c = await tx.lockCertificateBySerial(input.serial)
+      if (!c) return { ok: false, error: 'NOT_FOUND' }
+      if (c.refundRequestedAt) return { ok: false, error: 'ALREADY_REQUESTED' }
+      if (c.status === 'annulled' || c.remainingKopecks === 0)
+        return { ok: false, error: 'NOT_REFUNDABLE' }
+      if (!(await tx.setCertificateRefundRequest(c.id, { at: input.claimedAt, note, by })))
+        throw new Error('certificate changed under lock')
+      return { ok: true, serial: c.serial, remainingKopecks: c.remainingKopecks }
+    })
+  }
+
+  /** Отмена заявления (владелец передумал): блокировка снимается. Только пока деньги не возвращены. */
+  async function cancelCertificateRefund(
+    serial: number,
+  ): Promise<{ ok: true; serial: number } | { ok: false; error: CertificateRefundError }> {
+    if (!validSerial(serial)) return { ok: false, error: 'NOT_FOUND' }
+    return store.transaction(async (tx) => {
+      const c = await tx.lockCertificateBySerial(serial)
+      if (!c) return { ok: false, error: 'NOT_FOUND' }
+      if (!c.refundRequestedAt) return { ok: false, error: 'NO_REQUEST' }
+      if (c.cashRefundedAt) return { ok: false, error: 'ALREADY_REFUNDED' }
+      if (!(await tx.setCertificateRefundRequest(c.id, null)))
+        throw new Error('certificate changed under lock')
+      return { ok: true, serial: c.serial }
+    })
+  }
+
+  /**
+   * Шаг 2 «Деньги возвращены»: весь текущий остаток (без удержаний) списывается движением
+   * `cash_refund`, сертификат закрыт. `expectedKopecks` — остаток, который видел сотрудник:
+   * если он изменился (например, вернулась оплата несостоявшегося заказа), отметка не ставится —
+   * AMOUNT_CHANGED с новым остатком. Повтор (двойной клик) ничего не списывает второй раз:
+   * под блокировкой строки он видит нулевой остаток и отметку о возврате.
+   *
+   * Если после закрытия на сертификат вернулась доля билета (возврат билета, оплаченного им),
+   * остаток снова > 0, а заявление остаётся в силе: сотрудник возвращает и его тем же шагом.
+   */
+  async function completeCertificateRefund(
+    input: { serial: number; expectedKopecks: number; by: string },
+    now: Date,
+  ): Promise<CashRefundResult> {
+    if (!validSerial(input.serial)) return { ok: false, error: 'NOT_FOUND' }
+    if (!isKopecks(input.expectedKopecks))
+      throw new RangeError('expectedKopecks must be integer kopecks')
+    const by = staffRef(input.by)
+    return store.transaction<CashRefundResult>(async (tx) => {
+      const c = await tx.lockCertificateBySerial(input.serial)
+      if (!c) return { ok: false, error: 'NOT_FOUND' }
+      if (!c.refundRequestedAt) return { ok: false, error: 'NO_REQUEST' }
+      const done = await tx.certificateMovesOf(c.id, 'cash_refund')
+      if (c.remainingKopecks === 0 && c.cashRefundedAt && done.length)
+        return {
+          ok: true,
+          serial: c.serial,
+          refundedKopecks: -done.at(-1)!.amountKopecks,
+          duplicate: true,
+        }
+      if (c.remainingKopecks === 0 || c.remainingKopecks !== input.expectedKopecks)
+        return { ok: false, error: 'AMOUNT_CHANGED', remainingKopecks: c.remainingKopecks }
+      const inserted = await tx.insertCertificateMove({
+        id: randomUUID(),
+        certificateId: c.id,
+        customerId: c.activatedByCustomer,
+        kind: 'cash_refund',
+        amountKopecks: -c.remainingKopecks,
+        balanceAfterKopecks: 0,
+        sourceRef: null,
+        relatedMoveId: null,
+        usableUntilAfter: null,
+        // Порядковый номер возврата деньгами по сертификату: повтор под блокировкой не дойдёт
+        // сюда, а уникальный ключ — страховка от второго списания.
+        idempotencyKey: `certificate-cash-refund:${c.id}:${done.length}`,
+        createdAt: now,
+      })
+      if (!inserted) throw new Error('certificate cash refund already recorded')
+      if (!(await tx.markCertificateCashRefunded(c.id, c.remainingKopecks, now, by)))
+        throw new Error('certificate changed under lock')
+      return { ok: true, serial: c.serial, refundedKopecks: c.remainingKopecks, duplicate: false }
+    })
   }
 
   /**
@@ -1339,6 +1518,9 @@ export function createWalletService({
     unqualifyReferral,
     expireDue,
     annulCertificate,
+    requestCertificateRefund,
+    cancelCertificateRefund,
+    completeCertificateRefund,
     ensureReferralCode,
     balance,
     compensateRefund,
@@ -1524,6 +1706,8 @@ export function memoryWalletStore(): WalletStore & {
             !c ||
             c.status !== 'issued' ||
             c.remainingKopecks <= 0 ||
+            // Подано заявление на возврат остатка деньгами — сертификат заблокирован.
+            c.refundRequestedAt ||
             // Срок использования (если уже был активирован) важнее срока в сертификате: возврат
             // на сертификат мог продлить его дальше `valid_until`.
             (until && until <= now)
@@ -1605,6 +1789,49 @@ export function memoryWalletStore(): WalletStore & {
           return certificateMoves
             .filter((m) => m.kind === kind && m.sourceRef === sourceRef)
             .map(copy)
+        },
+        async certificateMovesOf(certificateId, kind) {
+          await pause()
+          return certificateMoves
+            .filter((m) => m.certificateId === certificateId && m.kind === kind)
+            .map(copy)
+        },
+        async lockCertificateBySerial(serial) {
+          const found = certificates.find((x) => x.serial === serial)
+          if (!found) return null
+          await lock(`certificate:${found.id}`)
+          return copy(found)
+        },
+        async setCertificateRefundRequest(id, request) {
+          await pause()
+          const c = certificates.find((x) => x.id === id)
+          if (!c || (request ? c.refundRequestedAt !== null : c.cashRefundedAt !== null))
+            return false
+          const previous = {
+            refundRequestedAt: c.refundRequestedAt,
+            refundRequestNote: c.refundRequestNote,
+            refundRequestedBy: c.refundRequestedBy,
+          }
+          c.refundRequestedAt = request?.at ?? null
+          c.refundRequestNote = request?.note ?? null
+          c.refundRequestedBy = request?.by ?? null
+          undo.push(() => Object.assign(c, previous))
+          return true
+        },
+        async markCertificateCashRefunded(id, expected, at, by) {
+          await pause()
+          const c = certificates.find((x) => x.id === id)
+          if (!c || !c.refundRequestedAt || c.remainingKopecks !== expected) return false
+          const previous = {
+            remainingKopecks: c.remainingKopecks,
+            cashRefundedAt: c.cashRefundedAt,
+            cashRefundedBy: c.cashRefundedBy,
+          }
+          c.remainingKopecks = 0
+          c.cashRefundedAt = at
+          c.cashRefundedBy = by
+          undo.push(() => Object.assign(c, previous))
+          return true
         },
         async insertCertificate(row) {
           await pause()
