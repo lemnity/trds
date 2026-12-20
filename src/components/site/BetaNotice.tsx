@@ -4,17 +4,9 @@ import { useState } from 'react'
 
 import { SUPPORT_EMAIL } from '@/modules/support'
 
+import { BETA_SEEN_KEY } from './betaSeen'
 import styles from './BetaNotice.module.css'
 import { openSupport } from './SupportTab'
-
-/** Ключ sessionStorage: полоса закрыта в этой сессии браузера. */
-export const BETA_SEEN_KEY = 'turdus:beta-notice-seen'
-
-/**
- * Скрипт для <head>: если полосу уже закрыли, ставит html[data-beta-seen] до первой отрисовки —
- * полоса не мелькает и не сдвигает страницу. Сервер выводит её всегда, прячет CSS.
- */
-export const betaSeenScript = `try{if(sessionStorage.getItem('${BETA_SEEN_KEY}'))document.documentElement.dataset.betaSeen='1'}catch(e){}`
 
 /**
  * Полоса «бета-версия» над шапкой: не перекрывает страницу, закрывается крестиком до конца

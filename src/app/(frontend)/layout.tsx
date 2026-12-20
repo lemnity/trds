@@ -1,9 +1,9 @@
 import type { Metadata } from 'next'
 import type { ReactNode } from 'react'
 
-import { BetaNotice, betaSeenScript } from '@/components/site/BetaNotice'
+import { BetaNotice } from '@/components/site/BetaNotice'
+import { BootScript } from '@/components/site/BootScript'
 import { CookieConsent } from '@/components/site/CookieConsent'
-import { LOW_VISION_KEY } from '@/components/site/lowVision'
 import { PageLoader } from '@/components/site/PageLoader'
 import { RevealOnScroll } from '@/components/site/RevealOnScroll'
 import { ScrollBuyButton } from '@/components/site/ScrollBuyButton'
@@ -61,19 +61,13 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default function FrontendLayout({ children }: { children: ReactNode }) {
   return (
-    // suppressHydrationWarning: data-low-vision ставит скрипт ниже до гидрации.
+    // suppressHydrationWarning: data-low-vision и data-beta-seen ставит BootScript до гидрации.
     <html lang="ru" className={onest.variable} suppressHydrationWarning>
-      <head>
-        {/* Версия для слабовидящих включается до первой отрисовки — без мигания. */}
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `try{if(localStorage.getItem('${LOW_VISION_KEY}')==='1')document.documentElement.dataset.lowVision='1'}catch(e){}`,
-          }}
-        />
-        {/* Полоса «бета-версия»: закрытая в этой сессии прячется до отрисовки. */}
-        <script dangerouslySetInnerHTML={{ __html: betaSeenScript }} />
-      </head>
+      <head />
       <body>
+        {/* До первой отрисовки, вне дерева React (см. BootScript): версия для слабовидящих
+            включается без мигания, закрытая в этой сессии полоса «бета-версия» не показывается. */}
+        <BootScript />
         <SiteJsonLd />
         <PageLoader />
         <a className="skip-link" href="#main">
