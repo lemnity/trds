@@ -100,6 +100,41 @@ export function pgCancellationStore(db: Db): CancellationStore {
           and(eq(cancelOrders.performanceId, performanceId), eq(cancelOrders.orderId, orderId)),
         )
     },
+    async updateOrderIf(performanceId, orderId, from, set, at) {
+      const rows = await db
+        .update(cancelOrders)
+        .set({ ...set, updatedAt: at })
+        .where(
+          and(
+            eq(cancelOrders.performanceId, performanceId),
+            eq(cancelOrders.orderId, orderId),
+            eq(cancelOrders.status, from),
+          ),
+        )
+        .returning({ id: cancelOrders.orderId })
+      return rows.length === 1
+    },
+    async enqueueChoiceNotice(row, performanceId, orderId, notice) {
+      const column = notice === 'offer' ? cancelOrders.offerSentAt : cancelOrders.reminderSentAt
+      await db.transaction(async (tx) => {
+        await tx.insert(commerceOutbox).values(row).onConflictDoNothing()
+        await tx
+          .update(cancelOrders)
+          .set({
+            ...(notice === 'offer'
+              ? { offerSentAt: row.createdAt }
+              : { reminderSentAt: row.createdAt }),
+            updatedAt: row.createdAt,
+          })
+          .where(
+            and(
+              eq(cancelOrders.performanceId, performanceId),
+              eq(cancelOrders.orderId, orderId),
+              isNull(column),
+            ),
+          )
+      })
+    },
     async enqueueNotice(row, performanceId, orderId) {
       await db.transaction(async (tx) => {
         await tx.insert(commerceOutbox).values(row).onConflictDoNothing()

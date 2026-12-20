@@ -498,11 +498,11 @@ export function refundClaimNewEmail(input: RefundClaimNewEmailInput): Email {
 }
 
 /**
- * Срок поступления денег в письме об отмене показа. ЗАГЛУШКА до подтверждения театром и банком
- * (эквайринг): возврат банк проводит сразу, зачисление на карту — по правилам банка-эмитента.
+ * Срок поступления денег в письмах об отмене показа — стандартная формулировка театра: возврат
+ * банк проводит сразу, зачисление на карту — по правилам банка-эмитента.
  */
 export const CANCELLATION_REFUND_TERM =
-  'Обычно деньги поступают на карту в течение 10 рабочих дней — срок зачисления зависит от банка, выпустившего карту.'
+  'Деньги вернутся на карту, с которой была оплата; обычно это занимает до 10 рабочих дней, точный срок зависит от банка, выпустившего карту.'
 
 export type PerformanceCancelledEmailInput = {
   orderNumber: string
@@ -533,9 +533,8 @@ export type PerformanceCancelledEmailInput = {
  * сервисный сбор (ст. 52.1 Закона о культуре). Делать ничего не нужно: возврат уже оформлен.
  * Подтверждение банка — отдельным письмом «Возврат выполнен» (`refundEmail`).
  *
- * Обмена на другой показ нет: театр его ещё не выбрал. Если решит предлагать — второй вариант
- * (ссылка на выбор даты и срок выбора) добавляется сюда, а возврат ждёт решения зрителя
- * (см. `@/modules/performance-cancellations` service).
+ * Если театр предложил обмен, это письмо уходит после выбора зрителя «Вернуть деньги» или по
+ * истечении срока выбора (см. `performanceExchangeOfferEmail`).
  */
 export function performanceCancelledEmail(input: PerformanceCancelledEmailInput): Email {
   const cash = input.cashKopecks > 0
@@ -602,6 +601,121 @@ export function performanceCancelledEmail(input: PerformanceCancelledEmailInput)
     ...(cash ? [CANCELLATION_REFUND_TERM] : []),
     '',
     `Личный кабинет: ${input.accountUrl}`,
+    '',
+    `Вопросы по билетам: ${contacts.phone.display}, ${contacts.email}`,
+  ].join('\n')
+  return { subject, text, html, attachments: [LOGO] }
+}
+
+export type PerformanceExchangeOfferEmailInput = {
+  orderNumber: string
+  ticketNumbers: string[]
+  showTitle: string
+  /** «20 ноября 2026 г., пт, 19:00 GMT+5» — время театра. */
+  when: string
+  venue: string | null
+  reason: string
+  publicNote: string | null
+  /** До какого момента можно выбрать — в том же формате, что `when`. */
+  deadline: string
+  /** Что вернётся при выборе возврата: деньги (с сервисным сбором), бонусы, сертификат. */
+  cashKopecks: number
+  feeKopecks: number
+  bonusKopecks: number
+  certificateKopecks: number
+  /** Страница выбора (подписанная ссылка, без входа). */
+  exchangeUrl: string
+  /** Та же страница, сразу к возврату (действие — кнопкой на странице, не переходом по ссылке). */
+  refundUrl: string
+  /** Напоминание за 2 дня до срока. */
+  reminder: boolean
+}
+
+/**
+ * Зрителю: показ отменён, театр предлагает обмен на другой показ того же спектакля — по выбору
+ * зрителя (ст. 52.1 Закона о культуре: возврат 100 % стоимости и сервисного сбора — его право).
+ * Ничего не выбрал до срока — деньги вернутся автоматически. Обе ссылки ведут на страницу выбора:
+ * само действие — кнопкой там (почтовые сканеры открывают ссылки из писем).
+ */
+export function performanceExchangeOfferEmail(input: PerformanceExchangeOfferEmailInput): Email {
+  const day = input.when.split(',')[0]
+  const subject = input.reminder
+    ? `Напоминание: выберите обмен или возврат по заказу ${input.orderNumber} до ${input.deadline.split(',')[0]}`
+    : `Показ «${input.showTitle}» ${day} отменён — обмен на другую дату или возврат`
+  const cash = input.cashKopecks > 0
+  const fee = cash && input.feeKopecks > 0 ? ', включая сервисный сбор' : ''
+  const parts = returnParts(input)
+  const lead = input.reminder
+    ? `Вы ещё не выбрали, что сделать с билетами на отменённый показ. До ${input.deadline} можно обменять их на другую дату или вернуть деньги. Если ничего не выбрать, деньги вернутся автоматически.`
+    : `Театр отменил показ. Вы можете обменять билеты по заказу ${input.orderNumber} на другую дату этого спектакля или вернуть полную стоимость${fee}. Выбрать можно до ${input.deadline}; если ничего не выбрать, деньги вернутся автоматически.`
+  const refundLine = `Возврат: 100 % стоимости билетов${fee}${parts ? ` (${parts})` : ''}.`
+  const exchangeLine =
+    'Обмен: те же билеты (количество и категория) на другую дату без доплаты. Если новый показ дешевле, разница не возвращается — тогда выгоднее вернуть деньги.'
+  const term = cash ? CANCELLATION_REFUND_TERM : null
+  const rows: [string, string][] = [
+    ...(input.certificateKopecks > 0
+      ? [['На подарочный сертификат', formatRub(input.certificateKopecks)] as [string, string]]
+      : []),
+    ...(input.bonusKopecks > 0
+      ? [['Бонусами — на бонусный счёт', formatRub(input.bonusKopecks)] as [string, string]]
+      : []),
+    ...(cash ? [['На карту', formatRub(input.cashKopecks)] as [string, string]] : []),
+    ...(cash && input.feeKopecks > 0
+      ? [['В том числе сервисный сбор', formatRub(input.feeKopecks)] as [string, string]]
+      : []),
+  ]
+  const tickets = input.ticketNumbers.join(', ')
+  const place = [input.when, input.venue].filter(Boolean).join(' · ')
+  const html = layout(
+    subject,
+    lead,
+    h1(input.reminder ? 'Осталось два дня на выбор' : 'Показ отменён') +
+      p(escapeHtml(lead)) +
+      section('01', 'Отменённый показ') +
+      `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border:1px solid ${C.hairline}"><tr><td style="padding:16px 20px">` +
+      `<p style="margin:0 0 4px;font-weight:700">${escapeHtml(input.showTitle)}</p>` +
+      `<p style="margin:0 0 8px;font-size:14px;color:${C.muted}">${escapeHtml(place)}</p>` +
+      `<p style="margin:0 0 4px;font-size:14px"><span style="color:${C.muted}">Причина:</span> ${escapeHtml(input.reason)}</p>` +
+      (input.publicNote
+        ? `<p style="margin:8px 0 0;font-size:14px">${escapeHtml(input.publicNote)}</p>`
+        : '') +
+      `</td></tr></table>` +
+      section('02', 'Что можно сделать') +
+      p(
+        `<span style="color:${C.muted}">Заказ ${escapeHtml(input.orderNumber)}, билеты:</span> ${escapeHtml(tickets)}.`,
+      ) +
+      p(escapeHtml(exchangeLine)) +
+      button(input.exchangeUrl, 'Обменять на другой показ') +
+      p(escapeHtml(refundLine)) +
+      amountsRows(rows) +
+      button(input.refundUrl, 'Вернуть деньги') +
+      (term ? note(escapeHtml(term)) : '') +
+      note(
+        escapeHtml(
+          `Выбрать можно до ${input.deadline}. Ссылки личные — не пересылайте письмо. Приносим извинения.`,
+        ),
+      ),
+  )
+  const text = [
+    subject,
+    '',
+    lead,
+    '',
+    `${input.showTitle}, ${place}.`,
+    `Причина: ${input.reason}`,
+    ...(input.publicNote ? [input.publicNote] : []),
+    '',
+    `Заказ ${input.orderNumber}, билеты: ${tickets}.`,
+    '',
+    exchangeLine,
+    `Обменять на другой показ: ${input.exchangeUrl}`,
+    '',
+    refundLine,
+    ...rows.map(([label, value]) => `${label}: ${value}`),
+    `Вернуть деньги: ${input.refundUrl}`,
+    ...(term ? ['', term] : []),
+    '',
+    `Выбрать можно до ${input.deadline}. Ссылки личные — не пересылайте письмо.`,
     '',
     `Вопросы по билетам: ${contacts.phone.display}, ${contacts.email}`,
   ].join('\n')

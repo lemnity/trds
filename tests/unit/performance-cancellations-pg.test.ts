@@ -10,19 +10,28 @@ import { accountsTables } from '../../src/db/schema/accounts'
 import { commerceTables } from '../../src/db/schema/commerce'
 import { walletTables } from '../../src/db/schema/wallet'
 import { createLogger } from '../../src/lib/log'
-import { createInventoryService } from '../../src/modules/inventory/inventory'
+import {
+  capacityFromPerformance,
+  createInventoryService,
+} from '../../src/modules/inventory/inventory'
 import { pgCommerceStore } from '../../src/modules/inventory/pgStore'
 import { createPurchaseService } from '../../src/modules/orders/purchase'
 import { createOrderService } from '../../src/modules/orders/service'
 import { createFakeProvider, fakeBankState } from '../../src/modules/payments'
+import { createExchangeService } from '../../src/modules/performance-cancellations/exchange'
 import { pgCancellationStore } from '../../src/modules/performance-cancellations/pgStore'
 import {
   CANCELLATION_EVENT_KIND,
+  CHOICE_OFFER_EVENT_KIND,
   createCancellationService,
 } from '../../src/modules/performance-cancellations/service'
+import {
+  choiceSecretFrom,
+  signChoiceToken,
+} from '../../src/modules/performance-cancellations/token'
 import { DEFAULT_REFUND_POLICY } from '../../src/modules/refunds/policy'
 import { createRefundService } from '../../src/modules/refunds/service'
-import type { SalePerformance } from '../../src/modules/shows'
+import type { SalePerformance, ShowsData } from '../../src/modules/shows'
 import { pgWalletStore } from '../../src/modules/wallet/pgStore'
 import { createWalletService } from '../../src/modules/wallet/service'
 
@@ -61,8 +70,9 @@ describe.skipIf(!url)('performance cancellation on PostgreSQL', () => {
   const bankState = fakeBankState()
   const fake = createFakeProvider({ secret: 'pg-fake-bank', state: bankState, now })
   const call = { sleep: async () => {} }
+  const orders = createOrderService({ store, ticketSecret: 'pg-ticket-secret' })
   const purchase = createPurchaseService({
-    orders: createOrderService({ store, ticketSecret: 'pg-ticket-secret' }),
+    orders,
     inventory: createInventoryService({ store }),
     stock: store,
     wallet,
@@ -77,6 +87,24 @@ describe.skipIf(!url)('performance cancellation on PostgreSQL', () => {
   const service = createCancellationService({ store: cancellations, refunds, log, now })
   // Второй worker: свой экземпляр сервиса на той же базе.
   const otherWorker = createCancellationService({ store: cancellations, refunds, log, now })
+  const choiceSecret = choiceSecretFrom('pg-payload-secret')
+  const inventory = createInventoryService({ store })
+  let shows: ShowsData = { venues: [], shows: [], performances: [] }
+  // Два экземпляра сайта на одной базе (двойной клик в двух вкладках может уйти на разные).
+  const exchangeOn = () =>
+    createExchangeService({
+      store: cancellations,
+      cancellations: service,
+      commerce: store,
+      orders,
+      ensureInventory: async (p) => void (await inventory.syncCapacity(capacityFromPerformance(p))),
+      shows: async () => shows,
+      secret: choiceSecret,
+      log,
+      now,
+    })
+  const exchange = exchangeOn()
+  const otherSite = exchangeOn()
 
   let seq = 0
   const key = () => `pg-cancel-key-${String(++seq).padStart(8, '0')}`
@@ -291,6 +319,106 @@ describe.skipIf(!url)('performance cancellation on PostgreSQL', () => {
       // Повторный клик — та же отмена, второго аудита нет.
       expect(await cancel(perf)).toMatchObject({ ok: true, duplicate: true })
       expect(await audits('performance.cancelled', perf)).toBe(1)
+    },
+    SLOW,
+  )
+
+  it(
+    'exchange mode: race for the last seats, double click, refund choice and deadline on PostgreSQL',
+    async () => {
+      const perf = perfId('pg-exch')
+      const next = perfId('pg-exch-next')
+      const show = (id: string, startsAt: string, capacity: number, cancelled = false) => ({
+        id,
+        showSlug: 'besy',
+        venueId: 'loft',
+        startsAt,
+        ticketTypes: [{ id: 'std', title: 'Стандарт', priceKopecks: 150_000, capacity }],
+        ...(cancelled && { cancelled: { at: null, reason: 'Болезнь', note: null } }),
+      })
+      shows = {
+        venues: [{ id: 'loft', title: 'Лофт', address: 'ул. Ленина, 1', kind: 'loft' }],
+        shows: [
+          {
+            slug: 'besy',
+            title: 'Бесы',
+            genre: null,
+            ageLimit: 16,
+            durationMinutes: 120,
+            lead: '',
+            description: [],
+            credits: [],
+            eventType: 'spectacle',
+            gallery: [],
+            posterUrl: '/p.jpg',
+            status: 'published',
+          },
+        ],
+        performances: [show(perf, STARTS, 20, true), show(next, '2026-12-24T19:00:00+05:00', 3)],
+      } as unknown as ShowsData
+      const a = await buyPaid(perf, await customer(), 2)
+      const b = await buyPaid(perf, null, 2)
+      const c = await buyPaid(perf, null, 1)
+      const d = await buyPaid(perf, null, 1)
+      const token = (orderId: string) =>
+        signChoiceToken(choiceSecret, { performanceId: perf, orderId })
+      expect(
+        await service.cancel({
+          performanceId: perf,
+          showTitle: 'Бесы',
+          startsAt: new Date(STARTS),
+          venueTitle: 'Лофт',
+          reason: 'Болезнь исполнителя главной роли',
+          publicNote: null,
+          staff: STAFF,
+          mode: 'EXCHANGE',
+          choiceDays: 5,
+        }),
+      ).toMatchObject({ ok: true })
+      await Promise.all([service.run(), otherWorker.run()])
+      expect(
+        await count(
+          sql`SELECT count(*) AS n FROM commerce_outbox WHERE kind = ${CHOICE_OFFER_EVENT_KIND} AND dedupe_key LIKE ${`%${perf}%`}`,
+        ),
+      ).toBe(4)
+
+      // 3 места на новом показе: a (2) и b (2) одновременно — один выигрывает; плюс двойной клик a.
+      const results = await Promise.all([
+        exchange.exchange(token(a.orderId), next),
+        otherSite.exchange(token(a.orderId), next),
+        otherSite.exchange(token(b.orderId), next),
+      ])
+      const won = results.filter((r) => r.ok && !r.duplicate)
+      expect(won).toHaveLength(1)
+      const [row] = (
+        await db.execute<{ sold: number; held: number; capacity: number }>(
+          sql`SELECT sold, held, capacity FROM commerce_inventory WHERE performance_id = ${next} AND ticket_type_id = 'std'`,
+        )
+      ).rows
+      expect(row).toMatchObject({ sold: 2, held: 0, capacity: 3 })
+      const live = await count(
+        sql`SELECT count(*) AS n FROM commerce_tickets WHERE performance_id = ${next} AND status = 'ISSUED'`,
+      )
+      expect(live).toBe(2)
+      // c (1 место) — успевает на последнее; d — уже нет.
+      expect(await exchange.exchange(token(c.orderId), next)).toMatchObject({ ok: true })
+      expect(await otherSite.exchange(token(d.orderId), next)).toMatchObject({
+        ok: false,
+        error: 'NOT_AVAILABLE',
+      })
+      // Проигравший a/b выбирает возврат.
+      const loser = won[0] === results[2] ? a : b
+      expect(await exchange.refund(token(loser.orderId))).toMatchObject({ ok: true })
+      await service.run()
+      expect((await store.order(loser.orderId))!.status).toBe('REFUNDED')
+      // d молчит — по сроку возврат.
+      clock = new Date(clock.getTime() + 5 * 24 * 60 * MIN)
+      await Promise.all([service.run(), otherWorker.run()])
+      expect((await store.order(d.orderId))!.status).toBe('REFUNDED')
+      expect(await refundRows(d.orderId)).toBe(1)
+      const view = (await service.view(perf))!
+      expect(view).toMatchObject({ status: 'DONE', totals: { EXCHANGED: 2, DONE: 2 } })
+      expect(await audits('performance.cancellation_done', perf)).toBe(1)
     },
     SLOW,
   )
