@@ -7,12 +7,16 @@ import { certificateSerial } from '@/modules/loyalty'
 import { useAdminDialog } from '../AdminDialog'
 
 /**
- * Сертификаты в админке (T-066): список, выпуск партии, аннулирование. Полные номера приходят
- * только в ответе на выпуск и живут лишь в памяти этой страницы: показываются один раз, их можно
- * скачать CSV или распечатать. После «Готово» их больше не увидеть — в базе только хеш.
+ * Сертификаты в админке (T-066): список, выпуск партии, аннулирование, возврат остатка деньгами
+ * по заявлению владельца. Полные номера приходят только в ответе на выпуск и живут лишь в памяти
+ * этой страницы: показываются один раз, их можно скачать CSV или распечатать. После «Готово» их
+ * больше не увидеть — в базе только хеш.
+ *
+ * Возврат остатка: «Заявление получено» (кассир или администратор) блокирует сертификат; «Деньги
+ * возвращены» и «Отменить заявление» — только администратор. Перевод денег делается вне сайта.
  */
 
-type Status = 'issued' | 'activated' | 'expired' | 'annulled'
+type Status = 'issued' | 'activated' | 'expired' | 'annulled' | 'refund_requested' | 'refunded'
 
 type Item = {
   serial: number
@@ -23,6 +27,13 @@ type Item = {
   remainingKopecks: number
   usableUntil: string | null
   detachedAt: string | null
+  refundRequestedAt: string | null
+  refundDueAt: string | null
+  refundRequestNote: string | null
+  refundRequestedBy: string | null
+  cashRefundedAt: string | null
+  cashRefundedBy: string | null
+  cashRefundedKopecks: number
   activatedAt: string | null
   activatedByCustomer: string | null
   comment: string | null
@@ -42,6 +53,8 @@ const STATUS_LABEL: Record<Status, string> = {
   activated: 'Активирован',
   expired: 'Срок истёк',
   annulled: 'Аннулирован',
+  refund_requested: 'Заявление на возврат',
+  refunded: 'Возвращён деньгами',
 }
 
 const ERRORS: Record<string, string> = {
@@ -50,7 +63,17 @@ const ERRORS: Record<string, string> = {
   forbidden: 'Нет прав на это действие.',
   mfa_required: 'Подтвердите вход вторым фактором.',
   unauthorized: 'Сессия истекла — войдите снова.',
+  not_found: 'Сертификат не найден.',
+  not_refundable: 'Возвращать нечего: сертификат аннулирован или остатка нет.',
+  already_requested: 'Заявление по этому сертификату уже зарегистрировано.',
+  no_request: 'Заявления по этому сертификату нет.',
+  already_refunded: 'Деньги уже возвращены — заявление не отменить.',
+  amount_changed: 'Остаток изменился — проверьте новую сумму и подтвердите снова.',
+  invalid: 'Проверьте поля.',
 }
+
+/** Сегодня по Москве в формате поля даты (YYYY-MM-DD). */
+const todayInMoscow = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Moscow' })
 
 /** Открытый порядковый номер, как в кабинете: С-000123. */
 const serialLabel = (n: number) => certificateSerial(n)
@@ -70,10 +93,18 @@ const cell: CSSProperties = {
   textAlign: 'left',
 }
 
-type CertificatesAdminProps = { apiUrl: string }
+type CertificatesAdminProps = {
+  apiUrl: string
+  /** Администратор: выпуск, аннулирование, решения по возврату остатка. */
+  canManage: boolean
+  /** Может зарегистрировать полученное заявление на возврат (администратор и кассир). */
+  canRequestRefund: boolean
+}
 
 function CertificatesAdminView({
   apiUrl,
+  canManage,
+  canRequestRefund,
   dialog,
 }: CertificatesAdminProps & { dialog: AdminDialog }) {
   const [filter, setFilter] = useState<Status | ''>('')
@@ -92,6 +123,11 @@ function CertificatesAdminView({
   const [reason, setReason] = useState('')
   const [annulError, setAnnulError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+
+  // Шаг 1 «Заявление получено»: какой сертификат и поля формы.
+  const [claim, setClaim] = useState<Item | null>(null)
+  const [claimForm, setClaimForm] = useState({ claimedOn: '', note: '' })
+  const [claimError, setClaimError] = useState<string | null>(null)
 
   // Загрузчик возвращает результат, состояние ставят вызывающие: эффект — асинхронно, в .then.
   const fetchPage = useCallback(async (): Promise<{ page: Page } | { error: string }> => {
@@ -218,6 +254,114 @@ function CertificatesAdminView({
     }
   }
 
+  const submitClaim = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!claim) return
+    setBusy(true)
+    setClaimError(null)
+    try {
+      const { ok, body } = await post(`/${claim.serial}/refund-request`, claimForm)
+      if (!ok) {
+        const fields = body.fields as Record<string, string> | undefined
+        setClaimError(fields?.claimedOn ?? ERRORS[String(body.error)] ?? 'Не удалось сохранить.')
+        return
+      }
+      setNotice(
+        `${serialLabel(claim.serial)}: заявление зарегистрировано, сертификат заблокирован для оплаты.`,
+      )
+      setClaim(null)
+      await load()
+    } catch {
+      setClaimError('Нет связи с сервером.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const cancelClaim = async (c: Item) => {
+    const ok = await dialog.confirm({
+      title: `Отменить заявление по ${serialLabel(c.serial)}?`,
+      body: (
+        <p style={{ margin: 0 }}>
+          Владелец передумал: блокировка снимется, остаток {rub(c.remainingKopecks)} снова можно
+          тратить на билеты.
+        </p>
+      ),
+      confirmLabel: 'Отменить заявление',
+      cancelLabel: 'Не отменять',
+    })
+    if (!ok) return
+    setBusy(true)
+    try {
+      const r = await post(`/${c.serial}/refund-request/cancel`, {})
+      setNotice(
+        r.ok
+          ? `${serialLabel(c.serial)}: заявление отменено, блокировка снята.`
+          : (ERRORS[String(r.body.error)] ?? 'Не удалось отменить заявление.'),
+      )
+      await load()
+    } catch {
+      setNotice('Нет связи с сервером.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const markRefunded = async (c: Item) => {
+    const ok = await dialog.confirm({
+      title: `Деньги по ${serialLabel(c.serial)} возвращены?`,
+      body: (
+        <p style={{ margin: 0 }}>
+          Отметьте после перевода владельцу. Сумма — весь остаток без удержаний:{' '}
+          <b>{rub(c.remainingKopecks)}</b>. Остаток спишется, сертификат закроется.
+        </p>
+      ),
+      confirmLabel: 'Да, деньги возвращены',
+      cancelLabel: 'Ещё нет',
+    })
+    if (!ok) return
+    setBusy(true)
+    try {
+      const r = await post(`/${c.serial}/cash-refund`, { expectedKopecks: c.remainingKopecks })
+      if (r.ok)
+        setNotice(
+          `${serialLabel(c.serial)}: возврат ${rub(Number(r.body.refundedKopecks))} отмечен, сертификат закрыт.`,
+        )
+      else if (r.body.error === 'amount_changed')
+        setNotice(
+          `${serialLabel(c.serial)}: остаток изменился и теперь ${rub(Number(r.body.remainingKopecks))} — проверьте сумму перевода и отметьте снова.`,
+        )
+      else setNotice(ERRORS[String(r.body.error)] ?? 'Не удалось отметить возврат.')
+      await load()
+    } catch {
+      setNotice('Нет связи с сервером. Обновите список: отметка могла сохраниться.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /** Строка о заявлении под статусом: дата, срок ответа, кто, комментарий; итог возврата. */
+  const refundInfo = (c: Item) => {
+    if (!c.refundRequestedAt) return null
+    const overdue =
+      c.status === 'refund_requested' && c.refundDueAt && new Date(c.refundDueAt) < new Date()
+    return (
+      <div style={{ fontSize: 12, marginTop: 4 }}>
+        Заявление от {day(c.refundRequestedAt)} ·{' '}
+        <span style={overdue ? { color: 'var(--theme-error-500)', fontWeight: 600 } : undefined}>
+          ответить до {day(c.refundDueAt)}
+          {overdue ? ' — срок прошёл' : ''}
+        </span>
+        {c.refundRequestNote && <div>Связь: {c.refundRequestNote}</div>}
+        {c.cashRefundedAt && (
+          <div>
+            Возвращено {rub(c.cashRefundedKopecks)} {day(c.cashRefundedAt)} ({c.cashRefundedBy})
+          </div>
+        )}
+      </div>
+    )
+  }
+
   if (issued)
     return (
       <section style={{ marginTop: '2rem' }} aria-labelledby="issued-title">
@@ -275,62 +419,70 @@ function CertificatesAdminView({
   return (
     <section style={{ marginTop: '2rem', marginBottom: '3rem' }} aria-labelledby="cert-title">
       <h1 id="cert-title">Подарочные сертификаты</h1>
+      <p style={{ maxWidth: 720 }}>
+        Остаток сертификата по умолчанию остаётся на нём для следующих билетов. По письменному
+        заявлению владельца неиспользованная сумма возвращается деньгами без удержаний — в том числе
+        после срока; ответ — в течение 10 дней от даты заявления. Перевод делается вне сайта, здесь
+        — только отметки.
+      </p>
 
-      <form
-        onSubmit={issue}
-        style={{
-          maxWidth: 520,
-          padding: '1rem',
-          background: 'var(--theme-elevation-50)',
-          borderRadius: 8,
-        }}
-        aria-labelledby="issue-title"
-        noValidate
-      >
-        <h2 id="issue-title" style={{ fontSize: 18, marginTop: 0 }}>
-          Выпустить партию
-        </h2>
-        {(
-          [
-            ['amountRub', 'Номинал, ₽', 'number', { min: 1, step: 1, required: true }],
+      {canManage && (
+        <form
+          onSubmit={issue}
+          style={{
+            maxWidth: 520,
+            padding: '1rem',
+            background: 'var(--theme-elevation-50)',
+            borderRadius: 8,
+          }}
+          aria-labelledby="issue-title"
+          noValidate
+        >
+          <h2 id="issue-title" style={{ fontSize: 18, marginTop: 0 }}>
+            Выпустить партию
+          </h2>
+          {(
             [
-              'count',
-              'Количество (до 500)',
-              'number',
-              { min: 1, max: 500, step: 1, required: true },
-            ],
-            ['validUntil', 'Действует до (включительно; пусто — год от активации)', 'date', {}],
-            ['comment', 'Комментарий (для кого партия)', 'text', { maxLength: 500 }],
-          ] as const
-        ).map(([name, label, type, attrs]) => (
-          <label key={name} style={{ display: 'block', marginBottom: '0.75rem' }}>
-            {label}
-            <input
-              style={input}
-              type={type}
-              name={name}
-              value={form[name]}
-              onChange={(e) => setForm((f) => ({ ...f, [name]: e.target.value }))}
-              aria-invalid={fieldErrors[name] ? true : undefined}
-              aria-describedby={fieldErrors[name] ? `err-${name}` : undefined}
-              {...attrs}
-            />
-            {fieldErrors[name] && (
-              <span id={`err-${name}`} style={{ color: 'var(--theme-error-500)', fontSize: 13 }}>
-                {fieldErrors[name]}
-              </span>
-            )}
-          </label>
-        ))}
-        {issueError && (
-          <p role="alert" style={{ color: 'var(--theme-error-500)' }}>
-            {issueError}
-          </p>
-        )}
-        <Button type="submit" disabled={issuing || !form.amountRub || !form.count}>
-          {issuing ? 'Выпускаем…' : 'Выпустить'}
-        </Button>
-      </form>
+              ['amountRub', 'Номинал, ₽', 'number', { min: 1, step: 1, required: true }],
+              [
+                'count',
+                'Количество (до 500)',
+                'number',
+                { min: 1, max: 500, step: 1, required: true },
+              ],
+              ['validUntil', 'Действует до (включительно; пусто — год от активации)', 'date', {}],
+              ['comment', 'Комментарий (для кого партия)', 'text', { maxLength: 500 }],
+            ] as const
+          ).map(([name, label, type, attrs]) => (
+            <label key={name} style={{ display: 'block', marginBottom: '0.75rem' }}>
+              {label}
+              <input
+                style={input}
+                type={type}
+                name={name}
+                value={form[name]}
+                onChange={(e) => setForm((f) => ({ ...f, [name]: e.target.value }))}
+                aria-invalid={fieldErrors[name] ? true : undefined}
+                aria-describedby={fieldErrors[name] ? `err-${name}` : undefined}
+                {...attrs}
+              />
+              {fieldErrors[name] && (
+                <span id={`err-${name}`} style={{ color: 'var(--theme-error-500)', fontSize: 13 }}>
+                  {fieldErrors[name]}
+                </span>
+              )}
+            </label>
+          ))}
+          {issueError && (
+            <p role="alert" style={{ color: 'var(--theme-error-500)' }}>
+              {issueError}
+            </p>
+          )}
+          <Button type="submit" disabled={issuing || !form.amountRub || !form.count}>
+            {issuing ? 'Выпускаем…' : 'Выпустить'}
+          </Button>
+        </form>
+      )}
 
       <h2 style={{ fontSize: 18, marginTop: '2rem' }}>Выпущенные</h2>
       <label style={{ display: 'inline-block', marginBottom: '0.75rem' }}>
@@ -353,6 +505,71 @@ function CertificatesAdminView({
       <p role="status" aria-live="polite" style={{ minHeight: '1.5em' }}>
         {notice ?? loadError}
       </p>
+
+      {claim && (
+        <form
+          onSubmit={submitClaim}
+          style={{
+            maxWidth: 520,
+            padding: '1rem',
+            border: '1px solid var(--theme-elevation-150)',
+            borderRadius: 8,
+            marginBottom: '1rem',
+          }}
+          noValidate
+        >
+          <h3 style={{ marginTop: 0 }}>
+            Возврат остатка по заявлению: {serialLabel(claim.serial)}
+          </h3>
+          <p>
+            Остаток {rub(claim.remainingKopecks)}. После сохранения сертификат сразу блокируется: им
+            нельзя оплатить заказ и его нельзя активировать. Срок ответа — 10 дней от даты
+            заявления.
+          </p>
+          <label style={{ display: 'block', marginBottom: '0.75rem' }}>
+            Дата заявления
+            <input
+              style={input}
+              type="date"
+              value={claimForm.claimedOn}
+              max={todayInMoscow()}
+              required
+              onChange={(e) => setClaimForm((f) => ({ ...f, claimedOn: e.target.value }))}
+            />
+          </label>
+          <label style={{ display: 'block', marginBottom: '0.75rem' }}>
+            Способ связи / комментарий
+            <input
+              style={input}
+              value={claimForm.note}
+              maxLength={300}
+              placeholder="Например: ответ на почту из заявления"
+              onChange={(e) => setClaimForm((f) => ({ ...f, note: e.target.value }))}
+            />
+            <span style={{ fontSize: 13 }}>
+              Только то, что нужно для ответа. Паспорт и банковские реквизиты сюда не вносите — они
+              остаются в самом заявлении.
+            </span>
+          </label>
+          {claimError && (
+            <p role="alert" style={{ color: 'var(--theme-error-500)' }}>
+              {claimError}
+            </p>
+          )}
+          <Button type="submit" disabled={busy || !claimForm.claimedOn}>
+            {busy ? 'Сохраняем…' : 'Заявление получено'}
+          </Button>{' '}
+          <Button
+            buttonStyle="secondary"
+            onClick={() => {
+              setClaim(null)
+              setClaimError(null)
+            }}
+          >
+            Отмена
+          </Button>
+        </form>
+      )}
 
       {annulling !== null && (
         <form
@@ -430,7 +647,10 @@ function CertificatesAdminView({
                   <td style={{ ...cell, fontFamily: 'monospace' }}>…{c.last4}</td>
                   <td style={cell}>{rub(c.amountKopecks)}</td>
                   <td style={cell}>{rub(c.remainingKopecks)}</td>
-                  <td style={cell}>{STATUS_LABEL[c.status]}</td>
+                  <td style={cell}>
+                    {STATUS_LABEL[c.status]}
+                    {refundInfo(c)}
+                  </td>
                   <td style={cell}>
                     {c.usableUntil
                       ? day(c.usableUntil)
@@ -447,7 +667,7 @@ function CertificatesAdminView({
                   </td>
                   <td style={cell}>{c.comment ?? ''}</td>
                   <td style={cell}>
-                    {c.status === 'issued' && !c.detachedAt && (
+                    {canManage && c.status === 'issued' && !c.detachedAt && (
                       <Button
                         buttonStyle="secondary"
                         size="small"
@@ -458,6 +678,44 @@ function CertificatesAdminView({
                       >
                         Аннулировать
                       </Button>
+                    )}{' '}
+                    {canRequestRefund &&
+                      !c.refundRequestedAt &&
+                      c.status !== 'annulled' &&
+                      c.remainingKopecks > 0 && (
+                        <Button
+                          buttonStyle="secondary"
+                          size="small"
+                          onClick={() => {
+                            setClaim(c)
+                            setClaimForm({ claimedOn: todayInMoscow(), note: '' })
+                            setClaimError(null)
+                            setNotice(null)
+                          }}
+                        >
+                          Возврат остатка по заявлению
+                        </Button>
+                      )}
+                    {canManage && c.status === 'refund_requested' && (
+                      <>
+                        <Button
+                          size="small"
+                          disabled={busy || c.remainingKopecks === 0}
+                          onClick={() => void markRefunded(c)}
+                        >
+                          Деньги возвращены
+                        </Button>{' '}
+                        {!c.cashRefundedAt && (
+                          <Button
+                            buttonStyle="secondary"
+                            size="small"
+                            disabled={busy}
+                            onClick={() => void cancelClaim(c)}
+                          >
+                            Отменить заявление
+                          </Button>
+                        )}
+                      </>
                     )}
                   </td>
                 </tr>
