@@ -402,3 +402,164 @@ describe('certificate account in the wallet', () => {
     })
   })
 })
+
+describe('cash refund of the rest by a written claim (ZoZPP art. 32)', () => {
+  const by = 'admin-users:1'
+  const claimedAt = at(1)
+
+  it('a claim blocks paying with the certificate; cancelling it unblocks', async () => {
+    const { wallet, issue } = setup()
+    await wallet.activateCertificate('alice', await issue(), NOW)
+    expect(await wallet.requestCertificateRefund({ serial: 1, claimedAt, by })).toEqual({
+      ok: true,
+      serial: 1,
+      remainingKopecks: 300_000,
+    })
+    expect(await wallet.certificateBalance('alice', at(1))).toBe(0)
+    expect(await wallet.spendCertificates('alice', 1_000, 'order-1', at(1))).toEqual({
+      ok: false,
+      error: 'INSUFFICIENT',
+    })
+    const s = await wallet.summary('alice', at(1))
+    expect(s.certificateBalanceKopecks).toBe(0)
+    expect(s.certificates[0]).toMatchObject({
+      remainingKopecks: 300_000,
+      refundRequested: true,
+      cashRefunded: false,
+    })
+    expect(await wallet.requestCertificateRefund({ serial: 1, claimedAt, by })).toEqual({
+      ok: false,
+      error: 'ALREADY_REQUESTED',
+    })
+
+    expect(await wallet.cancelCertificateRefund(1)).toEqual({ ok: true, serial: 1 })
+    expect(await wallet.cancelCertificateRefund(1)).toEqual({ ok: false, error: 'NO_REQUEST' })
+    expect(await wallet.certificateBalance('alice', at(2))).toBe(300_000)
+    expect((await wallet.spendCertificates('alice', 1_000, 'order-2', at(2))).ok).toBe(true)
+  })
+
+  it('the cash refund takes the whole rest once, even on a double click; then the certificate is closed', async () => {
+    const { wallet, store, issue } = setup()
+    await wallet.activateCertificate('alice', await issue(), NOW)
+    await wallet.spendCertificates('alice', 120_000, 'order-1', NOW)
+    await wallet.requestCertificateRefund({ serial: 1, claimedAt, by, note: 'почта из заявления' })
+    expect(
+      await wallet.completeCertificateRefund({ serial: 1, expectedKopecks: 100_000, by }, at(2)),
+    ).toEqual({ ok: false, error: 'AMOUNT_CHANGED', remainingKopecks: 180_000 })
+    const both = await Promise.all([
+      wallet.completeCertificateRefund({ serial: 1, expectedKopecks: 180_000, by }, at(2)),
+      wallet.completeCertificateRefund({ serial: 1, expectedKopecks: 180_000, by }, at(2)),
+    ])
+    expect(both.map((r) => r.ok && r.duplicate).sort()).toEqual([false, true])
+    expect(both.every((r) => r.ok && r.refundedKopecks === 180_000)).toBe(true)
+    const moves = store.dump().certificateMoves.filter((m) => m.kind === 'cash_refund')
+    expect(moves).toEqual([
+      expect.objectContaining({
+        amountKopecks: -180_000,
+        balanceAfterKopecks: 0,
+        customerId: 'alice',
+      }),
+    ])
+    expect(store.dump().certificates[0]).toMatchObject({
+      remainingKopecks: 0,
+      cashRefundedAt: at(2),
+      cashRefundedBy: by,
+      refundRequestNote: 'почта из заявления',
+    })
+    expect(await wallet.cancelCertificateRefund(1)).toEqual({
+      ok: false,
+      error: 'ALREADY_REFUNDED',
+    })
+    expect((await wallet.summary('alice', at(2))).certificates[0]).toMatchObject({
+      refundRequested: false,
+      cashRefunded: true,
+    })
+  })
+
+  it('a ticket refunded to a closed certificate stays blocked and is returned by the same step', async () => {
+    const { wallet, store, issue } = setup()
+    await wallet.activateCertificate('alice', await issue(), NOW)
+    await wallet.spendCertificates('alice', 100_000, 'order-1', NOW)
+    await wallet.requestCertificateRefund({ serial: 1, claimedAt, by })
+    await wallet.completeCertificateRefund({ serial: 1, expectedKopecks: 200_000, by }, at(2))
+    await wallet.refundCertificateSpend(
+      { orderId: 'order-1', refundId: 'refund-1', kopecks: 100_000 },
+      at(3),
+    )
+    expect(await wallet.certificateBalance('alice', at(3))).toBe(0)
+    expect(
+      await wallet.completeCertificateRefund({ serial: 1, expectedKopecks: 100_000, by }, at(4)),
+    ).toEqual({ ok: true, serial: 1, refundedKopecks: 100_000, duplicate: false })
+    expect(
+      store
+        .dump()
+        .certificateMoves.filter((m) => m.kind === 'cash_refund')
+        .map((m) => m.amountKopecks),
+    ).toEqual([-200_000, -100_000])
+  })
+
+  it('works for an expired certificate', async () => {
+    const { wallet, issue } = setup()
+    await wallet.activateCertificate('alice', await issue(100_000, at(10)), NOW)
+    expect(await wallet.certificateBalance('alice', at(20))).toBe(0)
+    await wallet.requestCertificateRefund({ serial: 1, claimedAt: at(20), by })
+    expect(
+      await wallet.completeCertificateRefund({ serial: 1, expectedKopecks: 100_000, by }, at(25)),
+    ).toMatchObject({ ok: true, refundedKopecks: 100_000 })
+  })
+
+  it('works for a certificate detached on account deletion; deletion keeps the claim in work', async () => {
+    const { wallet, store, issue } = setup()
+    const code = await issue()
+    await wallet.activateCertificate('alice', code, NOW)
+    await wallet.requestCertificateRefund({ serial: 1, claimedAt, by })
+    const deletion = memoryDeletionStore(
+      [{ id: 'alice', email: 'a@x.ru', name: null, hasPassword: false, identities: 0 }],
+      { detachCertificates: (id, when) => wallet.detachCertificates(id, when) },
+    )
+    await deletion.markRequested('alice', at(1))
+    expect(await deletion.anonymize('alice', at(30), at(30))).toBe(true)
+    expect(store.dump().certificates[0]).toMatchObject({
+      status: 'issued',
+      activatedByCustomer: null,
+      detachedAt: at(30),
+      remainingKopecks: 300_000,
+      refundRequestedAt: claimedAt,
+    })
+    // Заблокированный заявлением код не активировать на новый кабинет.
+    expect(await wallet.activateCertificate('bob', code, at(31))).toEqual({
+      ok: false,
+      error: 'NOT_AVAILABLE',
+    })
+    expect(
+      await wallet.completeCertificateRefund({ serial: 1, expectedKopecks: 300_000, by }, at(32)),
+    ).toMatchObject({ ok: true, refundedKopecks: 300_000 })
+    expect(store.dump().certificateMoves.at(-1)).toMatchObject({
+      kind: 'cash_refund',
+      customerId: null,
+    })
+  })
+
+  it('a never-activated certificate can be refunded; an annulled one or an empty one cannot', async () => {
+    const { wallet, issue } = setup()
+    const code = await issue()
+    await issue()
+    expect(await wallet.annulCertificate(2)).toBe(true)
+    expect(await wallet.requestCertificateRefund({ serial: 2, claimedAt, by })).toEqual({
+      ok: false,
+      error: 'NOT_REFUNDABLE',
+    })
+    expect(await wallet.requestCertificateRefund({ serial: 99, claimedAt, by })).toEqual({
+      ok: false,
+      error: 'NOT_FOUND',
+    })
+    expect((await wallet.requestCertificateRefund({ serial: 1, claimedAt, by })).ok).toBe(true)
+    expect(await wallet.activateCertificate('bob', code, at(2))).toEqual({
+      ok: false,
+      error: 'NOT_AVAILABLE',
+    })
+    // Отменили — снова активируется.
+    await wallet.cancelCertificateRefund(1)
+    expect((await wallet.activateCertificate('bob', code, at(2))).ok).toBe(true)
+  })
+})

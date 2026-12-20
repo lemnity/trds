@@ -142,6 +142,8 @@ function pgTx(db: Db): WalletTx {
             eq(c.codeHash, codeHash),
             eq(c.status, 'issued'),
             gt(c.remainingKopecks, 0),
+            // Подано заявление на возврат остатка деньгами — сертификат заблокирован.
+            isNull(c.refundRequestedAt),
             // Срок использования (если уже был активирован) важнее срока в сертификате: возврат
             // на сертификат мог продлить его дальше `valid_until`.
             sql`(COALESCE(${c.usableUntil}, ${c.validUntil}) IS NULL OR COALESCE(${c.usableUntil}, ${c.validUntil}) > ${now.toISOString()}::timestamptz)`,
@@ -227,6 +229,45 @@ function pgTx(db: Db): WalletTx {
         )
         .orderBy(asc(walletCertificateMoves.createdAt), asc(walletCertificateMoves.id))
       return rows as CertificateMove[]
+    },
+    async certificateMovesOf(certificateId, kind) {
+      const m = walletCertificateMoves
+      const rows = await db
+        .select()
+        .from(m)
+        .where(and(eq(m.certificateId, certificateId), eq(m.kind, kind)))
+        .orderBy(asc(m.createdAt), asc(m.id))
+      return rows as CertificateMove[]
+    },
+    async lockCertificateBySerial(serial) {
+      const [row] = await db
+        .select()
+        .from(walletCertificates)
+        .where(eq(walletCertificates.serial, serial))
+        .for('update')
+      return (row as CertificateRow | undefined) ?? null
+    },
+    async setCertificateRefundRequest(id, request) {
+      const c = walletCertificates
+      const rows = await db
+        .update(c)
+        .set({
+          refundRequestedAt: request?.at ?? null,
+          refundRequestNote: request?.note ?? null,
+          refundRequestedBy: request?.by ?? null,
+        })
+        .where(and(eq(c.id, id), request ? isNull(c.refundRequestedAt) : isNull(c.cashRefundedAt)))
+        .returning({ id: c.id })
+      return rows.length === 1
+    },
+    async markCertificateCashRefunded(id, expected, at, by) {
+      const c = walletCertificates
+      const rows = await db
+        .update(c)
+        .set({ remainingKopecks: 0, cashRefundedAt: at, cashRefundedBy: by })
+        .where(and(eq(c.id, id), isNotNull(c.refundRequestedAt), eq(c.remainingKopecks, expected)))
+        .returning({ id: c.id })
+      return rows.length === 1
     },
     async insertCertificate(row) {
       const [inserted] = await db

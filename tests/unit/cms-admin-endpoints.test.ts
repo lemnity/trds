@@ -10,6 +10,7 @@ import { createDeletionService, memoryDeletionStore } from '../../src/modules/ac
 import { accountDeletionEndpoints } from '../../src/payload/endpoints/account-deletions'
 import { certificateEndpoints, endOfMoscowDay } from '../../src/payload/endpoints/certificates'
 import { leadEndpoints } from '../../src/payload/endpoints/leads'
+import { createWalletService, memoryWalletStore } from '../../src/modules/wallet/service'
 
 // T-065/T-066 + rules.md §4: права своих разделов админки — на сервере. Кассир и редактор не
 // двигают карточки и не выпускают сертификаты; администратор без второго фактора — тоже;
@@ -250,6 +251,15 @@ describe('certificate endpoints', () => {
           calls.annul.push(serial)
           return annullable.delete(serial)
         },
+        requestCertificateRefund: async () => {
+          throw new Error('unexpected')
+        },
+        cancelCertificateRefund: async () => {
+          throw new Error('unexpected')
+        },
+        completeCertificateRefund: async () => {
+          throw new Error('unexpected')
+        },
       }),
     })
 
@@ -259,10 +269,15 @@ describe('certificate endpoints', () => {
     calls.annul = []
   })
 
-  it.each(['cashier', 'editor'] as const)('%s cannot list, issue or annul', async (role) => {
+  it('a cashier sees the list (read-only), an editor does not', async () => {
+    const eps = endpoints()
+    expect((await call(eps, 'get', '/cms/certificates', reqOf(staff('cashier')))).status).toBe(200)
+    expect((await call(eps, 'get', '/cms/certificates', reqOf(staff('editor')))).status).toBe(403)
+  })
+
+  it.each(['cashier', 'editor'] as const)('%s cannot issue or annul', async (role) => {
     const user = staff(role)
     const eps = endpoints()
-    expect((await call(eps, 'get', '/cms/certificates', reqOf(user))).status).toBe(403)
     expect(
       (
         await call(
@@ -404,6 +419,118 @@ describe('certificate endpoints', () => {
       reqOf(admin, { search: 'status=drop&page=-1' }),
     )
     expect(bad.body).toMatchObject({ opts: { status: null, page: 1 } })
+  })
+})
+
+describe('certificate cash refund by written claim (ZoZPP art. 32)', () => {
+  const admin = staff('admin')
+  const cashier = staff('cashier')
+  const editor = staff('editor')
+  const DAY = 86_400_000
+
+  const setup = async () => {
+    const audit: CmsAuditEntry[] = []
+    const store = memoryWalletStore()
+    const wallet = createWalletService({ store, secret: 'endpoint-wallet-secret-0123456789' })
+    const [cert] = await wallet.issueCertificates(
+      { amountKopecks: 300_000, count: 1, issuedBy: 'test' },
+      new Date(NOW.getTime() - 30 * DAY),
+    )
+    await wallet.activateCertificate('alice', cert!.code, new Date(NOW.getTime() - 30 * DAY))
+    await wallet.spendCertificates('alice', 100_000, 'order-1', new Date(NOW.getTime() - 20 * DAY))
+    const eps = certificateEndpoints({
+      now: () => NOW,
+      audit: async (_req, entry) => void audit.push(entry),
+      list: async () => ({ items: [], total: 0, page: 1, pageSize: 50 }),
+      wallet: async () => wallet,
+    })
+    const post = (user: StaffUser, path: string, body: unknown = {}) =>
+      call(eps, 'post', `/cms/certificates/:id/${path}`, reqOf(user, { params: { id: '1' }, body }))
+    return { audit, store, wallet, post }
+  }
+
+  it('editor can do nothing; cashier registers the claim but cannot cancel it or mark the money', async () => {
+    const s = await setup()
+    const claim = { claimedOn: '2026-10-25', note: 'ответ на почту из заявления' }
+    expect((await s.post(editor, 'refund-request', claim)).status).toBe(403)
+    const r = await s.post(cashier, 'refund-request', claim)
+    expect(r).toMatchObject({
+      status: 200,
+      body: { ok: true, serial: 1, remainingKopecks: 200_000 },
+    })
+    expect(await s.wallet.certificateBalance('alice', NOW)).toBe(0)
+    expect((await s.post(cashier, 'refund-request/cancel')).status).toBe(403)
+    expect((await s.post(cashier, 'cash-refund', { expectedKopecks: 200_000 })).status).toBe(403)
+    expect(s.store.dump().certificates[0]).toMatchObject({
+      remainingKopecks: 200_000,
+      refundRequestedAt: new Date('2026-10-25T00:00:00+03:00'),
+      refundRequestedBy: `admin-users:${cashier.id}`,
+      cashRefundedAt: null,
+    })
+    expect(s.audit.map((a) => [a.action, a.result])).toEqual([
+      ['cms.certificate.refund_request', 'denied'],
+      ['cms.certificate.refund_request', 'ok'],
+      ['cms.certificate.refund_cancel', 'denied'],
+      ['cms.certificate.cash_refund', 'denied'],
+    ])
+    // В журнале — дата и сумма, без комментария с контактами владельца.
+    expect(JSON.stringify(s.audit)).not.toContain('почту')
+  })
+
+  it('validates the claim date: not in the future, a real date', async () => {
+    const s = await setup()
+    for (const claimedOn of ['2026-10-27', '2026-02-31', ''])
+      expect((await s.post(admin, 'refund-request', { claimedOn })).status).toBe(400)
+    expect(s.store.dump().certificates[0]!.refundRequestedAt).toBeNull()
+  })
+
+  it('admin: cancel unblocks; cash refund takes the whole rest once (double click), then the claim cannot be cancelled', async () => {
+    const s = await setup()
+    await s.post(admin, 'refund-request', { claimedOn: '2026-10-26' })
+    expect(await s.post(admin, 'refund-request', { claimedOn: '2026-10-26' })).toMatchObject({
+      status: 409,
+      body: { error: 'already_requested' },
+    })
+    expect(await s.post(admin, 'refund-request/cancel')).toMatchObject({ status: 200 })
+    expect(await s.wallet.certificateBalance('alice', NOW)).toBe(200_000)
+    expect(await s.post(admin, 'cash-refund', { expectedKopecks: 200_000 })).toMatchObject({
+      status: 409,
+      body: { error: 'no_request' },
+    })
+
+    await s.post(admin, 'refund-request', { claimedOn: '2026-10-26' })
+    expect(await s.post(admin, 'cash-refund', { expectedKopecks: 150_000 })).toMatchObject({
+      status: 409,
+      body: { error: 'amount_changed', remainingKopecks: 200_000 },
+    })
+    const [a, b] = await Promise.all([
+      s.post(admin, 'cash-refund', { expectedKopecks: 200_000 }),
+      s.post(admin, 'cash-refund', { expectedKopecks: 200_000 }),
+    ])
+    expect([a.body.duplicate, b.body.duplicate].sort()).toEqual([false, true])
+    expect(a.body.refundedKopecks).toBe(200_000)
+    expect(b.body.refundedKopecks).toBe(200_000)
+    const moves = s.store.dump().certificateMoves.filter((m) => m.kind === 'cash_refund')
+    expect(moves).toEqual([
+      expect.objectContaining({ amountKopecks: -200_000, balanceAfterKopecks: 0 }),
+    ])
+    expect(s.store.dump().certificates[0]).toMatchObject({
+      remainingKopecks: 0,
+      cashRefundedAt: NOW,
+      cashRefundedBy: `admin-users:${admin.id}`,
+    })
+    expect(await s.post(admin, 'refund-request/cancel')).toMatchObject({
+      status: 409,
+      body: { error: 'already_refunded' },
+    })
+    expect(
+      s.audit.filter((e) => e.action === 'cms.certificate.cash_refund').map((e) => e.reason),
+    ).toEqual([
+      'no_request',
+      'amount_changed: expected 1500.00 RUB, now 2000.00 RUB',
+      expect.stringMatching(/refunded: 2000.00 RUB/),
+      expect.stringMatching(/refunded: 2000.00 RUB/),
+    ])
   })
 })
 

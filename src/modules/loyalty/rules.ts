@@ -42,8 +42,10 @@ const shareInRubles = (kopecks: number, basisPoints: number) =>
  * Подарочные сертификаты (пункт 13 юридического аудита; ГК ст. 487, ЗоЗПП): деньги за сертификат —
  * предоплата покупателя, а не бонусы. Поэтому у сертификата свой остаток (не бонусный баланс),
  * им можно оплатить до 100% стоимости билетов, он не сгорает по сроку бонусов и не обнуляется
- * при удалении кабинета. Остаток после покупки переходит на следующие покупки билетов; деньгами
- * его не возвращают (решение театра 20.12.2026).
+ * при удалении кабинета. Остаток после покупки по умолчанию переходит на следующие покупки
+ * билетов и наличными при покупке не выдаётся; но по письменному заявлению владельца
+ * (ЗоЗПП ст. 32) неиспользованная сумма возвращается деньгами без удержаний — в том числе после
+ * срока; после заявления сертификат блокируется (решение театра после юридической проверки).
  */
 export type CertificateSettings = {
   /**
@@ -53,13 +55,16 @@ export type CertificateSettings = {
   lifetimeDays: number
   /**
    * Сколько дней остаток можно потратить после возврата на сертификат (возврат билета или отмена
-   * показа): срок продлевается до «сейчас + refundGraceDays», если он кончается раньше. Деньгами
-   * остаток не возвращают — поэтому возвращённое должно быть чем потратить.
+   * показа): срок продлевается до «сейчас + refundGraceDays», если он кончается раньше: остаток
+   * по умолчанию остаётся на сертификате, поэтому возвращённое должно быть когда потратить.
    */
   refundGraceDays: number
 }
 
 export const CERTIFICATE_RULES: CertificateSettings = { lifetimeDays: 365, refundGraceDays: 90 }
+
+/** Срок ответа на заявление о возврате остатка сертификата деньгами, дней (ЗоЗПП ст. 22). */
+export const CERTIFICATE_CASH_REFUND_ANSWER_DAYS = 10
 
 const daysFromEnv = (raw: string | undefined, fallback: number) => {
   const value = raw?.trim()
@@ -221,16 +226,29 @@ export const applyPayment = (
   }
 }
 
-/** Остаток одного активированного сертификата. */
-export type CertificateBalance = { id: string; remainingKopecks: number; usableUntil: Date }
+/**
+ * Остаток одного активированного сертификата. `blocked` — подано заявление на возврат остатка
+ * деньгами: платить им нельзя, пока заявление не отменят.
+ */
+export type CertificateBalance = {
+  id: string
+  remainingKopecks: number
+  usableUntil: Date
+  blocked?: boolean
+}
 
-/** Сколько сертификатами можно заплатить сейчас: остатки сертификатов, срок которых не прошёл. */
+const isUsable = (c: CertificateBalance, now: Date) => !c.blocked && c.usableUntil > now
+
+/**
+ * Сколько сертификатами можно заплатить сейчас: остатки сертификатов, срок которых не прошёл
+ * и по которым нет заявления на возврат.
+ */
 export const usableCertificateBalance = (certificates: readonly CertificateBalance[], now: Date) =>
-  certificates.reduce((sum, c) => (c.usableUntil > now ? sum + c.remainingKopecks : sum), 0)
+  certificates.reduce((sum, c) => (isUsable(c, now) ? sum + c.remainingKopecks : sum), 0)
 
 /**
  * С каких сертификатов списать сумму: сначала с тех, чей срок кончится раньше. Просроченные
- * не используются: их остаток для оплаты недоступен. `null` — не хватает остатка.
+ * и заблокированные заявлением на возврат не используются: их остаток для оплаты недоступен. `null` — не хватает остатка.
  */
 export const planCertificateSpend = (
   certificates: readonly CertificateBalance[],
@@ -239,7 +257,7 @@ export const planCertificateSpend = (
 ): { certificateId: string; kopecks: number }[] | null => {
   assertKopecks(amountKopecks, 'amountKopecks')
   const live = certificates
-    .filter((c) => c.usableUntil > now && c.remainingKopecks > 0)
+    .filter((c) => isUsable(c, now) && c.remainingKopecks > 0)
     .sort((a, b) => a.usableUntil.getTime() - b.usableUntil.getTime() || a.id.localeCompare(b.id))
   const plan: { certificateId: string; kopecks: number }[] = []
   let left = amountKopecks
