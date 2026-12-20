@@ -93,7 +93,8 @@ export type OrderItemRow = {
   lineFeeKopecks: number
 }
 
-export type TicketStatus = 'ISSUED' | 'REFUND_PENDING' | 'REFUNDED'
+/** EXCHANGED — билет отменённого показа обменян на билет другого показа (не действует). */
+export type TicketStatus = 'ISSUED' | 'REFUND_PENDING' | 'REFUNDED' | 'EXCHANGED'
 
 export type TicketRow = {
   id: string

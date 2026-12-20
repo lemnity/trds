@@ -12,6 +12,7 @@ export const TICKET_STATE_LABELS: Record<TicketState, string> = {
   refund_pending: 'Возврат обрабатывается',
   refunded: 'Возвращён',
   cancelled: 'Недействителен',
+  exchanged: 'Обменян',
 }
 
 export const TICKET_STATE_HINTS: Record<TicketState, string | null> = {
@@ -19,19 +20,20 @@ export const TICKET_STATE_HINTS: Record<TicketState, string | null> = {
   refund_pending: 'Банк ещё не подтвердил возврат. QR-код на это время скрыт.',
   refunded: 'Деньги возвращены, билет больше не действует.',
   cancelled: 'Заказ не оплачен или на проверке у театра. По этому билету пройти нельзя.',
+  exchanged: 'Показ отменён театром, билет обменян на другой показ — действует новый билет.',
 }
 
 /**
- * Показ отменён театром: что сказать зрителю. Возвращённый билет — только факт отмены; ещё не
- * возвращённый — что деньги вернутся сами (100 % и сервисный сбор, ст. 52.1). Обмена театр пока
- * не предлагает. null — показ не отменён.
+ * Показ отменён театром: что сказать зрителю. Возвращённый или обменянный билет — только факт
+ * отмены; ещё не возвращённый — что деньги вернутся сами (100 % и сервисный сбор, ст. 52.1), а
+ * если театр предложил обмен — выбор по ссылке из письма. null — показ не отменён.
  */
 export const cancellationNotice = (t: Pick<TicketView, 'cancellation' | 'state'>) => {
   if (!t.cancellation) return null
   const reason = t.cancellation.reason.replace(/[.\s]+$/, '')
-  return t.state === 'refunded'
+  return t.state === 'refunded' || t.state === 'exchanged'
     ? `Показ отменён театром: ${reason}.`
-    : `Показ отменён театром: ${reason}. Деньги вернутся автоматически — 100 % стоимости билета и сервисный сбор, письмо с суммой придёт на почту.`
+    : `Показ отменён театром: ${reason}. Деньги вернутся автоматически — 100 % стоимости билета и сервисный сбор, письмо с суммой придёт на почту. Если театр предложил обмен на другую дату, ссылка на выбор — в письме.`
 }
 
 export const ORDER_STATUS_LABELS: Partial<Record<OrderView['status'], string>> = {

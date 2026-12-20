@@ -1,14 +1,22 @@
-import type { CANCELLATION_ORDER_STATUSES, CANCELLATION_STATUSES } from '@/db/schema/commerce'
+import type {
+  CANCELLATION_MODES,
+  CANCELLATION_ORDER_STATUSES,
+  CANCELLATION_STATUSES,
+} from '@/db/schema/commerce'
 import type { OrderStatus } from '@/modules/checkout'
 import type { MemoryCommerceStore } from '@/modules/inventory/memoryStore'
 import type { AuditRow, OutboxRow, TicketStatus } from '@/modules/inventory/store'
 
 export type CancellationStatus = (typeof CANCELLATION_STATUSES)[number]
 export type CancellationOrderStatus = (typeof CANCELLATION_ORDER_STATUSES)[number]
+export type CancellationMode = (typeof CANCELLATION_MODES)[number]
 
 export type CancellationRow = {
   performanceId: string
   status: CancellationStatus
+  /** REFUND — сразу возврат всем; EXCHANGE — сначала выбор зрителя до `choiceDeadline`. */
+  mode: CancellationMode
+  choiceDeadline: Date | null
   showTitle: string
   startsAt: Date
   venueTitle: string | null
@@ -36,9 +44,20 @@ export type CancellationOrderRow = {
   nextAttemptAt: Date | null
   lastError: string | null
   notifiedAt: Date | null
+  /** Показ, на который обменян (обменивается) заказ. */
+  exchangedTo: string | null
+  /** Когда зритель выбрал обмен или возврат. */
+  choiceAt: Date | null
+  /** Письмо с выбором поставлено в outbox. */
+  offerSentAt: Date | null
+  /** Напоминание о сроке выбора поставлено в outbox. */
+  reminderSentAt: Date | null
   createdAt: Date
   updatedAt: Date
 }
+
+/** Какое письмо выбора отмечается в строке заказа. */
+export type ChoiceNotice = 'offer' | 'reminder'
 
 export type CancellationOrderUpdate = Partial<
   Pick<
@@ -53,6 +72,8 @@ export type CancellationOrderUpdate = Partial<
     | 'attempts'
     | 'nextAttemptAt'
     | 'lastError'
+    | 'exchangedTo'
+    | 'choiceAt'
   >
 >
 
@@ -99,8 +120,26 @@ export interface CancellationStore {
     set: CancellationOrderUpdate,
     at: Date,
   ): Promise<void>
+  /**
+   * Условно сменить строку заказа: только если её статус всё ещё `from`. false — уже другой
+   * (выбор зрителя, срок выбора и ручная кнопка админки не перетирают друг друга).
+   */
+  updateOrderIf(
+    performanceId: string,
+    orderId: string,
+    from: CancellationOrderStatus,
+    set: CancellationOrderUpdate,
+    at: Date,
+  ): Promise<boolean>
   /** Письмо зрителю в outbox (дедупликация по ключу) и отметка `notified_at` — одной транзакцией. */
   enqueueNotice(row: OutboxRow, performanceId: string, orderId: string): Promise<void>
+  /** Письмо с выбором или напоминание в outbox и отметка `offer_sent_at`/`reminder_sent_at`. */
+  enqueueChoiceNotice(
+    row: OutboxRow,
+    performanceId: string,
+    orderId: string,
+    notice: ChoiceNotice,
+  ): Promise<void>
   insertAudit(row: AuditRow): Promise<void>
   /** id возврата по ключу идемпотентности (`commerce_refunds.idempotency_key`). */
   refundIdByKey(idempotencyKey: string): Promise<string | null>
@@ -205,11 +244,26 @@ export function memoryCancellationStore(commerce: MemoryCommerceStore): Cancella
       const o = orders.get(k)
       if (o) orders.set(k, { ...o, ...set, updatedAt: at })
     },
+    async updateOrderIf(performanceId, orderId, from, set, at) {
+      maybeFail()
+      const k = key(performanceId, orderId)
+      const o = orders.get(k)
+      if (!o || o.status !== from) return false
+      orders.set(k, { ...o, ...set, updatedAt: at })
+      return true
+    },
     async enqueueNotice(row, performanceId, orderId) {
       await commerce.transaction((tx) => tx.insertOutbox(row))
       const k = key(performanceId, orderId)
       const o = orders.get(k)
       if (o && !o.notifiedAt) orders.set(k, { ...o, notifiedAt: row.createdAt })
+    },
+    async enqueueChoiceNotice(row, performanceId, orderId, notice) {
+      await commerce.transaction((tx) => tx.insertOutbox(row))
+      const k = key(performanceId, orderId)
+      const o = orders.get(k)
+      const field = notice === 'offer' ? 'offerSentAt' : 'reminderSentAt'
+      if (o && !o[field]) orders.set(k, { ...o, [field]: row.createdAt })
     },
     async insertAudit(row) {
       await commerce.transaction((tx) => tx.insertAudit(row))
