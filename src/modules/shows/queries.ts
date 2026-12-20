@@ -48,8 +48,12 @@ export const availabilityLevel = (available: number, capacity: number): Availabi
   available <= 0 ? 'none' : available * 5 <= capacity || available <= 3 ? 'few' : 'many'
 
 const availabilityOf = (p: Performance, salesOpen: boolean): Availability | null => {
-  // Виджет продаёт сам: остатка мы не знаем.
-  if (!salesOpen || p.widgetUrl) return null
+  if (!salesOpen) return null
+  // Виджет продаёт сам: остаток — из его билетной системы, если сайт его получил.
+  if (p.widgetUrl) {
+    const s = p.widgetStock
+    return s ? { ...s, level: availabilityLevel(s.available, s.capacity) } : null
+  }
   const seating = resolveSeating(p)
   if (seating) {
     const capacity = seatsOf(seating.plan).length

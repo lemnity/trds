@@ -363,6 +363,63 @@ describe('real availability (stock overlay)', () => {
     expect(data.performances.map((p) => p.id)).toEqual(['guests-1115', 'guests-1129'])
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('остатки недоступны'))
   })
+
+  it('widget performances: Ticketscloud stock by event id; sold out → «Билетов нет»', async () => {
+    const event = '6ad8d4fb8f9fd287343a47e7'
+    const docs = showsDocs()
+    docs.performances = docs.performances.map((p) =>
+      p.code === 'guests-1115'
+        ? {
+            ...p,
+            saleMode: 'widget',
+            widgetUrl: `https://ticketscloud.com/v1/widgets/common?event=${event}&lang=ru`,
+          }
+        : p,
+    )
+    const widgetStock = vi.fn(async () => new Map([[event, { capacity: 10, available: 0 }]]))
+    const site = createSiteData({
+      reader: async () => reader({ showsDocs: async () => docs }),
+      stock: async () => new Map(),
+      widgetStock,
+      env: DB,
+      logger: quiet,
+      now: () => NOW,
+    })
+    const view = listUpcoming(await site.loadSiteShows(), NOW).find((p) => p.id === 'guests-1115')
+    expect(widgetStock).toHaveBeenCalledTimes(1)
+    expect(view?.availability).toEqual({ available: 0, capacity: 10, level: 'none' })
+    // Оформление на сайте остаток виджета не читает.
+    const raw = await site.loadShowsData()
+    expect(listUpcoming(raw, NOW).find((p) => p.id === 'guests-1115')?.availability).toBeNull()
+  })
+
+  it('widget stock failure or disabled integration → «Билеты в продаже» as before', async () => {
+    const docs = showsDocs()
+    docs.performances = docs.performances.map((p) => ({
+      ...p,
+      saleMode: 'widget',
+      widgetUrl: 'https://ticketscloud.com/v1/widgets/common?event=6ad8d4fb8f9fd287343a47e7',
+    }))
+    const warn = vi.fn()
+    for (const widgetStock of [
+      async () => {
+        throw new Error('boom')
+      },
+      async () => null,
+    ]) {
+      const site = createSiteData({
+        reader: async () => reader({ showsDocs: async () => docs }),
+        widgetStock,
+        env: DB,
+        logger: { warn },
+        now: () => NOW,
+      })
+      const views = listUpcoming(await site.loadSiteShows(), NOW)
+      expect(views.length).toBeGreaterThan(0)
+      expect(views.every((v) => v.availability === null)).toBe(true)
+    }
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('остатки виджета недоступны'))
+  })
 })
 
 describe('fallback rules', () => {

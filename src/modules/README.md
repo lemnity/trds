@@ -66,6 +66,9 @@ getOrders(): Promise<OrderService>
 к закрытым. Страницы берут её через `getSiteShows()` (`cache` — один пакетный запрос на рендер). Оформление
 (`POST /api/checkout`) читает показ без наложения (`loadShowsData()`), окончательно решает `acquire`.
 Демо-набор (превью, нет базы) остаётся как есть.
+Показы через виджет (`widgetUrl`) получают остаток из Ticketscloud (`@/modules/ticketscloud`, ключ
+`TICKETSCLOUD_API_KEY`, кэш минута): `applyWidgetStock` по `event=` из ссылки → `widgetStock` → индикатор
+и «Билетов нет». Нет ключа или данных — «Билеты в продаже», как раньше.
 
 Суммы в `placeOrder` считает вызывающий по данным сервера (`quoteOrder`/`quoteSeats` + `applyBonus`);
 сервис проверяет целостность (`cash = gross − bonus + fee`, бонусы ≤ билеты) и раскладывает бонусы
