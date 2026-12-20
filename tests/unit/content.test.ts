@@ -52,6 +52,28 @@ describe('legalDocuments', () => {
   })
 })
 
+describe('certificate rules document', () => {
+  it('follows «Возврат и претензии» and has no invented text yet («Документ готовится»)', () => {
+    const slugs = legalDocuments.map((d) => d.slug)
+    expect(slugs.indexOf('certificates')).toBe(slugs.indexOf('refunds') + 1)
+    expect(legalDocuments.find((d) => d.slug === 'certificates')).toEqual({
+      slug: 'certificates',
+      title: 'Правила использования подарочных сертификатов',
+    })
+  })
+
+  it('stands right after refunds in the footer order', async () => {
+    const { readFile } = await import('node:fs/promises')
+    const footer = await readFile('src/components/site/SiteFooter.tsx', 'utf8')
+    const order = footer.slice(
+      footer.indexOf('DOC_PRIORITY = ['),
+      footer.indexOf(']', footer.indexOf('DOC_PRIORITY = [')),
+    )
+    expect(order.indexOf("'certificates'")).toBeGreaterThan(order.indexOf("'refunds'"))
+    expect(order.indexOf("'certificates'")).toBeLessThan(order.indexOf("'requisites'"))
+  })
+})
+
 describe('reviews', () => {
   it('keeps every review attributed: unique id, non-empty quote, author and role', () => {
     expect(reviews.length).toBeGreaterThan(0)
