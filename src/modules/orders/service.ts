@@ -116,6 +116,33 @@ export type ConfirmPaymentResult =
   | { ok: false; error: 'NOT_FOUND' }
   | { ok: false; error: 'INVALID_STATE'; status: OrderStatus }
 
+/**
+ * Обмен билетов отменённого показа на другой показ того же спектакля (выбор зрителя, ст. 52.1:
+ * обмен — только по его желанию). Те же билеты (количество и категория), без доплаты и без возврата
+ * разницы: новые билеты несут доли оплаты старых (деньги, бонусы, сертификат, сбор) — по ним
+ * считается возможный будущий возврат.
+ */
+export type ExchangeTicketsInput = {
+  orderId: string
+  fromPerformanceId: string
+  to: {
+    performanceId: string
+    snapshot: OrderLineSnapshot
+    /** Название категории на новом показе (по коду категории); нет — прежнее. */
+    titles: Record<string, string>
+  }
+  actor: string
+  correlationId?: string | null
+}
+
+export type ExchangeTicketsResult =
+  | { ok: true; duplicate: boolean; tickets: TicketRow[] }
+  | { ok: false; error: 'UNAVAILABLE'; unavailable: Unavailable[] }
+  | {
+      ok: false
+      error: 'NOT_FOUND' | 'NOT_EXCHANGEABLE' | 'NOTHING_TO_EXCHANGE' | 'IN_PROGRESS' | 'SEATED'
+    }
+
 /** Ответ провайдера по заказу при сверке перед истечением брони. */
 export type PaymentCheck =
   | {
@@ -603,6 +630,171 @@ export function createOrderService({ store, ticketSecret, randomInt, retry }: De
     })
   }
 
+  /**
+   * Обмен билетов отменённого показа на другой показ (см. `ExchangeTicketsInput`). Одна
+   * транзакция: заказ под блокировкой (параллельный возврат и второй обмен того же заказа ждут),
+   * остаток нового показа — `acquire` в режиме продажи под блокировкой строк остатка (гонка за
+   * последние места — как у оформления: второй получит UNAVAILABLE, вместимость не превышается),
+   * новые позиции и билеты, старые билеты → EXCHANGED, письмо с билетами в outbox, аудит.
+   * Повтор после успешного обмена — `duplicate` (второго комплекта билетов нет).
+   *
+   * Только продажа без мест: билеты с местом по схеме зала здесь не обмениваются (SEATED).
+   */
+  async function exchangeTickets(
+    input: ExchangeTicketsInput,
+    now = new Date(),
+  ): Promise<ExchangeTicketsResult> {
+    if (input.fromPerformanceId === input.to.performanceId)
+      throw new RangeError('exchange to the same performance')
+    if (Number.isNaN(input.to.snapshot.startsAt.getTime()))
+      throw new RangeError('snapshot startsAt must be a valid date')
+    try {
+      return await run<ExchangeTicketsResult>(async (tx) => {
+        const order = await tx.lockOrder(input.orderId)
+        if (!order) return { ok: false, error: 'NOT_FOUND' }
+        if (order.status !== 'PAID' && order.status !== 'PARTIALLY_REFUNDED')
+          return { ok: false, error: 'NOT_EXCHANGEABLE' }
+        const all = await tx.lockTickets(order.id)
+        const from = all.filter((t) => t.performanceId === input.fromPerformanceId)
+        const issued = from.filter((t) => t.status === 'ISSUED')
+        if (from.some((t) => t.status === 'REFUND_PENDING'))
+          return { ok: false, error: 'IN_PROGRESS' }
+        if (!issued.length) {
+          if (from.some((t) => t.status === 'EXCHANGED'))
+            return {
+              ok: true,
+              duplicate: true,
+              tickets: all.filter((t) => t.performanceId === input.to.performanceId),
+            }
+          return { ok: false, error: 'NOTHING_TO_EXCHANGE' }
+        }
+        if (issued.some((t) => t.seatId !== null)) return { ok: false, error: 'SEATED' }
+
+        const items = await tx.listItems(order.id)
+        // Позиция на новый показ с той же категорией уже есть (уникальный индекс позиций) —
+        // такой обмен не оформляем автоматически.
+        if (
+          items.some(
+            (i) =>
+              i.performanceId === input.to.performanceId &&
+              i.seatId === null &&
+              issued.some((t) => t.ticketTypeId === i.ticketTypeId),
+          )
+        )
+          return { ok: false, error: 'NOT_EXCHANGEABLE' }
+
+        // Новая позиция — на каждую старую: те же категория и цена, количество — действующие билеты.
+        const byItem = new Map<string, TicketRow[]>()
+        for (const t of issued) byItem.set(t.orderItemId, [...(byItem.get(t.orderItemId) ?? []), t])
+        const snap = input.to.snapshot
+        const plan = [...byItem.entries()]
+          .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+          .map(([oldItemId, tickets]) => {
+            const old = items.find((i) => i.id === oldItemId)
+            if (!old) throw new Error('ticket without order item')
+            const sum = (pick: (t: TicketRow) => number) => tickets.reduce((s, t) => s + pick(t), 0)
+            const item: OrderItemRow = {
+              id: randomUUID(),
+              orderId: order.id,
+              performanceId: input.to.performanceId,
+              ticketTypeId: old.ticketTypeId,
+              seatId: null,
+              titleSnapshot: input.to.titles[old.ticketTypeId] ?? old.titleSnapshot,
+              showTitleSnapshot: snap.showTitle,
+              showSlugSnapshot: snap.showSlug,
+              startsAtSnapshot: snap.startsAt,
+              venueTitleSnapshot: snap.venue?.title ?? null,
+              venueAddressSnapshot: snap.venue?.address ?? null,
+              ageLimitSnapshot: snap.ageLimit ?? old.ageLimitSnapshot,
+              unitPriceKopecks: old.unitPriceKopecks,
+              quantity: tickets.length,
+              lineGrossKopecks: old.unitPriceKopecks * tickets.length,
+              lineBonusKopecks: sum((t) => t.bonusKopecks),
+              lineCertificateKopecks: sum((t) => t.certificateKopecks),
+              lineCashKopecks: sum((t) => t.cashKopecks),
+              lineFeeKopecks: sum((t) => t.feeKopecks),
+            }
+            return { item, tickets }
+          })
+        // Остаток нового показа — до вставки позиций (порядок блокировок, как у оформления).
+        const taken = await acquire(
+          tx,
+          plan.map((p) => p.item),
+          { kind: 'sell', orderId: order.id },
+          now,
+        )
+        if (!taken.ok) throw new UnavailableError(taken.unavailable)
+        await tx.insertItems(plan.map((p) => p.item))
+
+        const ids = issued.map((t) => t.id)
+        if (
+          (await tx.updateTickets(ids, 'ISSUED', { status: 'EXCHANGED', refundedAt: null })) !==
+          ids.length
+        )
+          throw new Error('tickets changed concurrently')
+
+        // Номера продолжают нумерацию заказа: TRD-XXXXXXXX-03, -04…
+        let n = all.reduce((max, t) => Math.max(max, Number(t.number.split('-').pop()) || 0), 0)
+        const rows: TicketRow[] = []
+        for (const { item, tickets } of plan)
+          for (const old of [...tickets].sort((a, b) => (a.number < b.number ? -1 : 1))) {
+            n += 1
+            const id = randomUUID()
+            rows.push({
+              id,
+              number: `${order.number}-${String(n).padStart(2, '0')}`,
+              orderId: order.id,
+              orderItemId: item.id,
+              performanceId: item.performanceId,
+              ticketTypeId: item.ticketTypeId,
+              seatId: null,
+              tokenHash: tokenHash(ticketToken({ id, tokenVersion: TICKET_TOKEN_VERSION })),
+              tokenVersion: TICKET_TOKEN_VERSION,
+              status: 'ISSUED',
+              priceKopecks: old.priceKopecks,
+              bonusKopecks: old.bonusKopecks,
+              certificateKopecks: old.certificateKopecks,
+              cashKopecks: old.cashKopecks,
+              feeKopecks: old.feeKopecks,
+              issuedAt: now,
+              refundedAt: null,
+            })
+          }
+        await tx.insertTickets(rows)
+        // Обычное письмо с билетами (обработчик `order.paid` шлёт действующие билеты заказа).
+        await tx.insertOutbox({
+          id: randomUUID(),
+          kind: 'order.paid',
+          dedupeKey: `order.exchanged:${order.id}:${input.fromPerformanceId}`,
+          aggregateId: order.id,
+          payload: { orderId: order.id, orderNumber: order.number },
+          status: 'pending',
+          attempts: 0,
+          nextAttemptAt: now,
+          lastError: null,
+          createdAt: now,
+          processedAt: null,
+        })
+        await audit(
+          tx,
+          {
+            actor: input.actor,
+            action: 'order.exchanged',
+            entityId: order.id,
+            result: `EXCHANGED from=${input.fromPerformanceId} to=${input.to.performanceId} tickets=${rows.length}`,
+          },
+          now,
+          input.correlationId,
+        )
+        return { ok: true, duplicate: false, tickets: rows }
+      })
+    } catch (error) {
+      if (error instanceof UnavailableError)
+        return { ok: false, error: 'UNAVAILABLE', unavailable: error.unavailable }
+      throw error
+    }
+  }
+
   /** Истечение одного заказа под блокировкой; уже обработанный/оплаченный — пропуск. */
   const expireLocked = async (tx: CommerceTx, order: OrderRow, now: Date) => {
     if (order.status !== 'PENDING_PAYMENT' || !order.holdUntil || order.holdUntil > now)
@@ -782,6 +974,7 @@ export function createOrderService({ store, ticketSecret, randomInt, retry }: De
     placeOrder,
     confirmPayment,
     cancelOrder,
+    exchangeTickets,
     expireHolds,
     recordPaymentEvent,
     attachPayment,

@@ -10,6 +10,7 @@ import { pgOutboxQueue } from '@/modules/email/pgOutbox'
 import { pgCommerceStore } from '@/modules/inventory/pgStore'
 import { cancellationNotificationHandlers } from '@/modules/performance-cancellations/notifications'
 import { pgCancellationStore } from '@/modules/performance-cancellations/pgStore'
+import { choiceSecretFrom } from '@/modules/performance-cancellations/token'
 import { claimNotificationHandlers } from '@/modules/refund-claims/notifications'
 import { pgClaimStore } from '@/modules/refund-claims/pgStore'
 import { ticketNotificationHandlers } from '@/modules/tickets/notifications'
@@ -98,12 +99,14 @@ export function emailOutboxJobs({
         siteUrl,
         theatreEmail,
       }),
-      // Отмена показа театром: зрителю — отмена и возврат 100 % со сбором.
+      // Отмена показа театром: зрителю — отмена и возврат 100 % со сбором; в режиме обмена —
+      // письмо с выбором «обмен или возврат» и напоминание о сроке.
       ...cancellationNotificationHandlers({
         cancellations: pgCancellationStore(db as Parameters<typeof pgCancellationStore>[0]),
         commerce: pgCommerceStore(db as Parameters<typeof pgCommerceStore>[0]),
         provider,
         siteUrl,
+        choiceSecret: choiceSecretFrom(env.PAYLOAD_SECRET),
       }),
     },
     log: log.child({ job: 'outbox.email' }),
