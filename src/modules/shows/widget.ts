@@ -19,6 +19,22 @@ export const widgetUrlOf = (doc: {
 }): string | null =>
   doc.saleMode === 'widget' && isWidgetUrl(doc.widgetUrl) ? doc.widgetUrl.trim() : null
 
+/**
+ * Id события Ticketscloud из ссылки виджета (`…/v1/widgets/common?event=<id>&…`): по нему
+ * сайт находит остаток билетов в API Ticketscloud. Чужой адрес или нет id — `null`.
+ */
+export const ticketscloudEventId = (url: string | null | undefined): string | null => {
+  if (!url) return null
+  try {
+    const parsed = new URL(url)
+    if (!/(^|\.)ticketscloud\.(com|ru|org)$/.test(parsed.hostname)) return null
+    const id = parsed.searchParams.get('event')?.trim()
+    return id && /^[a-f0-9]{24}$/i.test(id) ? id : null
+  } catch {
+    return null
+  }
+}
+
 /** Метки рекламы, которые tcwidget.js Ticketscloud переносит со страницы в виджет. */
 export const UTM_KEYS = [
   'utm_source',

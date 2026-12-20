@@ -110,6 +110,11 @@ export type Performance = {
    */
   widgetUrl?: string
   /**
+   * Остаток билетов в билетной системе виджета (Ticketscloud, `applyWidgetStock`): свободно и
+   * всего. Нет — остаток неизвестен, на сайте «Билеты в продаже».
+   */
+  widgetStock?: { capacity: number; available: number }
+  /**
    * Показ отменён театром (CMS «Показ отменён»): снят с продажи, на сайте помечен «Отменён» с
    * причиной, деньги возвращаются автоматически (`@/modules/performance-cancellations`).
    */
