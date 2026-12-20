@@ -30,6 +30,10 @@ export type LoyaltyCertificate = {
   expiresAt: string
   /** Срок прошёл — остатком платить нельзя. */
   expired?: boolean
+  /** Подано заявление на возврат остатка деньгами — платить сертификатом нельзя. */
+  refundRequested?: boolean
+  /** Остаток возвращён деньгами по заявлению — сертификат закрыт. */
+  cashRefunded?: boolean
 }
 
 export type LoyaltySummary = {
@@ -37,6 +41,8 @@ export type LoyaltySummary = {
   balanceKopecks: number
   /** Остаток подарочных сертификатов, которым можно платить сейчас. */
   certificateBalanceKopecks?: number
+  /** Есть сертификат с остатком, заблокированный заявлением на возврат. */
+  certificateRefundRequested?: boolean
   expiring: { amountKopecks: number; earliest: string } | null
   history: LoyaltyHistoryEntry[]
   referral: {
@@ -205,18 +211,27 @@ export const activationErrorText = (status: number, error?: string | null) => {
 export const activationSuccessText = (amountKopecks: number, expiresAt: string) =>
   `Сертификат активирован: ${formatRub(amountKopecks)} можно потратить на билеты до ${formatDate(expiresAt)}`
 
-/** Сертификаты, остаток которых сохранится за кодом при удалении кабинета (с остатком и в сроке). */
+/**
+ * Сертификаты, остаток которых сохранится за кодом при удалении кабинета: с остатком и в сроке,
+ * а также с поданным заявлением на возврат остатка (оно остаётся в работе и после удаления).
+ */
 export const certificatesKeptOnDeletion = (certificates: readonly LoyaltyCertificate[]) =>
   certificates
     .map((c) => ({ ...c, remainingKopecks: c.remainingKopecks ?? c.amountKopecks }))
-    .filter((c) => !c.expired && c.remainingKopecks > 0)
+    .filter((c) => c.remainingKopecks > 0 && (!c.expired || c.refundRequested))
+
+/** Пометка у сертификата с поданным заявлением (в кабинете и при оформлении заказа). */
+export const CERTIFICATE_REFUND_REQUESTED_TEXT = 'Подано заявление на возврат остатка'
 
 /**
- * Строка сертификата в кабинете: остаток и срок. После срока — честно, что платить нельзя,
- * без обещаний возврата (решение театра: остаток деньгами не возвращается).
+ * Строка сертификата в кабинете: остаток и срок. Заявление на возврат остатка деньгами — вместо
+ * срока: платить им нельзя. После срока — что платить нельзя (вернуть остаток можно по
+ * заявлению — об этом общий текст под сертификатами).
  */
 export const certificateStatusText = (c: LoyaltyCertificate) => {
   const remaining = c.remainingKopecks ?? c.amountKopecks
+  if (c.refundRequested) return CERTIFICATE_REFUND_REQUESTED_TEXT
+  if (c.cashRefunded && remaining === 0) return 'Остаток возвращён деньгами по заявлению'
   if (c.expired) return `Срок действия истёк ${formatDate(c.expiresAt)}`
   if (remaining === 0) return 'Остаток израсходован'
   return `Остаток ${formatRub(remaining)} можно потратить на следующие билеты до ${formatDate(c.expiresAt)}`

@@ -83,3 +83,22 @@
   color: var(--theme-elevation-600);
   font-size: 13px;
 }
+
+/* Выбор режима отмены: «сразу вернуть» или «предложить обмен». */
+.modes {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.mode {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.days {
+  width: 6rem;
+}

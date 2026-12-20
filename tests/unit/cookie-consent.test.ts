@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { createMetrikaLoader, METRIKA_SRC } from '../../src/components/site/metrika'
+import { createMetrikaLoader, isPrivatePage, METRIKA_SRC } from '../../src/components/site/metrika'
 import {
   COOKIE_CONSENT_NAME,
   COOKIE_CONSENT_VERSION,
@@ -17,7 +17,7 @@ const accepted = { version: COOKIE_CONSENT_VERSION, analytics: true, at }
 const declined = { ...accepted, analytics: false }
 
 /** Подделка документа: запоминает каждый добавленный скрипт (= каждый сетевой запрос к Метрике). */
-const fakePage = (cookie = '') => {
+const fakePage = (cookie = '', where = { pathname: '/', search: '' }) => {
   const scripts: { async: boolean; src: string }[] = []
   const cookies: string[] = []
   const doc = {
@@ -29,7 +29,7 @@ const fakePage = (cookie = '') => {
     set cookie(value: string) {
       cookies.push(value)
     },
-    location: { hostname: 'www.teatrturdus.ru' },
+    location: { hostname: 'www.teatrturdus.ru', ...where },
   }
   const win: { ym?: ((...args: unknown[]) => void) & { a?: unknown[][] } } = {}
   return { doc, win, scripts, cookies }
@@ -139,5 +139,50 @@ describe('Metrika loader', () => {
     const metrika = createMetrikaLoader({ counterId: '12345678', ...running })
     metrika.apply(accepted)
     expect(metrika.revoke()).toBe(true)
+  })
+})
+
+// Ревью: адрес личной ссылки (токен выбора обмена, токен результата оплаты) не должен уйти в Метрику.
+describe('Metrika on private pages', () => {
+  it('private pages: exchange choice, payment result, any address with a token', () => {
+    expect(isPrivatePage('/exchange', '?token=abc')).toBe(true)
+    expect(isPrivatePage('/exchange', '')).toBe(true)
+    expect(isPrivatePage('/turdus/exchange/', '')).toBe(true)
+    expect(isPrivatePage('/checkout/result', '?order=1&token=x')).toBe(true)
+    expect(isPrivatePage('/afisha', '?token=x')).toBe(true)
+    expect(isPrivatePage('/afisha', '?month=2026-12')).toBe(false)
+    expect(isPrivatePage('/checkout/besy-1', '')).toBe(false)
+    expect(isPrivatePage('/', '')).toBe(false)
+  })
+
+  it('does not start on the exchange page even with consent; starts on a normal page later', () => {
+    const page = fakePage('', { pathname: '/exchange', search: '?token=secret' })
+    const metrika = createMetrikaLoader({ counterId: '12345678', ...page })
+    expect(metrika.apply(accepted)).toBe(false)
+    expect(metrika.loaded).toBe(false)
+    expect(page.scripts).toEqual([])
+    expect(page.win.ym).toBeUndefined()
+    // Зритель ушёл на афишу (клиентский переход) — теперь можно.
+    page.doc.location.pathname = '/afisha'
+    page.doc.location.search = ''
+    expect(metrika.apply(accepted)).toBe(true)
+    expect(JSON.stringify(page.win.ym?.a)).not.toContain('secret')
+  })
+
+  it('a running counter does not count private pages and strips the token from the referrer', () => {
+    const page = fakePage()
+    const metrika = createMetrikaLoader({ counterId: '12345678', ...page })
+    metrika.apply(accepted)
+    metrika.hit('https://teatrturdus.ru/exchange?token=secret', 'https://teatrturdus.ru/')
+    metrika.hit('https://teatrturdus.ru/checkout/result?order=1&token=secret')
+    expect(page.win.ym?.a).toHaveLength(1)
+    metrika.hit('https://teatrturdus.ru/contacts', 'https://teatrturdus.ru/exchange?token=secret')
+    expect(page.win.ym?.a?.[1]).toEqual([
+      12345678,
+      'hit',
+      'https://teatrturdus.ru/contacts',
+      { referer: 'https://teatrturdus.ru/exchange' },
+    ])
+    expect(JSON.stringify(page.win.ym?.a)).not.toContain('secret')
   })
 })

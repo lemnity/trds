@@ -18,7 +18,8 @@ import type { OrderRecord, TicketRecord } from './store'
  * - `refunded` — деньги возвращены;
  * - `cancelled` — заказ не в оплаченном статусе (на ручной проверке, отменён): билет недействителен.
  */
-export type TicketState = 'valid' | 'refund_pending' | 'refunded' | 'cancelled'
+/** `exchanged` — обменян на билет другого показа (отмена театром), сам не действует. */
+export type TicketState = 'valid' | 'refund_pending' | 'refunded' | 'cancelled' | 'exchanged'
 
 export type TicketView = {
   number: string
@@ -80,6 +81,7 @@ const LIVE_ORDER: readonly OrderStatus[] = ['PAID', 'PARTIALLY_REFUNDED']
 
 export const ticketState = (t: Pick<TicketRecord, 'status' | 'orderStatus'>): TicketState => {
   if (t.status === 'REFUNDED') return 'refunded'
+  if (t.status === 'EXCHANGED') return 'exchanged'
   if (t.status === 'REFUND_PENDING') return 'refund_pending'
   return LIVE_ORDER.includes(t.orderStatus) ? 'valid' : 'cancelled'
 }

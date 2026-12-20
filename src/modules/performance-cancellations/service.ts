@@ -4,10 +4,12 @@ import { errorInfo, type Logger } from '@/lib/log'
 import type { RefundService } from '@/modules/refunds/service'
 
 import type {
+  CancellationMode,
   CancellationOrderRow,
   CancellationOrderStatus,
   CancellationRow,
   CancellationStore,
+  ChoiceNotice,
   PerformanceTicket,
 } from './store'
 
@@ -27,12 +29,27 @@ import type {
  *   4. Итог: возврат выполнен — DONE; банк отказал — ERROR (сотрудник жмёт «Повторить» — новый
  *      раунд и новый ключ); ручной разбор — REVIEW (решается в разделе «Возвраты»).
  *
- * Обмен на другой показ театр ещё не выбрал — его здесь нет. Если театр решит предлагать обмен,
- * место для него — шаг 2: вместо возврата заказ ждал бы выбора зрителя (новый статус строки,
- * срок выбора) и письмо с двумя вариантами (`performanceCancelledEmail`).
+ * Режим «Предложить обмен» (`mode: 'EXCHANGE'`, решение театра): обмен — только по выбору зрителя
+ * (ст. 52.1: возврат 100 % — его право, молчание — возврат). Заказы ждут выбора (AWAITING_CHOICE)
+ * до `choiceDeadline`; зрителю — письмо с двумя действиями по подписанной ссылке (`token.ts`), за
+ * 2 дня до срока — одно напоминание. «Вернуть деньги» — строка в PENDING и обычный путь шага 2;
+ * «Обменять» — `exchange.ts` (EXCHANGING → EXCHANGED, возврата нет). Срок вышел или админ нажал
+ * «Вернуть сейчас всем, кто не выбрал» — не выбравшие уходят в возврат (PENDING).
  */
 
 export const CANCELLATION_EVENT_KIND = 'performance.cancelled'
+/** Письмо «показ отменён — обмен или возврат» (режим EXCHANGE). */
+export const CHOICE_OFFER_EVENT_KIND = 'performance.cancelled_choice'
+/** Напоминание о сроке выбора — за `REMINDER_BEFORE_MS` до срока, один раз. */
+export const CHOICE_REMINDER_EVENT_KIND = 'performance.choice_reminder'
+export const REMINDER_BEFORE_MS = 2 * 24 * 60 * 60_000
+/** Срок выбора по умолчанию и пределы (окно подтверждения в админке). */
+export const DEFAULT_CHOICE_DAYS = 14
+export const MIN_CHOICE_DAYS = 1
+export const MAX_CHOICE_DAYS = 30
+/** Обмен «завис» в EXCHANGING дольше этого (процесс упал посреди обмена) — worker разбирает. */
+export const EXCHANGING_STALE_MS = 5 * 60_000
+const DAY_MS = 24 * 60 * 60_000
 /** Сколько раз автоматически повторять заказ с ошибкой, прежде чем ждать сотрудника. */
 export const MAX_ORDER_ATTEMPTS = 6
 /**
@@ -97,12 +114,19 @@ export type CancellationOrderView = {
   attempts: number
   lastError: string | null
   notified: boolean
+  /** Показ, на который обменян заказ (режим обмена). */
+  exchangedTo: string | null
+  choiceAt: Date | null
+  offerSent: boolean
+  reminderSent: boolean
   updatedAt: Date
 }
 
 export type CancellationView = {
   performanceId: string
   status: CancellationRow['status']
+  mode: CancellationMode
+  choiceDeadline: Date | null
   showTitle: string
   startsAt: Date
   reason: string
@@ -128,12 +152,16 @@ export type CancelInput = {
   reason: string
   publicNote: string | null
   staff: CancellationStaff
+  /** REFUND (по умолчанию) — сразу возврат всем; EXCHANGE — предложить обмен. */
+  mode?: CancellationMode
+  /** Срок выбора в днях для EXCHANGE: от 1 до 30 (по умолчанию 14). */
+  choiceDays?: number
   correlationId?: string | null
 }
 
 export type CancelResult =
   | { ok: true; duplicate: boolean; cancellation: CancellationRow }
-  | { ok: false; error: 'INVALID_REASON' | 'NOTE_TOO_LONG' }
+  | { ok: false; error: 'INVALID_REASON' | 'NOTE_TOO_LONG' | 'INVALID_CHOICE_DAYS' }
 
 type Deps = {
   store: CancellationStore
@@ -143,9 +171,12 @@ type Deps = {
 }
 
 const LIVE_ORDER = ['PAID', 'PARTIALLY_REFUNDED']
-const FINAL: readonly CancellationOrderStatus[] = ['DONE', 'SKIPPED']
+const FINAL: readonly CancellationOrderStatus[] = ['DONE', 'SKIPPED', 'EXCHANGED']
 
 const emptyTotals = (): Record<CancellationOrderStatus, number> => ({
+  AWAITING_CHOICE: 0,
+  EXCHANGING: 0,
+  EXCHANGED: 0,
   PENDING: 0,
   REFUNDING: 0,
   DONE: 0,
@@ -153,6 +184,10 @@ const emptyTotals = (): Record<CancellationOrderStatus, number> => ({
   ERROR: 0,
   REVIEW: 0,
 })
+
+/** Выбор «обмен или возврат» ещё открыт: режим обмена и срок не вышел. */
+export const choiceOpen = (c: Pick<CancellationRow, 'mode' | 'choiceDeadline'>, at: Date) =>
+  c.mode === 'EXCHANGE' && c.choiceDeadline !== null && at < c.choiceDeadline
 
 export function createCancellationService({ store, refunds, log, now = () => new Date() }: Deps) {
   const staffLabel = (staffId: string) => `staff:${staffId}`
@@ -200,11 +235,13 @@ export function createCancellationService({ store, refunds, log, now = () => new
   async function enumerate(c: CancellationRow, at: Date, tickets?: PerformanceTicket[]) {
     const list = tickets ?? (await store.performanceTickets(c.performanceId))
     const orderIds = [...new Set(list.filter((t) => t.status === 'ISSUED').map((t) => t.orderId))]
+    // Режим обмена и срок не вышел — ждём выбора зрителя; иначе — сразу в возврат.
+    const choosing = choiceOpen(c, at)
     return store.addOrders(
       orderIds.map((orderId) => ({
         performanceId: c.performanceId,
         orderId,
-        status: 'PENDING',
+        status: choosing ? 'AWAITING_CHOICE' : 'PENDING',
         round: 0,
         refundId: null,
         cashKopecks: 0,
@@ -212,9 +249,13 @@ export function createCancellationService({ store, refunds, log, now = () => new
         certificateKopecks: 0,
         feeKopecks: 0,
         attempts: 0,
-        nextAttemptAt: at,
+        nextAttemptAt: choosing ? null : at,
         lastError: null,
         notifiedAt: null,
+        exchangedTo: null,
+        choiceAt: null,
+        offerSentAt: null,
+        reminderSentAt: null,
         createdAt: at,
         updatedAt: at,
       })),
@@ -231,10 +272,19 @@ export function createCancellationService({ store, refunds, log, now = () => new
       return { ok: false, error: 'INVALID_REASON' }
     const note = input.publicNote?.trim() || null
     if (note && note.length > NOTE_MAX) return { ok: false, error: 'NOTE_TOO_LONG' }
+    const mode = input.mode ?? 'REFUND'
+    const days = input.choiceDays ?? DEFAULT_CHOICE_DAYS
+    if (
+      mode === 'EXCHANGE' &&
+      (!Number.isSafeInteger(days) || days < MIN_CHOICE_DAYS || days > MAX_CHOICE_DAYS)
+    )
+      return { ok: false, error: 'INVALID_CHOICE_DAYS' }
     const at = now()
     const row: CancellationRow = {
       performanceId: input.performanceId,
       status: 'RUNNING',
+      mode,
+      choiceDeadline: mode === 'EXCHANGE' ? new Date(at.getTime() + days * DAY_MS) : null,
       showTitle: input.showTitle,
       startsAt: input.startsAt,
       venueTitle: input.venueTitle,
@@ -254,7 +304,7 @@ export function createCancellationService({ store, refunds, log, now = () => new
       entity: 'performance',
       entityId: input.performanceId,
       reason,
-      result: `RUNNING orders=${before.orders} tickets=${before.tickets} cash=${before.cashKopecks} bonus=${before.bonusKopecks} certificate=${before.certificateKopecks} fee=${before.feeKopecks} unrefundable=${before.unrefundable.length}`,
+      result: `RUNNING mode=${mode}${row.choiceDeadline ? ` deadline=${row.choiceDeadline.toISOString()}` : ''} orders=${before.orders} tickets=${before.tickets} cash=${before.cashKopecks} bonus=${before.bonusKopecks} certificate=${before.certificateKopecks} fee=${before.feeKopecks} unrefundable=${before.unrefundable.length}`,
       correlationId: input.correlationId ?? null,
       at,
     })
@@ -272,7 +322,15 @@ export function createCancellationService({ store, refunds, log, now = () => new
     return { ok: true, duplicate: !inserted, cancellation: current }
   }
 
-  type ProcessStats = { refunded: number; skipped: number; errors: number; notified: number }
+  type ProcessStats = {
+    refunded: number
+    skipped: number
+    errors: number
+    notified: number
+    /** Срок выбора вышел — не выбравшие отправлены в возврат. */
+    expired: number
+    reminded: number
+  }
 
   async function notify(c: CancellationRow, row: CancellationOrderRow, at: Date) {
     await store.enqueueNotice(
@@ -294,6 +352,110 @@ export function createCancellationService({ store, refunds, log, now = () => new
       c.performanceId,
       row.orderId,
     )
+  }
+
+  /** Письмо с выбором или напоминание (одно на заказ: ключ дедупликации outbox). */
+  async function notifyChoice(
+    c: CancellationRow,
+    row: CancellationOrderRow,
+    notice: ChoiceNotice,
+    at: Date,
+  ) {
+    const kind = notice === 'offer' ? CHOICE_OFFER_EVENT_KIND : CHOICE_REMINDER_EVENT_KIND
+    await store.enqueueChoiceNotice(
+      {
+        id: randomUUID(),
+        kind,
+        dedupeKey: `${kind}:${c.performanceId}:${row.orderId}`,
+        aggregateId: row.orderId,
+        // Без ПД: письмо само читает отмену, заказ и строит подписанную ссылку.
+        payload: { performanceId: c.performanceId, orderId: row.orderId },
+        status: 'pending',
+        attempts: 0,
+        nextAttemptAt: at,
+        lastError: null,
+        createdAt: at,
+        processedAt: null,
+      },
+      c.performanceId,
+      row.orderId,
+      notice,
+    )
+  }
+
+  /** Выбор не сделан — в возврат (срок вышел или кнопка админки). Условно: выбор зрителя не перетрём. */
+  const toRefund = (c: CancellationRow, row: CancellationOrderRow, at: Date) =>
+    store.updateOrderIf(
+      c.performanceId,
+      row.orderId,
+      'AWAITING_CHOICE',
+      { status: 'PENDING', nextAttemptAt: at, lastError: null },
+      at,
+    )
+
+  /**
+   * Режим обмена: письма с выбором, напоминание за 2 дня до срока, по сроку — возврат не
+   * выбравшим, разбор зависших обменов (процесс упал между «взял» и «обменял»).
+   */
+  async function processChoices(
+    c: CancellationRow,
+    rows: readonly CancellationOrderRow[],
+    tickets: readonly PerformanceTicket[],
+    at: Date,
+    stats: ProcessStats,
+  ) {
+    if (c.mode !== 'EXCHANGE' || !c.choiceDeadline) return
+    const deadline = c.choiceDeadline.getTime()
+    const open = at.getTime() < deadline
+    // Напоминание — только если окно выбора длиннее 2 дней (иначе оно пришло бы вместе с письмом).
+    const remindFrom = deadline - REMINDER_BEFORE_MS
+    const remind = open && at.getTime() >= remindFrom && remindFrom > c.createdAt.getTime()
+    for (const row of rows) {
+      try {
+        if (
+          row.status === 'EXCHANGING' &&
+          at.getTime() - row.updatedAt.getTime() >= EXCHANGING_STALE_MS
+        ) {
+          const mine = tickets.filter((t) => t.orderId === row.orderId)
+          const exchanged =
+            mine.some((t) => t.status === 'EXCHANGED') && !mine.some((t) => t.status === 'ISSUED')
+          await store.updateOrderIf(
+            c.performanceId,
+            row.orderId,
+            'EXCHANGING',
+            exchanged
+              ? { status: 'EXCHANGED' }
+              : { status: 'AWAITING_CHOICE', exchangedTo: null, choiceAt: null },
+            at,
+          )
+          log.warn('cancellation.exchange_recovered', {
+            performanceId: c.performanceId,
+            orderId: row.orderId,
+            exchanged,
+          })
+          continue
+        }
+        if (row.status !== 'AWAITING_CHOICE') continue
+        if (!open) {
+          if (await toRefund(c, row, at)) stats.expired++
+          continue
+        }
+        if (!row.offerSentAt) {
+          await notifyChoice(c, row, 'offer', at)
+          stats.notified++
+        } else if (remind && !row.reminderSentAt) {
+          await notifyChoice(c, row, 'reminder', at)
+          stats.reminded++
+        }
+      } catch (error) {
+        stats.errors++
+        log.warn('cancellation.choice_failed', {
+          performanceId: c.performanceId,
+          orderId: row.orderId,
+          error: errorInfo(error),
+        })
+      }
+    }
   }
 
   const statusOfRefund = (status: string): CancellationOrderStatus =>
@@ -438,6 +600,7 @@ export function createCancellationService({ store, refunds, log, now = () => new
       await store.setCancellationStatus(c.performanceId, 'DONE', 'RUNNING', at)
       log.info('cancellation.reopened', { performanceId: c.performanceId, added })
     }
+    await processChoices(c, await store.orders(c.performanceId), tickets, at, stats)
     const rows = await store.orders(c.performanceId)
     // Выполнен, а письмо не легло в outbox (сбой между шагами) — дописать.
     const noticeDue = (r: CancellationOrderRow) =>
@@ -445,6 +608,8 @@ export function createCancellationService({ store, refunds, log, now = () => new
     let calls = 0
     for (const row of rows) {
       if (FINAL.includes(row.status) && !noticeDue(row)) continue
+      // Ждут выбора зрителя или обмен оформляется — возврата нет (см. processChoices).
+      if (row.status === 'AWAITING_CHOICE' || row.status === 'EXCHANGING') continue
       if (calls++ >= ORDERS_PER_RUN) break
       try {
         if (noticeDue(row)) {
@@ -472,7 +637,7 @@ export function createCancellationService({ store, refunds, log, now = () => new
           entity: 'performance',
           entityId: c.performanceId,
           reason: null,
-          result: `DONE orders=${after.length} refunded=${totals.DONE} skipped=${totals.SKIPPED} cash=${totals.cashKopecks} bonus=${totals.bonusKopecks} certificate=${totals.certificateKopecks}`,
+          result: `DONE orders=${after.length} refunded=${totals.DONE} exchanged=${totals.EXCHANGED} skipped=${totals.SKIPPED} cash=${totals.cashKopecks} bonus=${totals.bonusKopecks} certificate=${totals.certificateKopecks}`,
           correlationId: null,
           at,
         })
@@ -484,7 +649,15 @@ export function createCancellationService({ store, refunds, log, now = () => new
   /** Проход worker: все идущие отмены (и недавно завершённые — поздние оплаты). */
   async function run() {
     const at = now()
-    const stats = { cancellations: 0, refunded: 0, skipped: 0, errors: 0, notified: 0 }
+    const stats = {
+      cancellations: 0,
+      refunded: 0,
+      skipped: 0,
+      errors: 0,
+      notified: 0,
+      expired: 0,
+      reminded: 0,
+    }
     const active = await store.activeCancellations(
       new Date(at.getTime() - LATE_PAYMENT_WINDOW_MS),
       ACTIVE_LIMIT,
@@ -535,6 +708,8 @@ export function createCancellationService({ store, refunds, log, now = () => new
     return {
       performanceId: c.performanceId,
       status: c.status,
+      mode: c.mode,
+      choiceDeadline: c.choiceDeadline,
       showTitle: c.showTitle,
       startsAt: c.startsAt,
       reason: c.reason,
@@ -554,6 +729,10 @@ export function createCancellationService({ store, refunds, log, now = () => new
         attempts: r.attempts,
         lastError: r.lastError,
         notified: r.notifiedAt !== null,
+        exchangedTo: r.exchangedTo,
+        choiceAt: r.choiceAt,
+        offerSent: r.offerSentAt !== null,
+        reminderSent: r.reminderSentAt !== null,
         updatedAt: r.updatedAt,
       })),
     }
@@ -598,7 +777,83 @@ export function createCancellationService({ store, refunds, log, now = () => new
     return rows.length
   }
 
-  return { preview, cancel, run, view, retryErrors, cancellation: store.cancellation }
+  /**
+   * «Вернуть сейчас всем, кто не выбрал» (админка): заказы, ждущие выбора, — в возврат, не дожидаясь
+   * срока. Уже выбравшие (обмен оформляется/оформлен, возврат) не трогаются. Сколько отправлено.
+   */
+  async function refundUndecided(performanceId: string, staff: CancellationStaff) {
+    const c = await store.cancellation(performanceId)
+    if (!c) return null
+    const at = now()
+    let moved = 0
+    for (const r of await store.orders(performanceId))
+      if (r.status === 'AWAITING_CHOICE' && (await toRefund(c, r, at))) moved++
+    if (moved && c.status === 'DONE')
+      await store.setCancellationStatus(performanceId, 'DONE', 'RUNNING', at)
+    await store.insertAudit({
+      id: randomUUID(),
+      actor: staffLabel(staff.staffId),
+      action: 'performance.cancellation_refund_undecided',
+      entity: 'performance',
+      entityId: performanceId,
+      reason: null,
+      result: `orders=${moved}`,
+      correlationId: null,
+      at,
+    })
+    return moved
+  }
+
+  /**
+   * Зритель выбрал «Вернуть деньги» по ссылке из письма: строка — в возврат (обычный шаг 2 worker).
+   * Повтор — тот же итог. Уже обменянный заказ не возвращается этим путём.
+   */
+  async function chooseRefund(
+    performanceId: string,
+    orderId: string,
+  ): Promise<{ ok: true; duplicate: boolean } | { ok: false; error: 'NOT_FOUND' | 'EXCHANGED' }> {
+    const at = now()
+    const row = (await store.orders(performanceId)).find((r) => r.orderId === orderId)
+    if (!row) return { ok: false, error: 'NOT_FOUND' }
+    if (row.status === 'AWAITING_CHOICE') {
+      const moved = await store.updateOrderIf(
+        performanceId,
+        orderId,
+        'AWAITING_CHOICE',
+        { status: 'PENDING', nextAttemptAt: at, lastError: null, choiceAt: at },
+        at,
+      )
+      if (moved) {
+        await store.insertAudit({
+          id: randomUUID(),
+          actor: 'customer:link',
+          action: 'performance.cancellation_choice',
+          entity: 'order',
+          entityId: orderId,
+          reason: null,
+          result: `REFUND performance=${performanceId}`,
+          correlationId: null,
+          at,
+        })
+        return { ok: true, duplicate: false }
+      }
+      return chooseRefund(performanceId, orderId)
+    }
+    if (row.status === 'EXCHANGING' || row.status === 'EXCHANGED')
+      return { ok: false, error: 'EXCHANGED' }
+    return { ok: true, duplicate: true }
+  }
+
+  return {
+    preview,
+    cancel,
+    run,
+    view,
+    retryErrors,
+    refundUndecided,
+    chooseRefund,
+    cancellation: store.cancellation,
+  }
 }
 
 export type CancellationService = ReturnType<typeof createCancellationService>
