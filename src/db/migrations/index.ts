@@ -20,6 +20,7 @@ import * as migration_20261219_180740_refund_claims_health from './20261219_1807
 import * as migration_20261219_185920_cookie_consents from './20261219_185920_cookie_consents'
 import * as migration_20261219_213620_legal_block_b from './20261219_213620_legal_block_b'
 import * as migration_20261219_220504_certificate_refund_extension from './20261219_220504_certificate_refund_extension'
+import * as migration_20261220_070953_exchange_and_certificate_refund from './20261220_070953_exchange_and_certificate_refund'
 
 export const migrations = [
   {
@@ -131,5 +132,10 @@ export const migrations = [
     up: migration_20261219_220504_certificate_refund_extension.up,
     down: migration_20261219_220504_certificate_refund_extension.down,
     name: '20261219_220504_certificate_refund_extension',
+  },
+  {
+    up: migration_20261220_070953_exchange_and_certificate_refund.up,
+    down: migration_20261220_070953_exchange_and_certificate_refund.down,
+    name: '20261220_070953_exchange_and_certificate_refund',
   },
 ]
