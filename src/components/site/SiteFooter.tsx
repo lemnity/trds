@@ -21,7 +21,15 @@ const NAV = [
 ]
 
 /** Порядок документов в подвале — по важности: первые остаются на виду, хвост уходит в «⋯». */
-const DOC_PRIORITY = ['privacy', 'terms', 'refunds', 'requisites', 'personal-data', 'cookies']
+const DOC_PRIORITY = [
+  'privacy',
+  'terms',
+  'refunds',
+  'certificates',
+  'requisites',
+  'personal-data',
+  'cookies',
+]
 
 const footerDocs = (docs: { slug: string; title: string }[]): FooterDoc[] => {
   const rank = (slug: string) => {

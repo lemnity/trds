@@ -9,6 +9,7 @@ import { parseCertificateCode } from '@/modules/loyalty'
 import { reveal } from '../ui/reveal'
 import styles from './Account.module.css'
 import { DemoBadge } from './BonusSection'
+import { CertificateActivationTerms, CertificateTerms } from './CertificateTerms'
 import {
   activationErrorText,
   activationSuccessText,
@@ -21,10 +22,11 @@ import { activateCertificate, useLoyalty } from './useLoyalty'
 /**
  * Раздел «Подарочные сертификаты» (PRD §5.8; пункт 13 юридического аудита): сертификат — отдельный
  * счёт, не бонусы. Его остатком можно оплатить до 100% стоимости билетов; что не потрачено —
- * остаётся на следующие покупки до конца срока. Формат и контрольный символ номера проверяются
- * сразу в браузере; найден ли сертификат — решает сервер.
+ * остаётся на следующие покупки до конца срока, а по заявлению владельца возвращается деньгами.
+ * Формат и контрольный символ номера проверяются сразу в браузере; найден ли сертификат — решает
+ * сервер. `email` — почта театра для заявлений (контакты сайта).
  */
-export function CertificateSection() {
+export function CertificateSection({ email }: { email: string }) {
   const loyalty = useLoyalty()
   const [value, setValue] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -78,11 +80,7 @@ export function CertificateSection() {
     <div className={styles.certGrid}>
       <div className={styles.card} {...reveal(1)}>
         <p className={styles.cardLabel}>Активировать {demo && <DemoBadge />}</p>
-        <p className={styles.cardText}>
-          Сертификатом можно оплатить билеты целиком (сервисный сбор — картой или СБП). Что не
-          потратите — останется на сертификате для следующих покупок до конца его срока. Это не
-          бонусы: правило «не больше 30%» и сгорание бонусов к сертификату не относятся.
-        </p>
+        <CertificateActivationTerms className={styles.cardText} />
         <form className={styles.form} onSubmit={submit} noValidate>
           <TextField
             value={value}
@@ -133,17 +131,29 @@ export function CertificateSection() {
           Остаток сертификатов{data ? `: ${formatRub(data.certificateBalanceKopecks ?? 0)}` : ''}
         </p>
         {data && data.certificates.length > 0 ? (
-          <ul className={styles.certs}>
-            {data.certificates.map((c) => (
-              <li key={`${c.serial}-${c.last4}`}>
-                <span>
-                  {c.serial} · ••••{c.last4} · номинал {formatRub(c.amountKopecks)}
-                </span>
-                <b>{formatRub(c.expired ? 0 : (c.remainingKopecks ?? c.amountKopecks))}</b>
-                <small>{certificateStatusText(c)}</small>
-              </li>
-            ))}
-          </ul>
+          <>
+            <ul className={styles.certs}>
+              {data.certificates.map((c) => (
+                <li key={`${c.serial}-${c.last4}`}>
+                  <span>
+                    {c.serial} · ••••{c.last4} · номинал {formatRub(c.amountKopecks)}
+                  </span>
+                  <b>
+                    {formatRub(
+                      c.expired && !c.refundRequested ? 0 : (c.remainingKopecks ?? c.amountKopecks),
+                    )}
+                  </b>
+                  <small>{certificateStatusText(c)}</small>
+                </li>
+              ))}
+            </ul>
+            {/* Срок — в строке каждого сертификата; общий текст — один раз. */}
+            <CertificateTerms
+              certificates={data.certificates}
+              email={email}
+              className={styles.cardText}
+            />
+          </>
         ) : (
           <p className={styles.cardText}>
             {loyalty.status === 'loading' ? 'Загружаем…' : 'Активированных сертификатов пока нет.'}
