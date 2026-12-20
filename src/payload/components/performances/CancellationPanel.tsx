@@ -9,15 +9,30 @@ import { useAdminDialog } from '../AdminDialog'
 import styles from './cancellationPanel.module.css'
 
 /**
- * «Отмена показа» в карточке показа: кнопка «Отменить показ и вернуть деньги всем» (только
- * администратор театра) с подтверждением — число заказов и сумма, — затем прогресс массового
- * возврата: сколько возвращено, у кого ошибка, кому ушло письмо. Деньги двигает worker, не эта
- * страница; все проверки — на сервере (/api/cms/performances/:id/cancellation…).
- *
- * Обмена на другой показ нет — театр ещё не решил, предлагает ли его.
+ * «Отмена показа» в карточке показа: кнопка «Отменить показ» (только администратор театра) с
+ * выбором режима — «Сразу вернуть деньги всем» или «Предложить обмен» со сроком выбора (1–30
+ * дней, по умолчанию 14), — подтверждение с числом заказов и суммой, затем прогресс: сколько ждут
+ * выбора, обменяли, вернули, у кого ошибка, кому ушло письмо; в режиме обмена — кнопка «Вернуть
+ * сейчас всем, кто не выбрал». Деньги двигает worker, не эта страница; все проверки — на сервере
+ * (/api/cms/performances/:id/cancellation…).
  */
 
-type OrderStatus = 'PENDING' | 'REFUNDING' | 'DONE' | 'SKIPPED' | 'ERROR' | 'REVIEW'
+type OrderStatus =
+  | 'AWAITING_CHOICE'
+  | 'EXCHANGING'
+  | 'EXCHANGED'
+  | 'PENDING'
+  | 'REFUNDING'
+  | 'DONE'
+  | 'SKIPPED'
+  | 'ERROR'
+  | 'REVIEW'
+
+type Mode = 'refund' | 'exchange'
+
+const DEFAULT_DAYS = 14
+const MIN_DAYS = 1
+const MAX_DAYS = 30
 
 type Preview = {
   orders: number
@@ -32,6 +47,8 @@ type Preview = {
 
 type Progress = {
   status: 'RUNNING' | 'DONE'
+  mode: 'REFUND' | 'EXCHANGE'
+  choiceDeadline: string | null
   reason: string
   publicNote: string | null
   requestedBy: string
@@ -53,6 +70,8 @@ type Progress = {
     attempts: number
     lastError: string | null
     notified: boolean
+    exchangedTo: string | null
+    offerSent: boolean
   }[]
 }
 
@@ -64,7 +83,10 @@ type State = {
 }
 
 const STATUS_LABEL: Record<OrderStatus, string> = {
-  PENDING: 'В очереди',
+  AWAITING_CHOICE: 'Ждём выбора зрителя',
+  EXCHANGING: 'Обмен оформляется',
+  EXCHANGED: 'Обменян',
+  PENDING: 'В очереди на возврат',
   REFUNDING: 'Ждём банк',
   DONE: 'Возвращено',
   SKIPPED: 'Уже возвращено раньше',
@@ -89,6 +111,7 @@ const API_ERRORS: Record<string, string> = {
   mfa_required: 'Подтвердите вход вторым фактором.',
   unauthorized: 'Сессия истекла — войдите снова.',
   not_found: 'Показ не найден. Сохраните его и обновите страницу.',
+  invalid_choice_days: `Срок выбора — от ${MIN_DAYS} до ${MAX_DAYS} дней.`,
 }
 
 const REFRESH_MS = 10_000
@@ -112,6 +135,10 @@ export function CancellationPanel() {
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState('')
   const [publicNote, setPublicNote] = useState('')
+  const [mode, setMode] = useState<Mode>('refund')
+  const [days, setDays] = useState(String(DEFAULT_DAYS))
+  const daysNumber = Number(days)
+  const daysValid = Number.isInteger(daysNumber) && daysNumber >= MIN_DAYS && daysNumber <= MAX_DAYS
 
   const call = useCallback(
     async (path: string, init?: RequestInit) => {
@@ -164,20 +191,26 @@ export function CancellationPanel() {
     setError(null)
     setNotice(null)
     const p = state.preview
+    const exchange = mode === 'exchange'
     const ok = await dialog.confirm({
-      title: 'Отменить показ и вернуть деньги всем?',
+      title: exchange
+        ? 'Отменить показ и предложить обмен?'
+        : 'Отменить показ и вернуть деньги всем?',
       danger: true,
       confirmLabel: 'Отменить показ',
       body: (
         <>
           <p style={{ margin: '0 0 0.5rem' }}>
-            Показ снимется с продажи и на сайте будет помечен «Отменён». Зрителям вернётся 100 %
-            стоимости билетов и сервисный сбор, каждому придёт письмо. Действие необратимо.
+            Показ снимется с продажи и на сайте будет помечен «Отменён». Действие необратимо.{' '}
+            {exchange
+              ? `Каждому зрителю придёт письмо с выбором: обменять билеты на другой показ этого спектакля (без доплаты) или вернуть деньги. Срок выбора — ${daysNumber} дн.; кто не выберет, получит деньги автоматически.`
+              : 'Зрителям вернётся 100 % стоимости билетов и сервисный сбор, каждому придёт письмо.'}
           </p>
           <p style={{ margin: 0 }}>
             <b>
               {p.orders} заказ(ов), {p.tickets} билет(ов): {formatRub(p.cashKopecks)} на карты
             </b>
+            {exchange && ' (если все выберут возврат)'}
             {p.feeKopecks > 0 && ` (в т. ч. сбор ${formatRub(p.feeKopecks)})`}
             {p.bonusKopecks > 0 && `, ${formatRub(p.bonusKopecks)} — на бонусные счета`}
             {p.certificateKopecks > 0 &&
@@ -202,6 +235,8 @@ export function CancellationPanel() {
         body: JSON.stringify({
           reason,
           publicNote,
+          mode,
+          ...(exchange && { choiceDays: daysNumber }),
           expectedOrders: p.orders,
           expectedCashKopecks: p.cashKopecks,
         }),
@@ -218,7 +253,11 @@ export function CancellationPanel() {
         return
       }
       setOpen(false)
-      setNotice('Показ отменён. Возвраты идут в фоне — прогресс ниже обновляется сам.')
+      setNotice(
+        exchange
+          ? 'Показ отменён. Письма с выбором «обмен или возврат» уходят в фоне — прогресс ниже обновляется сам.'
+          : 'Показ отменён. Возвраты идут в фоне — прогресс ниже обновляется сам.',
+      )
       await load()
     } finally {
       setBusy(false)
@@ -232,6 +271,31 @@ export function CancellationPanel() {
       const r = await call('/cancellation/retry', { method: 'POST', body: '{}' })
       if (!r.ok) setError(API_ERRORS[String(r.data.error)] ?? 'Не удалось повторить.')
       else setNotice(`Снова в очереди: ${String(r.data.retried)}.`)
+      await load()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const refundUndecided = async () => {
+    const ok = await dialog.confirm({
+      title: 'Вернуть деньги всем, кто не выбрал?',
+      danger: true,
+      confirmLabel: 'Вернуть сейчас',
+      body: (
+        <p style={{ margin: 0 }}>
+          Заказы, по которым зритель ещё не выбрал обмен или возврат, сразу уйдут в возврат (100 % и
+          сервисный сбор), не дожидаясь срока. Ссылка на обмен у них перестанет работать.
+        </p>
+      ),
+    })
+    if (!ok) return
+    setBusy(true)
+    setError(null)
+    try {
+      const r = await call('/cancellation/refund-undecided', { method: 'POST', body: '{}' })
+      if (!r.ok) setError(API_ERRORS[String(r.data.error)] ?? 'Не удалось запустить возврат.')
+      else setNotice(`В возврат: ${String(r.data.refunded)}.`)
       await load()
     } finally {
       setBusy(false)
@@ -262,7 +326,7 @@ export function CancellationPanel() {
       {canStart && !open && (
         <div>
           <Button type="button" buttonStyle="error" onClick={() => setOpen(true)}>
-            Отменить показ и вернуть деньги всем
+            Отменить показ
           </Button>
         </div>
       )}
@@ -290,11 +354,48 @@ export function CancellationPanel() {
               placeholder="Приносим извинения… Деньги вернутся автоматически."
             />
           </label>
-          {/* Обмен на другой показ театр ещё не выбрал — здесь только возврат. */}
-          <p className={styles.muted}>
-            Вернётся 100 % стоимости билетов и сервисный сбор по каждому оплаченному заказу;
-            потраченные бонусы и сертификаты — на бонусный счёт.
-          </p>
+          <fieldset className={styles.modes}>
+            <label className={styles.mode}>
+              <input
+                type="radio"
+                name="cancellation-mode"
+                checked={mode === 'refund'}
+                onChange={() => setMode('refund')}
+              />
+              <span>
+                <b>Сразу вернуть деньги всем.</b> Вернётся 100 % стоимости билетов и сервисный сбор
+                по каждому оплаченному заказу; потраченные бонусы и сертификаты — обратно на счёт.
+              </span>
+            </label>
+            <label className={styles.mode}>
+              <input
+                type="radio"
+                name="cancellation-mode"
+                checked={mode === 'exchange'}
+                onChange={() => setMode('exchange')}
+              />
+              <span>
+                <b>Предложить обмен.</b> Зритель выбирает по ссылке из письма: те же билеты на
+                другой показ этого спектакля (без доплаты, разница при более дешёвом показе не
+                возвращается) или возврат 100 %. Кто не выберет до срока — получит деньги
+                автоматически. Обмен — только билетов без мест по схеме зала.
+              </span>
+            </label>
+          </fieldset>
+          {mode === 'exchange' && (
+            <label className={styles.field}>
+              Срок выбора, дней (от {MIN_DAYS} до {MAX_DAYS})
+              <input
+                className={`${styles.input} ${styles.days}`}
+                type="number"
+                min={MIN_DAYS}
+                max={MAX_DAYS}
+                step={1}
+                value={days}
+                onChange={(e) => setDays(e.target.value)}
+              />
+            </label>
+          )}
           <div className={styles.actions}>
             <Button type="button" buttonStyle="secondary" onClick={() => setOpen(false)}>
               Отмена
@@ -302,7 +403,7 @@ export function CancellationPanel() {
             <Button
               type="button"
               buttonStyle="error"
-              disabled={busy || reason.trim().length < 3}
+              disabled={busy || reason.trim().length < 3 || (mode === 'exchange' && !daysValid)}
               onClick={() => void submit()}
             >
               Продолжить
@@ -315,11 +416,22 @@ export function CancellationPanel() {
         <>
           <p className={progress.status === 'DONE' ? styles.done : styles.running}>
             {progress.status === 'DONE'
-              ? `Возврат завершён ${time(progress.finishedAt)}.`
-              : 'Возврат идёт…'}{' '}
+              ? `Завершено ${time(progress.finishedAt)}.`
+              : progress.totals.AWAITING_CHOICE > 0
+                ? 'Ждём выбора зрителей…'
+                : 'Возврат идёт…'}{' '}
             Показ отменён {time(progress.createdAt)} ({progress.requestedBy}). Причина:{' '}
             {progress.reason}
           </p>
+          {progress.mode === 'EXCHANGE' && (
+            <p className={styles.muted}>
+              Режим: предложен обмен. Срок выбора — до {time(progress.choiceDeadline)}; не выбравшим
+              после него деньги вернутся автоматически. Ждут выбора:{' '}
+              {progress.totals.AWAITING_CHOICE + progress.totals.EXCHANGING} · обменяли:{' '}
+              {progress.totals.EXCHANGED} · вернули:{' '}
+              {progress.totals.DONE + progress.totals.REFUNDING + progress.totals.PENDING}.
+            </p>
+          )}
           <p className={styles.muted}>
             Заказов: {progress.totals.orders} · возвращено: {progress.totals.DONE} · ждём банк:{' '}
             {progress.totals.REFUNDING} · в очереди: {progress.totals.PENDING} · уже возвращено
@@ -349,6 +461,9 @@ export function CancellationPanel() {
                     <td>{o.orderNumber}</td>
                     <td>
                       {STATUS_LABEL[o.status]}
+                      {o.exchangedTo && (
+                        <span className={styles.reason}>на показ {o.exchangedTo}</span>
+                      )}
                       {o.lastError && o.status !== 'DONE' && o.status !== 'SKIPPED' && (
                         <span className={styles.reason}>
                           {ERROR_LABEL[o.lastError] ?? o.lastError}
@@ -359,11 +474,23 @@ export function CancellationPanel() {
                     <td>{o.cashKopecks ? formatRub(o.cashKopecks) : '—'}</td>
                     <td>{o.bonusKopecks ? formatRub(o.bonusKopecks) : '—'}</td>
                     <td>{o.certificateKopecks ? formatRub(o.certificateKopecks) : '—'}</td>
-                    <td>{o.notified ? 'Отправлено' : '—'}</td>
+                    <td>{o.notified || o.offerSent ? 'Отправлено' : '—'}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
+          )}
+          {state?.canCancel && progress.totals.AWAITING_CHOICE > 0 && (
+            <div>
+              <Button
+                type="button"
+                buttonStyle="secondary"
+                disabled={busy}
+                onClick={() => void refundUndecided()}
+              >
+                Вернуть сейчас всем, кто не выбрал
+              </Button>
+            </div>
           )}
           {state?.canCancel && progress.totals.ERROR > 0 && (
             <div>

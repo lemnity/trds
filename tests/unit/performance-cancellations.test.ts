@@ -8,20 +8,38 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { performanceCancellationsJob } from '../../src/jobs/tasks/performance-cancellations'
 import { createLogger } from '../../src/lib/log'
-import { performanceCancelledEmail, type EmailMessage } from '../../src/modules/email'
-import { createInventoryService } from '../../src/modules/inventory/inventory'
+import {
+  CANCELLATION_REFUND_TERM,
+  performanceCancelledEmail,
+  type EmailMessage,
+} from '../../src/modules/email'
+import { REFUND_TERM } from '../../src/components/exchange/exchange-api'
+import { accrualFor } from '../../src/modules/loyalty'
+import {
+  capacityFromPerformance,
+  createInventoryService,
+} from '../../src/modules/inventory/inventory'
 import { memoryCommerceStore } from '../../src/modules/inventory/memoryStore'
 import { createPurchaseService } from '../../src/modules/orders/purchase'
 import { createOrderService } from '../../src/modules/orders/service'
 import { createFakeProvider, fakeBankState } from '../../src/modules/payments'
+import { createExchangeService } from '../../src/modules/performance-cancellations/exchange'
 import { cancellationNotificationHandlers } from '../../src/modules/performance-cancellations/notifications'
 import {
   CANCELLATION_EVENT_KIND,
+  CHOICE_OFFER_EVENT_KIND,
+  CHOICE_REMINDER_EVENT_KIND,
+  EXCHANGING_STALE_MS,
   cancellationClientKey,
   createCancellationService,
   refundKey,
 } from '../../src/modules/performance-cancellations/service'
 import { memoryCancellationStore } from '../../src/modules/performance-cancellations/store'
+import {
+  choiceSecretFrom,
+  signChoiceToken,
+  verifyChoiceToken,
+} from '../../src/modules/performance-cancellations/token'
 import { DEFAULT_REFUND_POLICY, REFUND_POLICY_KEY } from '../../src/modules/refunds/policy'
 import { createRefundService } from '../../src/modules/refunds/service'
 import {
@@ -73,7 +91,56 @@ const performance = (id = PERF): SalePerformance =>
 let keySeq = 0
 const key = () => `key-${String(++keySeq).padStart(16, '0')}`
 
-const setup = () => {
+const CHOICE_SECRET = choiceSecretFrom('test-payload-secret')
+const NEXT = 'besy-1124-1900'
+const CHEAP = 'besy-1125-1900'
+
+/** Афиша для обмена: отменённый показ и два будущих того же спектакля (второй — дешевле). */
+const exchangeShows = (capacity = 20): ShowsData => ({
+  venues: [{ id: 'loft', title: 'Лофт', address: 'ул. Ленина, 1', kind: 'loft' }],
+  shows: [
+    {
+      slug: 'besy',
+      title: 'Бесы',
+      genre: null,
+      ageLimit: 16,
+      durationMinutes: 120,
+      lead: '',
+      description: [],
+      credits: [],
+      eventType: 'spectacle',
+      gallery: [],
+      posterUrl: '/p.jpg',
+      status: 'published',
+    },
+  ],
+  performances: [
+    {
+      id: PERF,
+      showSlug: 'besy',
+      venueId: 'loft',
+      startsAt: STARTS,
+      ticketTypes: [{ id: 'std', title: 'Стандарт', priceKopecks: 150_000, capacity: 20 }],
+      cancelled: { at: null, reason: 'Болезнь', note: null },
+    },
+    {
+      id: NEXT,
+      showSlug: 'besy',
+      venueId: 'loft',
+      startsAt: '2026-11-24T19:00:00+05:00',
+      ticketTypes: [{ id: 'std', title: 'Стандарт', priceKopecks: 180_000, capacity }],
+    },
+    {
+      id: CHEAP,
+      showSlug: 'besy',
+      venueId: 'loft',
+      startsAt: '2026-11-25T19:00:00+05:00',
+      ticketTypes: [{ id: 'std', title: 'Стандарт', priceKopecks: 100_000, capacity: 20 }],
+    },
+  ],
+})
+
+const setup = (opts: { capacity?: number } = {}) => {
   let clock = NOW
   const now = () => clock
   const lines: string[] = []
@@ -100,6 +167,19 @@ const setup = () => {
   const refunds = createRefundService({ store, provider: fake.provider, wallet, log, now, call })
   const cancellations = memoryCancellationStore(store)
   const service = createCancellationService({ store: cancellations, refunds, log, now })
+  const inventory = createInventoryService({ store })
+  const shows = exchangeShows(opts.capacity)
+  const exchange = createExchangeService({
+    store: cancellations,
+    cancellations: service,
+    commerce: store,
+    orders,
+    ensureInventory: async (p) => void (await inventory.syncCapacity(capacityFromPerformance(p))),
+    shows: async () => shows,
+    secret: CHOICE_SECRET,
+    log,
+    now,
+  })
   const ready = store.transaction((tx) =>
     tx.upsertSetting({
       key: REFUND_POLICY_KEY,
@@ -152,7 +232,7 @@ const setup = () => {
     expect((await wallet.activateCertificate(customerId, cert!.code, clock)).ok).toBe(true)
   }
 
-  const cancel = () =>
+  const cancel = (extra: { mode?: 'REFUND' | 'EXCHANGE'; choiceDays?: number } = {}) =>
     service.cancel({
       performanceId: PERF,
       showTitle: 'Бесы',
@@ -161,6 +241,7 @@ const setup = () => {
       reason: 'Болезнь исполнителя главной роли',
       publicNote: 'Приносим извинения.',
       staff: { staffId: '42', role: 'admin' },
+      ...extra,
     })
 
   return {
@@ -172,6 +253,9 @@ const setup = () => {
     refunds,
     cancellations,
     service,
+    exchange,
+    orders,
+    shows,
     log,
     lines,
     ready,
@@ -531,6 +615,7 @@ describe('cancellation email', () => {
       commerce: s.store,
       provider: { send: async (m) => void sent.push(m) },
       siteUrl: 'https://teatrturdus.ru',
+      choiceSecret: CHOICE_SECRET,
     })
     const [event] = s.outbox()
     expect(event!.payload).toEqual({ performanceId: PERF, orderId: expect.any(String) })
@@ -890,9 +975,463 @@ describe('admin endpoints', () => {
     expect(again.body).toMatchObject({ duplicate: true })
   })
 
+  it('exchange mode: choice days 1–30, deadline in progress, «refund now» for the undecided', async () => {
+    const { s, endpoints, audit } = await build()
+    const admin = staff('admin')
+    const body = { reason: 'Болезнь', expectedOrders: 1, expectedCashKopecks: 340_000 }
+    for (const choiceDays of [0, 31, 2.5, '7'])
+      expect(
+        await call(
+          endpoints,
+          'post',
+          CANCEL,
+          reqOf(admin, { ...body, mode: 'exchange', choiceDays }),
+        ),
+      ).toMatchObject({ status: 400, body: { error: 'invalid_choice_days' } })
+    expect(
+      await call(endpoints, 'post', CANCEL, reqOf(admin, { ...body, mode: 'swap' })),
+    ).toMatchObject({ status: 400 })
+    const ok = await call(
+      endpoints,
+      'post',
+      CANCEL,
+      reqOf(admin, { ...body, mode: 'exchange', choiceDays: 7 }),
+    )
+    expect(ok.status).toBe(200)
+    expect(ok.body.progress).toMatchObject({
+      mode: 'EXCHANGE',
+      choiceDeadline: new Date(NOW.getTime() + 7 * 24 * 60 * MIN).toISOString(),
+      totals: { AWAITING_CHOICE: 1 },
+    })
+    const cashier = await call(
+      endpoints,
+      'post',
+      '/cms/performances/:id/cancellation/refund-undecided',
+      reqOf(staff('cashier')),
+    )
+    expect(cashier.status).toBe(403)
+    const now = await call(
+      endpoints,
+      'post',
+      '/cms/performances/:id/cancellation/refund-undecided',
+      reqOf(admin),
+    )
+    expect(now).toMatchObject({
+      status: 200,
+      body: { refunded: 1, progress: { totals: { PENDING: 1 } } },
+    })
+    expect(audit).toContainEqual(
+      expect.objectContaining({
+        action: 'cms.performance.cancellation_refund_undecided',
+        result: 'ok',
+      }),
+    )
+    expect(s.bankRefunds()).toHaveLength(0)
+  })
+
   it('rejects a missing reason', async () => {
     const { endpoints } = await build()
     const r = await call(endpoints, 'post', CANCEL, reqOf(staff('admin'), { reason: ' ' }))
     expect(r).toMatchObject({ status: 400, body: { error: 'reason_required' } })
+  })
+})
+
+// Решение театра: при отмене предлагать обмен на другой показ того же спектакля. Обмен — только
+// по выбору зрителя (ст. 52.1: возврат 100 % — его право; молчание — возврат).
+describe('exchange offer on cancellation', () => {
+  const DAY = 24 * 60 * MIN
+  const tokenOf = (orderId: string, performanceId = PERF) =>
+    signChoiceToken(CHOICE_SECRET, { performanceId, orderId })
+  const liveOn = (s: ReturnType<typeof setup>, orderId: string, perf: string) =>
+    s.store
+      .dump()
+      .tickets.filter(
+        (t) => t.orderId === orderId && t.performanceId === perf && t.status === 'ISSUED',
+      )
+  const stock = async (s: ReturnType<typeof setup>, perf: string) =>
+    (await s.store.inventory(perf)).find((r) => r.ticketTypeId === 'std')
+
+  it('orders wait for the choice: one offer email each, no money moves', async () => {
+    const s = setup()
+    await s.ready
+    await s.buyPaid({ quantity: 2 })
+    await s.buyPaid({ quantity: 1, customerId: null })
+    expect(await s.cancel({ mode: 'EXCHANGE', choiceDays: 0 })).toEqual({
+      ok: false,
+      error: 'INVALID_CHOICE_DAYS',
+    })
+    const started = await s.cancel({ mode: 'EXCHANGE' })
+    expect(started).toMatchObject({ ok: true, cancellation: { mode: 'EXCHANGE' } })
+    if (!started.ok) throw new Error('cancel failed')
+    // По умолчанию — 14 дней на выбор.
+    expect(started.cancellation.choiceDeadline).toEqual(new Date(NOW.getTime() + 14 * DAY))
+    expect((await s.service.view(PERF))!.totals).toMatchObject({ orders: 2, AWAITING_CHOICE: 2 })
+    await s.service.run()
+    await s.service.run()
+    expect(s.outbox(CHOICE_OFFER_EVENT_KIND)).toHaveLength(2)
+    expect(s.outbox(CANCELLATION_EVENT_KIND)).toHaveLength(0)
+    expect(s.bankRefunds()).toHaveLength(0)
+    const view = (await s.service.view(PERF))!
+    expect(view).toMatchObject({ status: 'RUNNING', mode: 'EXCHANGE' })
+    expect(view.orders.every((o) => o.offerSent && o.status === 'AWAITING_CHOICE')).toBe(true)
+  })
+
+  it('exchange: same tickets on another date, no extra charge, new tickets email, no refund', async () => {
+    const s = setup()
+    await s.ready
+    const a = await s.buyPaid({ quantity: 2 })
+    const b = await s.buyPaid({ quantity: 1, customerId: null })
+    await s.cancel({ mode: 'EXCHANGE' })
+    await s.service.run()
+
+    const offer = (await s.exchange.offer(tokenOf(a.orderId)))!
+    expect(offer).toMatchObject({
+      state: 'awaiting',
+      orderNumber: a.orderNumber,
+      tickets: [{ title: 'Стандарт', quantity: 2, paidKopecks: 150_000 }],
+      refund: { cashKopecks: 340_000, feeKopecks: 40_000 },
+      seated: false,
+    })
+    // Отменённый показ сам себе не вариант; дороже — без доплаты, дешевле — разница не возвращается.
+    expect(offer.options.map((o) => [o.performanceId, o.price])).toEqual([
+      [NEXT, 'higher'],
+      [CHEAP, 'lower'],
+    ])
+
+    const done = await s.exchange.exchange(tokenOf(a.orderId), NEXT)
+    expect(done).toMatchObject({
+      ok: true,
+      duplicate: false,
+      view: { state: 'exchanged', exchangedTo: { performanceId: NEXT } },
+    })
+    // Старые билеты аннулированы, новые — на новый показ с теми же долями оплаты.
+    for (const t of a.tickets) expect(s.ticket(t.id).status).toBe('EXCHANGED')
+    const fresh = liveOn(s, a.orderId, NEXT)
+    expect(fresh).toHaveLength(2)
+    expect(fresh.map((t) => t.number)).toEqual([`${a.orderNumber}-03`, `${a.orderNumber}-04`])
+    expect(fresh.every((t) => t.priceKopecks === 150_000 && t.feeKopecks === 20_000)).toBe(true)
+    expect(s.order(a.orderId)).toMatchObject({ status: 'PAID', cashKopecks: 340_000 })
+    expect(await stock(s, NEXT)).toMatchObject({ sold: 2, held: 0 })
+    // Обычное письмо с билетами — отдельным событием, не дублем письма об оплате.
+    const mails = s.outbox('order.paid').filter((o) => o.aggregateId === a.orderId)
+    expect(mails.map((m) => m.dedupeKey).sort()).toEqual([
+      `order.exchanged:${a.orderId}:${PERF}`,
+      `order.paid:${a.orderId}`,
+    ])
+    expect(s.audit('order.exchanged')).toHaveLength(1)
+
+    // Второй зритель молчит до срока — ему возврат; обменявшему — нет.
+    s.tick(15 * DAY)
+    await s.service.run()
+    expect(s.bankRefunds().map((r) => r.amountKopecks)).toEqual([170_000])
+    expect(s.order(b.orderId).status).toBe('REFUNDED')
+    const view = (await s.service.view(PERF))!
+    expect(view).toMatchObject({ status: 'DONE', totals: { EXCHANGED: 1, DONE: 1 } })
+    expect(view.orders.find((o) => o.status === 'EXCHANGED')!.exchangedTo).toBe(NEXT)
+    // Письмо об отмене с возвратом — только тому, кому вернули.
+    expect(s.outbox(CANCELLATION_EVENT_KIND).map((o) => o.aggregateId)).toEqual([b.orderId])
+  })
+
+  it('exchanged tickets refunded later close the order as REFUNDED', async () => {
+    const s = setup()
+    await s.ready
+    const a = await s.buyPaid({ quantity: 2 })
+    await s.cancel({ mode: 'EXCHANGE' })
+    expect((await s.exchange.exchange(tokenOf(a.orderId), CHEAP)).ok).toBe(true)
+    const result = await s.refunds.requestStaffRefund({
+      staff: { kind: 'staff', staffId: '42', role: 'admin' },
+      orderNumber: a.orderNumber,
+      ticketNumbers: liveOn(s, a.orderId, CHEAP).map((t) => t.number),
+      reason: 'тест',
+      includeFee: true,
+      percent: 100,
+      clientKey: key(),
+    })
+    expect(result.ok).toBe(true)
+    // Деньги — по долям старых билетов (оплаченное), а не по цене нового показа.
+    expect(s.bankRefunds()[0]!.amountKopecks).toBe(340_000)
+    expect(s.order(a.orderId).status).toBe('REFUNDED')
+  })
+
+  it('refund choice goes to the regular mass refund; exchange is no longer possible', async () => {
+    const s = setup()
+    await s.ready
+    const a = await s.buyPaid({ quantity: 2 })
+    await s.cancel({ mode: 'EXCHANGE' })
+    await s.service.run()
+    const chosen = await s.exchange.refund(tokenOf(a.orderId))
+    expect(chosen).toMatchObject({ ok: true, duplicate: false, view: { state: 'refund' } })
+    expect(await s.exchange.refund(tokenOf(a.orderId))).toMatchObject({ ok: true, duplicate: true })
+    expect(await s.exchange.exchange(tokenOf(a.orderId), NEXT)).toMatchObject({
+      ok: false,
+      error: 'REFUND_CHOSEN',
+    })
+    await s.service.run()
+    expect(s.bankRefunds().map((r) => r.amountKopecks)).toEqual([340_000])
+    expect(s.order(a.orderId).status).toBe('REFUNDED')
+    expect(s.outbox(CANCELLATION_EVENT_KIND)).toHaveLength(1)
+    expect((await s.service.view(PERF))!.status).toBe('DONE')
+    expect(s.audit('performance.cancellation_choice')).toHaveLength(1)
+  })
+
+  it('deadline passed: everyone who did not choose is refunded automatically', async () => {
+    const s = setup()
+    await s.ready
+    await s.buyPaid({ quantity: 1 })
+    await s.buyPaid({ quantity: 2 })
+    await s.cancel({ mode: 'EXCHANGE', choiceDays: 3 })
+    await s.service.run()
+    s.tick(3 * DAY - MIN)
+    await s.service.run()
+    expect(s.bankRefunds()).toHaveLength(0)
+    s.tick(MIN)
+    const stats = await s.service.run()
+    expect(stats).toMatchObject({ expired: 2, refunded: 2 })
+    expect((await s.service.view(PERF))!).toMatchObject({ status: 'DONE', totals: { DONE: 2 } })
+    // После срока ссылка обмен не даёт — только сообщение о возврате.
+    const orderId = s.store.dump().orders[0]!.id
+    expect(await s.exchange.exchange(tokenOf(orderId), NEXT)).toMatchObject({
+      ok: false,
+      error: 'REFUND_CHOSEN',
+    })
+  })
+
+  it('a double click or two tabs exchange once', async () => {
+    const s = setup()
+    await s.ready
+    const a = await s.buyPaid({ quantity: 2 })
+    await s.cancel({ mode: 'EXCHANGE' })
+    const results = await Promise.all([
+      s.exchange.exchange(tokenOf(a.orderId), NEXT),
+      s.exchange.exchange(tokenOf(a.orderId), NEXT),
+      s.exchange.exchange(tokenOf(a.orderId), CHEAP),
+    ])
+    expect(results.filter((r) => r.ok && !r.duplicate)).toHaveLength(1)
+    const tickets = s.store.dump().tickets.filter((t) => t.orderId === a.orderId)
+    expect(tickets.filter((t) => t.status === 'ISSUED')).toHaveLength(2)
+    expect(tickets).toHaveLength(4)
+    expect(s.audit('order.exchanged')).toHaveLength(1)
+    const target = (await s.service.view(PERF))!.orders[0]!.exchangedTo!
+    // Повтор того же выбора — тот же обмен.
+    expect(await s.exchange.exchange(tokenOf(a.orderId), target)).toMatchObject({
+      ok: true,
+      duplicate: true,
+    })
+    expect(s.store.dump().tickets.filter((t) => t.orderId === a.orderId)).toHaveLength(4)
+  })
+
+  it('race for the last seats: one wins, the other gets SOLD_OUT and can still choose', async () => {
+    const s = setup({ capacity: 2 })
+    await s.ready
+    const a = await s.buyPaid({ quantity: 2 })
+    const b = await s.buyPaid({ quantity: 2 })
+    await s.cancel({ mode: 'EXCHANGE' })
+    const [ra, rb] = await Promise.all([
+      s.exchange.exchange(tokenOf(a.orderId), NEXT),
+      s.exchange.exchange(tokenOf(b.orderId), NEXT),
+    ])
+    expect([ra, rb].filter((r) => r.ok)).toHaveLength(1)
+    const lost = [ra, rb].find((r) => !r.ok)!
+    expect(lost).toMatchObject({ ok: false, error: 'SOLD_OUT', view: { state: 'awaiting' } })
+    // Вместимость не превышена; на проигравшем показе больше нет варианта NEXT.
+    expect(await stock(s, NEXT)).toMatchObject({ capacity: 2, sold: 2 })
+    expect(lost.view!.options.map((o) => o.performanceId)).toEqual([CHEAP])
+    expect((await s.service.view(PERF))!.totals).toMatchObject({ EXCHANGED: 1, AWAITING_CHOICE: 1 })
+  })
+
+  it('a token of another order, another show or another secret is rejected', async () => {
+    const s = setup()
+    await s.ready
+    const a = await s.buyPaid({ quantity: 1 })
+    const other = await s.buyPaid({ quantity: 1, perf: 'other-show' })
+    await s.cancel({ mode: 'EXCHANGE' })
+    const good = tokenOf(a.orderId)
+    expect(verifyChoiceToken(CHOICE_SECRET, good)).toEqual({
+      performanceId: PERF,
+      orderId: a.orderId,
+    })
+    // Подменили заказ в токене — подпись не сходится.
+    const [, sig] = good.split('.')
+    const forged = `${Buffer.from(`${PERF}|${other.orderId}`).toString('base64url')}.${sig}`
+    expect(verifyChoiceToken(CHOICE_SECRET, forged)).toBeNull()
+    expect(await s.exchange.offer(forged)).toBeNull()
+    expect(await s.exchange.exchange(forged, NEXT)).toEqual({ ok: false, error: 'NOT_FOUND' })
+    expect(await s.exchange.refund(forged)).toEqual({ ok: false, error: 'NOT_FOUND' })
+    // Чужой секрет.
+    const alien = signChoiceToken(choiceSecretFrom('other-secret'), {
+      performanceId: PERF,
+      orderId: a.orderId,
+    })
+    expect(await s.exchange.offer(alien)).toBeNull()
+    // Настоящая подпись, но заказ не из этой отмены.
+    expect(await s.exchange.offer(tokenOf(other.orderId))).toBeNull()
+    expect(await s.exchange.offer('garbage')).toBeNull()
+    expect(s.bankRefunds()).toHaveLength(0)
+  })
+
+  it('one reminder two days before the deadline, none after a choice', async () => {
+    const s = setup()
+    await s.ready
+    const a = await s.buyPaid({ quantity: 1 })
+    await s.buyPaid({ quantity: 1 })
+    await s.cancel({ mode: 'EXCHANGE' })
+    await s.service.run()
+    s.tick(11 * DAY)
+    await s.service.run()
+    expect(s.outbox(CHOICE_REMINDER_EVENT_KIND)).toHaveLength(0)
+    await s.exchange.refund(tokenOf(a.orderId))
+    s.tick(DAY + MIN)
+    await Promise.all([s.service.run(), s.service.run()])
+    await s.service.run()
+    s.tick(DAY)
+    await s.service.run()
+    const reminders = s.outbox(CHOICE_REMINDER_EVENT_KIND)
+    expect(reminders).toHaveLength(1)
+    expect(reminders[0]!.aggregateId).not.toBe(a.orderId)
+    // Окно выбора 2 дня и короче — без напоминания (оно пришло бы вместе с первым письмом).
+    const short = setup()
+    await short.ready
+    await short.buyPaid({ quantity: 1 })
+    await short.cancel({ mode: 'EXCHANGE', choiceDays: 2 })
+    await short.service.run()
+    short.tick(DAY)
+    await short.service.run()
+    expect(short.outbox(CHOICE_REMINDER_EVENT_KIND)).toHaveLength(0)
+  })
+
+  it('admin «refund now to everyone who did not choose»', async () => {
+    const s = setup()
+    await s.ready
+    const a = await s.buyPaid({ quantity: 1 })
+    await s.buyPaid({ quantity: 1 })
+    await s.buyPaid({ quantity: 1 })
+    await s.cancel({ mode: 'EXCHANGE' })
+    await s.exchange.exchange(tokenOf(a.orderId), NEXT)
+    expect(await s.service.refundUndecided(PERF, { staffId: '42', role: 'admin' })).toBe(2)
+    await s.service.run()
+    expect(s.bankRefunds()).toHaveLength(2)
+    expect((await s.service.view(PERF))!).toMatchObject({
+      status: 'DONE',
+      totals: { EXCHANGED: 1, DONE: 2, AWAITING_CHOICE: 0 },
+    })
+    expect(s.audit('performance.cancellation_refund_undecided')).toHaveLength(1)
+  })
+
+  it('an exchange stuck after a crash is resolved by the worker', async () => {
+    const s = setup()
+    await s.ready
+    const a = await s.buyPaid({ quantity: 1 })
+    const b = await s.buyPaid({ quantity: 1 })
+    await s.cancel({ mode: 'EXCHANGE' })
+    // a: упали после обмена, до отметки строки; b: упали до обмена.
+    for (const o of [a, b])
+      await s.cancellations.updateOrderIf(
+        PERF,
+        o.orderId,
+        'AWAITING_CHOICE',
+        { status: 'EXCHANGING', exchangedTo: NEXT, choiceAt: s.now() },
+        s.now(),
+      )
+    await createInventoryService({ store: s.store }).syncCapacity(
+      capacityFromPerformance(s.shows.performances.find((p) => p.id === NEXT)!),
+    )
+    const swapped = await s.orders.exchangeTickets(
+      {
+        orderId: a.orderId,
+        fromPerformanceId: PERF,
+        to: {
+          performanceId: NEXT,
+          snapshot: {
+            showTitle: 'Бесы',
+            showSlug: 'besy',
+            startsAt: new Date(STARTS),
+            venue: null,
+          },
+          titles: {},
+        },
+        actor: 'test',
+      },
+      s.now(),
+    )
+    expect(swapped).toMatchObject({ ok: true, duplicate: false })
+    await s.service.run()
+    expect((await s.service.view(PERF))!.totals).toMatchObject({ EXCHANGING: 2 })
+    s.tick(EXCHANGING_STALE_MS)
+    await s.service.run()
+    const rows = (await s.service.view(PERF))!.orders
+    expect(rows.find((o) => o.orderNumber === a.orderNumber)!.status).toBe('EXCHANGED')
+    expect(rows.find((o) => o.orderNumber === b.orderNumber)).toMatchObject({
+      status: 'AWAITING_CHOICE',
+      exchangedTo: null,
+    })
+  })
+
+  it('offer and reminder emails: both actions by signed link, deadline, amounts; none after a choice', async () => {
+    const s = setup()
+    await s.ready
+    const a = await s.buyPaid({ quantity: 2 })
+    await s.cancel({ mode: 'EXCHANGE' })
+    await s.service.run()
+    const sent: EmailMessage[] = []
+    const handlers = cancellationNotificationHandlers({
+      cancellations: s.cancellations,
+      commerce: s.store,
+      provider: { send: async (m) => void sent.push(m) },
+      siteUrl: 'https://teatrturdus.ru/',
+      choiceSecret: CHOICE_SECRET,
+      now: s.now,
+    })
+    const deliver = async (kind: string, reminder = false) => {
+      const event = {
+        id: 'e1',
+        kind,
+        dedupeKey: `${kind}:${PERF}:${a.orderId}`,
+        aggregateId: a.orderId,
+        payload: { performanceId: PERF, orderId: a.orderId },
+        attempts: 1,
+        createdAt: s.now(),
+      }
+      await handlers[kind]!(event)
+      return reminder
+    }
+    await deliver(CHOICE_OFFER_EVENT_KIND)
+    const mail = sent[0]!
+    const url = `https://teatrturdus.ru/exchange?token=${tokenOf(a.orderId)}`
+    expect(mail.subject).toContain('обмен на другую дату или возврат')
+    expect(mail.text).toContain(`Обменять на другой показ: ${url}`)
+    expect(mail.text).toContain(`Вернуть деньги: ${url}&action=refund`)
+    expect(mail.text).toContain('без доплаты')
+    expect(mail.text).toContain('разница не возвращается')
+    expect(mail.text).toContain('деньги вернутся автоматически')
+    expect(mail.text).toMatch(/На карту: 3\s400/)
+    expect(mail.text).toContain(CANCELLATION_REFUND_TERM)
+    expect(mail.html).toContain('Вернуть деньги')
+    await deliver(CHOICE_REMINDER_EVENT_KIND)
+    expect(sent[1]!.subject).toContain('Напоминание')
+    await s.exchange.refund(tokenOf(a.orderId))
+    await deliver(CHOICE_REMINDER_EVENT_KIND)
+    expect(sent).toHaveLength(2)
+  })
+
+  it('the refund term is the standard wording everywhere; the account shows exchanged tickets', () => {
+    expect(CANCELLATION_REFUND_TERM).toBe(
+      'Деньги вернутся на карту, с которой была оплата; обычно это занимает до 10 рабочих дней, точный срок зависит от банка, выпустившего карту.',
+    )
+    expect(REFUND_TERM).toBe(CANCELLATION_REFUND_TERM)
+    expect(CANCELLATION_REFUND_TERM).not.toMatch(/заглушк|подтверд/i)
+  })
+})
+
+describe('bonuses are not accrued on the part paid by a gift certificate', () => {
+  it('accrual base is the cash part of tickets only', async () => {
+    const s = setup()
+    await s.ready
+    await s.certificate('alice', 1000)
+    // Билеты 2 × 1500 ₽: сертификат 1000 ₽, деньгами 2000 ₽ + сбор 400 ₽.
+    const { orderId } = await s.buyPaid({ quantity: 2, certificate: 300_000 })
+    expect(s.order(orderId)).toMatchObject({ certificateKopecks: 100_000, cashKopecks: 240_000 })
+    const accrued = await s.wallet.balance('alice', s.now())
+    expect(accrued).toBe(accrualFor(200_000))
+    expect(accrued).toBeLessThan(accrualFor(300_000))
   })
 })
