@@ -125,6 +125,8 @@ describe('certificates', () => {
         activatedAt: NOW,
         usableUntil: year,
         expired: false,
+        refundRequested: false,
+        cashRefunded: false,
       },
     ])
   })

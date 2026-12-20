@@ -20,18 +20,44 @@ import { json, readBody, roleGuard, routeParam } from './http'
  * - выпуск партии — как `pnpm certificates:issue` (src/bin/issue-certificates.ts): полные номера
  *   есть только в этом ответе (в базе — хеш и последние 4), ответ не кешируется, в журнал
  *   и логи номера не попадают;
- * - аннулирование — только выпущенного и ещё не активированного, причина обязательна.
+ * - аннулирование — только выпущенного и ещё не активированного, причина обязательна;
+ * - возврат остатка деньгами по письменному заявлению владельца (ЗоЗПП ст. 32): «Заявление
+ *   получено» (дата заявления, способ связи — сертификат сразу блокируется), «Отмена заявления»
+ *   (владелец передумал — блокировка снимается), «Деньги возвращены» (весь остаток без удержаний
+ *   списывается движением `cash_refund`, сертификат закрыт). Сам перевод — вне сайта.
  *
- * Только администратор театра с пройденной MFA; каждое действие — в журнале аудита.
+ * Права — по аналогии с возвратами билетов (REFUNDS_ROLES / REFUND_POLICY_ROLES): решения о
+ * деньгах — администратор театра; кассир видит список и регистрирует полученное заявление
+ * (заявление часто приносят в кассу, а блокировка защищает остаток владельца — её снимает только
+ * администратор). Выпуск, аннулирование, отмена заявления и отметка о возврате денег — только
+ * администратор. Везде нужна пройденная MFA; каждое изменение и отказ — в журнале аудита.
  */
 
+/** Выпуск, аннулирование, решения по возврату остатка деньгами. */
 export const CERTIFICATES_ROLES: readonly StaffRole[] = ['admin']
+/** Просмотр списка и регистрация полученного заявления на возврат остатка. */
+export const CERTIFICATES_VIEW_ROLES: readonly StaffRole[] = ['admin', 'cashier']
+export const CERTIFICATE_REFUND_REQUEST_ROLES: readonly StaffRole[] = ['admin', 'cashier']
 export const MAX_NOMINAL_RUB = 1_000_000
 export const MAX_CERTIFICATES_PER_REQUEST = 500
 
-const STATUSES: readonly CertificateListStatus[] = ['issued', 'activated', 'expired', 'annulled']
+const STATUSES: readonly CertificateListStatus[] = [
+  'issued',
+  'activated',
+  'expired',
+  'annulled',
+  'refund_requested',
+  'refunded',
+]
 
-type Wallet = Pick<WalletService, 'issueCertificates' | 'annulCertificate'>
+type Wallet = Pick<
+  WalletService,
+  | 'issueCertificates'
+  | 'annulCertificate'
+  | 'requestCertificateRefund'
+  | 'cancelCertificateRefund'
+  | 'completeCertificateRefund'
+>
 
 export type CertificateEndpointDeps = {
   wallet: () => Promise<Wallet>
@@ -66,6 +92,26 @@ export const endOfMoscowDay = (iso: string) => {
   return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== iso ? null : d
 }
 
+/** Дата заявления «2026-12-18» → начало этого дня по Москве; null — не дата. */
+export const startOfMoscowDay = (iso: string) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null
+  const noon = new Date(`${iso}T12:00:00Z`)
+  if (Number.isNaN(noon.getTime()) || noon.toISOString().slice(0, 10) !== iso) return null
+  return new Date(`${iso}T00:00:00.000+03:00`)
+}
+
+const rubText = (kopecks: number) => `${(kopecks / 100).toFixed(2)} RUB`
+
+/** Ошибки шагов возврата остатка → HTTP. */
+const REFUND_ERROR_STATUS: Record<string, number> = {
+  NOT_FOUND: 404,
+  NOT_REFUNDABLE: 409,
+  ALREADY_REQUESTED: 409,
+  NO_REQUEST: 409,
+  ALREADY_REFUNDED: 409,
+  AMOUNT_CHANGED: 409,
+}
+
 const positiveInt = (v: unknown, max: number) => {
   const n = typeof v === 'number' ? v : typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : NaN
   return Number.isSafeInteger(n) && n >= 1 && n <= max ? n : null
@@ -73,8 +119,9 @@ const positiveInt = (v: unknown, max: number) => {
 
 export function certificateEndpoints(overrides: Partial<CertificateEndpointDeps> = {}): Endpoint[] {
   const { wallet, list, audit, now } = { ...defaultDeps, ...overrides }
-  const guard = (method: Endpoint['method'], action: string) =>
-    roleGuard({ method, roles: CERTIFICATES_ROLES, action, entity: ENTITY, audit })
+  const guard = (method: Endpoint['method'], action: string, roles = CERTIFICATES_ROLES) =>
+    roleGuard({ method, roles, action, entity: ENTITY, audit })
+  const serialOf = (req: PayloadRequest) => positiveInt(routeParam(req, 'id'), 2_147_483_647)
 
   return [
     {
@@ -83,6 +130,7 @@ export function certificateEndpoints(overrides: Partial<CertificateEndpointDeps>
       handler: guard(
         'get',
         'cms.certificate.list',
+        CERTIFICATES_VIEW_ROLES,
       )(async (req) => {
         const q = req.searchParams
         const raw = q?.get('status') ?? ''
@@ -174,6 +222,119 @@ export function certificateEndpoints(overrides: Partial<CertificateEndpointDeps>
         })
         // Не найден, уже активирован или уже аннулирован — состояние не меняется.
         return ok ? json({ ok: true, serial }) : json({ error: 'not_annullable' }, 409)
+      }),
+    },
+    {
+      // Шаг 1: заявление получено — сертификат блокируется для оплаты и активации.
+      path: '/cms/certificates/:id/refund-request',
+      method: 'post',
+      handler: guard(
+        'post',
+        'cms.certificate.refund_request',
+        CERTIFICATE_REFUND_REQUEST_ROLES,
+      )(async (req, staff) => {
+        const serial = serialOf(req)
+        const body = await readBody(req)
+        const rawDate = typeof body.claimedOn === 'string' ? body.claimedOn.trim() : ''
+        const claimedAt = startOfMoscowDay(rawDate)
+        // Способ связи / комментарий: только то, что нужно для ответа (без паспорта и реквизитов).
+        const note = typeof body.note === 'string' ? body.note.trim().slice(0, 300) || null : null
+        if (!serial) return json({ error: 'invalid' }, 400)
+        if (!claimedAt || claimedAt > now())
+          return json(
+            { error: 'invalid', fields: { claimedOn: 'Дата заявления — не позже сегодняшней' } },
+            400,
+          )
+        const r = await (
+          await wallet()
+        ).requestCertificateRefund({ serial, claimedAt, note, by: `admin-users:${staff.id}` })
+        await audit(req, {
+          action: 'cms.certificate.refund_request',
+          entity: ENTITY,
+          entityId: String(serial),
+          result: r.ok ? 'ok' : 'failed',
+          // Без комментария: в нём могут быть контакты владельца.
+          reason: r.ok
+            ? `claim date: ${rawDate}; remaining: ${rubText(r.remainingKopecks)}`
+            : r.error.toLowerCase(),
+        })
+        return r.ok
+          ? json({ ok: true, serial, remainingKopecks: r.remainingKopecks })
+          : json({ error: r.error.toLowerCase() }, REFUND_ERROR_STATUS[r.error] ?? 409)
+      }),
+    },
+    {
+      // Отмена заявления (владелец передумал) — снимает блокировку, пока деньги не возвращены.
+      path: '/cms/certificates/:id/refund-request/cancel',
+      method: 'post',
+      handler: guard(
+        'post',
+        'cms.certificate.refund_cancel',
+      )(async (req) => {
+        const serial = serialOf(req)
+        if (!serial) return json({ error: 'invalid' }, 400)
+        const r = await (await wallet()).cancelCertificateRefund(serial)
+        await audit(req, {
+          action: 'cms.certificate.refund_cancel',
+          entity: ENTITY,
+          entityId: String(serial),
+          result: r.ok ? 'ok' : 'failed',
+          reason: r.ok ? 'owner withdrew the claim' : r.error.toLowerCase(),
+        })
+        return r.ok
+          ? json({ ok: true, serial })
+          : json({ error: r.error.toLowerCase() }, REFUND_ERROR_STATUS[r.error] ?? 409)
+      }),
+    },
+    {
+      // Шаг 2: деньги возвращены (вне сайта) — весь остаток списывается, сертификат закрыт.
+      path: '/cms/certificates/:id/cash-refund',
+      method: 'post',
+      handler: guard(
+        'post',
+        'cms.certificate.cash_refund',
+      )(async (req, staff) => {
+        const serial = serialOf(req)
+        const body = await readBody(req)
+        const expected = body.expectedKopecks
+        if (
+          !serial ||
+          typeof expected !== 'number' ||
+          !Number.isSafeInteger(expected) ||
+          expected < 0
+        )
+          return json({ error: 'invalid' }, 400)
+        const r = await (
+          await wallet()
+        ).completeCertificateRefund(
+          { serial, expectedKopecks: expected, by: `admin-users:${staff.id}` },
+          now(),
+        )
+        await audit(req, {
+          action: 'cms.certificate.cash_refund',
+          entity: ENTITY,
+          entityId: String(serial),
+          result: r.ok ? 'ok' : 'failed',
+          reason: r.ok
+            ? `${r.duplicate ? 'already refunded' : 'refunded'}: ${rubText(r.refundedKopecks)}`
+            : r.error === 'AMOUNT_CHANGED'
+              ? `amount_changed: expected ${rubText(expected)}, now ${rubText(r.remainingKopecks)}`
+              : r.error.toLowerCase(),
+        })
+        if (r.ok)
+          return json({
+            ok: true,
+            serial,
+            refundedKopecks: r.refundedKopecks,
+            duplicate: r.duplicate,
+          })
+        return json(
+          {
+            error: r.error.toLowerCase(),
+            ...(r.error === 'AMOUNT_CHANGED' && { remainingKopecks: r.remainingKopecks }),
+          },
+          REFUND_ERROR_STATUS[r.error] ?? 409,
+        )
       }),
     },
   ]
