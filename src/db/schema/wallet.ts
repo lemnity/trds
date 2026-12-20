@@ -129,6 +129,24 @@ export const walletCertificates = pgTable(
     usableUntil: timestamp('usable_until', { withTimezone: true }),
     /** Когда сертификат отвязан от удалённого кабинета (остаток сохранён за кодом). */
     detachedAt: timestamp('detached_at', { withTimezone: true }),
+    /**
+     * Возврат остатка деньгами по письменному заявлению владельца (ЗоЗПП ст. 32): дата заявления
+     * (начало дня по Москве). Пока поле заполнено, сертификатом нельзя платить и его нельзя
+     * активировать; ответ — в 10 дней от этой даты. Отмена заявления (владелец передумал) очищает
+     * поля заявления, пока деньги не возвращены.
+     */
+    refundRequestedAt: timestamp('refund_requested_at', { withTimezone: true }),
+    /** Способ связи с владельцем / комментарий сотрудника — без паспортных данных и реквизитов. */
+    refundRequestNote: text('refund_request_note'),
+    /** Кто зарегистрировал заявление: `admin-users:<id>`. */
+    refundRequestedBy: text('refund_requested_by'),
+    /**
+     * Когда сотрудник отметил «деньги возвращены» (сам перевод — вне сайта); остаток списан
+     * движением `cash_refund`. Сертификат закрыт: заявление не отменить, платить им нельзя.
+     */
+    cashRefundedAt: timestamp('cash_refunded_at', { withTimezone: true }),
+    /** Кто отметил возврат денег: `admin-users:<id>`. */
+    cashRefundedBy: text('cash_refunded_by'),
     issuedBy: text('issued_by').notNull(),
     comment: text('comment'),
     activatedByCustomer: uuid('activated_by_customer').references(() => customers.id, {
@@ -148,16 +166,32 @@ export const walletCertificates = pgTable(
       'wallet_certificates_activation_shape',
       sql`(${t.status} = 'activated') = (${t.activatedByCustomer} IS NOT NULL AND ${t.activatedAt} IS NOT NULL)`,
     ),
+    check(
+      'wallet_certificates_refund_request_shape',
+      sql`(${t.refundRequestedAt} IS NULL) = (${t.refundRequestedBy} IS NULL)`,
+    ),
+    check(
+      'wallet_certificates_cash_refund_shape',
+      sql`(${t.cashRefundedAt} IS NULL) = (${t.cashRefundedBy} IS NULL) AND (${t.cashRefundedAt} IS NULL OR ${t.refundRequestedAt} IS NOT NULL)`,
+    ),
   ],
 )
 
-const CERTIFICATE_MOVE_KINDS = ['activate', 'spend', 'release', 'refund', 'detach'] as const
+const CERTIFICATE_MOVE_KINDS = [
+  'activate',
+  'spend',
+  'release',
+  'refund',
+  'detach',
+  'cash_refund',
+] as const
 
 /**
  * Движения остатка сертификата — только добавление: активация (на чей кабинет), оплата заказа,
  * компенсация несостоявшегося заказа, возврат доли билета на сертификат, отвязка при удалении
- * кабинета. `amount_kopecks` со знаком (оплата < 0; компенсация и возврат > 0; активация
- * и отвязка — 0), `balance_after_kopecks` — остаток после движения.
+ * кабинета, возврат остатка деньгами по заявлению (`cash_refund`). `amount_kopecks` со знаком
+ * (оплата и возврат деньгами < 0; компенсация и возврат на сертификат > 0; активация и отвязка —
+ * 0), `balance_after_kopecks` — остаток после движения.
  */
 export const walletCertificateMoves = pgTable(
   'wallet_certificate_moves',
@@ -188,7 +222,7 @@ export const walletCertificateMoves = pgTable(
     index('wallet_certificate_moves_source_idx').on(t.sourceRef),
     check(
       'wallet_certificate_moves_sign',
-      sql`CASE ${t.kind} WHEN 'spend' THEN ${t.amountKopecks} < 0 WHEN 'release' THEN ${t.amountKopecks} > 0 WHEN 'refund' THEN ${t.amountKopecks} > 0 ELSE ${t.amountKopecks} = 0 END`,
+      sql`CASE ${t.kind} WHEN 'spend' THEN ${t.amountKopecks} < 0 WHEN 'release' THEN ${t.amountKopecks} > 0 WHEN 'refund' THEN ${t.amountKopecks} > 0 WHEN 'cash_refund' THEN ${t.amountKopecks} < 0 ELSE ${t.amountKopecks} = 0 END`,
     ),
     check('wallet_certificate_moves_balance', sql`${t.balanceAfterKopecks} >= 0`),
   ],

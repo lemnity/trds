@@ -19,7 +19,14 @@ export type BonusAccount =
   | { status: 'guest' }
   | { status: 'loading' }
   | { status: 'unavailable' }
-  | { status: 'ready'; balanceKopecks: number; certificateBalanceKopecks: number; demo: boolean }
+  | {
+      status: 'ready'
+      balanceKopecks: number
+      certificateBalanceKopecks: number
+      /** Есть сертификат, заблокированный заявлением на возврат остатка: им платить нельзя. */
+      certificateRefundRequested?: boolean
+      demo: boolean
+    }
 
 const kopecksOf = (data: unknown, key: string) => {
   const value =
@@ -60,6 +67,10 @@ const loadSummary = async (signal: AbortSignal): Promise<BonusAccount> => {
         balanceKopecks: balance,
         // Старый ответ без поля — сертификатов нет.
         certificateBalanceKopecks: kopecksOf(data, 'certificateBalanceKopecks') ?? 0,
+        certificateRefundRequested:
+          !!data &&
+          typeof data === 'object' &&
+          (data as Record<string, unknown>).certificateRefundRequested === true,
         demo: false,
       }
     : { status: 'unavailable' }
@@ -247,7 +258,22 @@ export function CheckoutCertificate({
   isSelected,
   onChange,
 }: CertificateProps) {
-  if (account.status !== 'ready' || account.certificateBalanceKopecks === 0) return null
+  if (account.status !== 'ready') return null
+  // Заявление на возврат остатка: сертификат заблокирован — честно говорим, почему им не оплатить.
+  const blockedNote = account.certificateRefundRequested && (
+    <p className={styles.bonusHint} role="note">
+      Подано заявление на возврат остатка — этим сертификатом оплатить заказ нельзя.
+    </p>
+  )
+  if (account.certificateBalanceKopecks === 0)
+    return blockedNote ? (
+      <section className={styles.bonus} aria-labelledby="checkout-certificate-title">
+        <h2 id="checkout-certificate-title" className={styles.bonusTitle}>
+          Подарочный сертификат
+        </h2>
+        {blockedNote}
+      </section>
+    ) : null
   const left = account.certificateBalanceKopecks - certificate.spentKopecks
   return (
     <section className={styles.bonus} aria-labelledby="checkout-certificate-title">
@@ -267,6 +293,7 @@ export function CheckoutCertificate({
         стоимости билетов, сервисный сбор — картой или СБП.
         {isSelected && left > 0 && ` После покупки останется ${formatRub(left)}.`}
       </p>
+      {blockedNote}
     </section>
   )
 }

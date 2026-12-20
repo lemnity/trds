@@ -27,6 +27,10 @@ export const GET = guarded('loyalty.summary', async (req: NextRequest, ctx) => {
     balanceKopecks: s.balanceKopecks,
     // Сертификаты — отдельный счёт (предоплата), не бонусы.
     certificateBalanceKopecks: s.certificateBalanceKopecks,
+    // Есть сертификат с остатком, заблокированный заявлением на возврат (подсказка корзине).
+    certificateRefundRequested: s.certificates.some(
+      (c) => c.refundRequested && c.remainingKopecks > 0,
+    ),
     expiring: s.expiring
       ? { amountKopecks: s.expiring.amountKopecks, earliest: s.expiring.earliest.toISOString() }
       : null,
@@ -51,6 +55,8 @@ export const GET = guarded('loyalty.summary', async (req: NextRequest, ctx) => {
       activatedAt: c.activatedAt.toISOString(),
       expiresAt: c.usableUntil.toISOString(),
       expired: c.expired,
+      refundRequested: c.refundRequested,
+      cashRefunded: c.cashRefunded,
     })),
   })
 })

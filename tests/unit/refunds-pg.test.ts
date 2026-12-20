@@ -254,6 +254,74 @@ describe.skipIf(!url)('refunds on PostgreSQL', () => {
     })
   })
 
+  it('cash refund by a written claim: blocks paying, double click takes the rest once, works after deletion', async () => {
+    const by = 'admin-users:1'
+    const buyer = await customer()
+    const [cert] = await wallet.issueCertificates(
+      { amountKopecks: 200_000, count: 1, issuedBy: 'pg' },
+      now(),
+    )
+    const serial = Number(cert!.serial.replace(/\D/g, ''))
+    await wallet.activateCertificate(buyer, cert!.code, now())
+    await wallet.spendCertificates(buyer, 50_000, 'pg-cash-1', now())
+    expect(
+      await wallet.requestCertificateRefund({ serial, claimedAt: now(), by, note: 'почта' }),
+    ).toMatchObject({ ok: true, remainingKopecks: 150_000 })
+    // Заблокирован: оплата не проходит, баланс 0.
+    expect(await wallet.certificateBalance(buyer, now())).toBe(0)
+    expect(await wallet.spendCertificates(buyer, 1_000, 'pg-cash-2', now())).toMatchObject({
+      ok: false,
+      error: 'INSUFFICIENT',
+    })
+    // Отмена снимает блокировку, повторное заявление снова блокирует.
+    expect(await wallet.cancelCertificateRefund(serial)).toMatchObject({ ok: true })
+    expect(await wallet.certificateBalance(buyer, now())).toBe(150_000)
+    await wallet.requestCertificateRefund({ serial, claimedAt: now(), by })
+
+    // Удаление кабинета: сертификат отвязан, заявление осталось, код не активируется.
+    const deletion = pgDeletionStore(db as unknown as Parameters<typeof pgDeletionStore>[0])
+    expect(await deletion.markRequested(buyer, now())).toBe(true)
+    const later = new Date(now().getTime() + 30 * 86_400_000)
+    expect(await deletion.anonymize(buyer, later, later)).toBe(true)
+    expect((await wallet.activateCertificate(await customer(), cert!.code, later)).ok).toBe(false)
+
+    const results = await Promise.all(
+      [0, 1, 2].map(() =>
+        wallet.completeCertificateRefund({ serial, expectedKopecks: 150_000, by }, later),
+      ),
+    )
+    expect(results.filter((r) => r.ok && !r.duplicate)).toHaveLength(1)
+    expect(results.every((r) => r.ok && r.refundedKopecks === 150_000)).toBe(true)
+    expect(
+      await count(
+        sql`SELECT count(*) AS n FROM wallet_certificate_moves m JOIN wallet_certificates c ON c.id = m.certificate_id
+            WHERE c.serial = ${serial} AND m.kind = 'cash_refund' AND m.amount_kopecks = -150000`,
+      ),
+    ).toBe(1)
+    expect(
+      await count(
+        sql`SELECT count(*) AS n FROM wallet_certificates WHERE serial = ${serial}
+            AND remaining_kopecks = 0 AND cash_refunded_at IS NOT NULL AND detached_at IS NOT NULL`,
+      ),
+    ).toBe(1)
+    expect(await wallet.cancelCertificateRefund(serial)).toEqual({
+      ok: false,
+      error: 'ALREADY_REFUNDED',
+    })
+    // CHECK: возврат деньгами — только со знаком минус; отметка о возврате — только с заявлением.
+    await expect(
+      db.execute(
+        sql`INSERT INTO wallet_certificate_moves (id, certificate_id, kind, amount_kopecks, balance_after_kopecks, idempotency_key, created_at)
+            SELECT ${randomUUID()}, id, 'cash_refund', 100, 0, ${`pg-bad-${randomUUID()}`}, now() FROM wallet_certificates WHERE serial = ${serial}`,
+      ),
+    ).rejects.toThrow()
+    await expect(
+      db.execute(
+        sql`UPDATE wallet_certificates SET refund_requested_at = NULL, refund_requested_by = NULL WHERE serial = ${serial}`,
+      ),
+    ).rejects.toThrow()
+  })
+
   it('double click and parallel requests for one ticket: one refund row, one bank refund', async () => {
     const buyer = await customer()
     const order = await buyPaid(performance('pg-par'), buyer, 2)
