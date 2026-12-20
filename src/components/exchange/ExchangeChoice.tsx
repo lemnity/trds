@@ -14,12 +14,19 @@ import styles from './ExchangeChoice.module.css'
 import {
   REFUND_TERM,
   choose,
+  hideChoiceToken,
   loadChoice,
+  readChoiceToken,
   type ChoiceView,
   type ChooseRequest,
 } from './exchange-api'
 
-type Load = { state: 'loading' } | { state: 'missing' } | { state: 'error' } | { state: 'ready' }
+type Load =
+  | { state: 'loading' }
+  | { state: 'missing' }
+  | { state: 'expired'; message: string }
+  | { state: 'error' }
+  | { state: 'ready' }
 
 const when = new Intl.DateTimeFormat('ru-RU', {
   timeZone: THEATRE_TIME_ZONE,
@@ -56,17 +63,27 @@ const refundParts = (r: ChoiceView['refund']) =>
  * — только с сервера; кнопки блокируются на время запроса, повтор сервер считает тем же выбором.
  * Ссылка «Вернуть деньги» из письма (`&action=refund`) только прокручивает к кнопке — действие
  * делает зритель (почтовые сканеры открывают ссылки сами).
+ *
+ * Токен читается один раз (из адреса или из sessionStorage вкладки) и сразу убирается из адресной
+ * строки — см. `hideChoiceToken`. `useSearchParams` нужен ради отрисовки только на клиенте.
  */
 export function ExchangeChoice() {
   const params = useSearchParams()
-  const token = params.get('token') ?? ''
-  const focusRefund = params.get('action') === 'refund'
+  const [token] = useState(() =>
+    typeof window === 'undefined' ? (params.get('token') ?? '') : readChoiceToken(window),
+  )
+  const [focusRefund] = useState(() => params.get('action') === 'refund')
   const valid = !IS_STATIC_PREVIEW && token.length > 0
   const [load, setLoad] = useState<Load>({ state: 'loading' })
   const [view, setView] = useState<ChoiceView | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const refundRef = useRef<HTMLDivElement>(null)
+
+  // Токен — прочь из адресной строки (сторонние скрипты, история, закладки).
+  useEffect(() => {
+    hideChoiceToken(window, token)
+  }, [token])
 
   useEffect(() => {
     if (!valid) return
@@ -76,7 +93,8 @@ export function ExchangeChoice() {
       if (result.kind === 'ok') {
         setView(result.view)
         setLoad({ state: 'ready' })
-      } else setLoad({ state: result.kind })
+      } else if (result.kind === 'expired') setLoad({ state: 'expired', message: result.message })
+      else setLoad({ state: result.kind })
     })
     return () => {
       cancelled = true
@@ -94,6 +112,14 @@ export function ExchangeChoice() {
         <p>
           Откройте ссылку из письма театра целиком или напишите нам — поможем с билетами.{' '}
           <Link href="/contacts">Контакты</Link>.
+        </p>
+      </InlineNotice>
+    )
+  if (load.state === 'expired')
+    return (
+      <InlineNotice tone="info" title="Ссылка больше не действует">
+        <p>
+          {load.message} <Link href="/contacts">Контакты театра</Link>.
         </p>
       </InlineNotice>
     )
@@ -187,7 +213,12 @@ export function ExchangeChoice() {
               Те же билеты (количество и категория) на другую дату этого спектакля — без доплаты.
               Если новый показ дешевле, разница не возвращается; тогда выгоднее вернуть деньги.
             </p>
-            {view.seated ? (
+            {view.orderLocked ? (
+              <p>
+                Обмен по этому заказу на сайте недоступен — напишите в{' '}
+                <Link href="/contacts">поддержку театра</Link>. Вернуть деньги можно кнопкой ниже.
+              </p>
+            ) : view.seated ? (
               <p>
                 Билеты с местами по схеме зала на сайте не обмениваются — позвоните в театр или
                 выберите возврат.

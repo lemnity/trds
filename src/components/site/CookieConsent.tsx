@@ -90,11 +90,16 @@ export function CookieConsent() {
     else if (metrika.revoke()) window.location.reload()
   }, [raw])
 
-  // Клиентские переходы — отдельный просмотр (первый засчитывает init).
+  // Клиентские переходы — отдельный просмотр (первый засчитывает init). На личной странице
+  // (`/exchange`, результат оплаты) счётчик не запускается — запускаем его при уходе на обычную.
   useEffect(() => {
     const url = window.location.href
-    if (lastPath.current !== null && lastPath.current !== url)
-      getLoader().hit(url, lastPath.current)
+    const metrika = getLoader()
+    if (!metrika.loaded) {
+      const decided = parseCookieConsent(readRaw())
+      if (decided?.analytics) metrika.apply(decided)
+    } else if (lastPath.current !== null && lastPath.current !== url)
+      metrika.hit(url, lastPath.current)
     lastPath.current = url
   }, [pathname])
 
