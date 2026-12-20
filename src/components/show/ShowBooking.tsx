@@ -364,7 +364,9 @@ export function ShowBooking({ performances }: Props) {
           {selected.cancelled
             ? 'Показ отменён театром'
             : selected.widgetUrl
-              ? 'Места и оплата — в окне продажи билетов'
+              ? selected.availability?.level === 'none'
+                ? 'Все билеты проданы'
+                : 'Места и оплата — в окне продажи билетов'
               : selected.zonePlan
                 ? `${selected.zonePlan.title} · выберите зону`
                 : !seating
@@ -386,6 +388,14 @@ export function ShowBooking({ performances }: Props) {
             Если вы купили билеты на этот показ, театр вернёт 100 % их стоимости вместе с сервисным
             сбором — делать ничего не нужно, письмо с суммой придёт на почту заказа. Потраченные
             бонусы вернутся на бонусный счёт. Выберите другую дату выше.
+          </p>
+        </div>
+      ) : selected.widgetUrl && selected.availability?.level === 'none' ? (
+        // Билетная система виджета сообщила: свободных нет — окно продажи не открываем.
+        <div className={cardClass(styles.card)}>
+          <p className={styles.cardTitle}>Билетов нет</p>
+          <p className={styles.note}>
+            На этот показ все билеты проданы. Выберите другую дату выше.
           </p>
         </div>
       ) : selected.widgetUrl ? (

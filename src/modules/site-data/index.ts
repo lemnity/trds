@@ -6,10 +6,13 @@ import { demoSiteContent, type SiteContent } from '../content'
 import { showsDataFromCms, type CmsShowsDocs } from '../shows/cms'
 import {
   applyStock,
+  applyWidgetStock,
   demoShowsData,
   stockPerformanceIds,
+  widgetEventIds,
   type ShowsData,
   type ShowStock,
+  type WidgetStock,
 } from '../shows'
 
 /**
@@ -48,11 +51,18 @@ export interface CmsReader {
 /** Остатки показов из ядра продаж одним пакетом (`@/modules/inventory` `availabilityOf`). */
 export type StockReader = (performanceIds: string[]) => Promise<ReadonlyMap<string, ShowStock>>
 
+/**
+ * Остатки билетной системы виджета (Ticketscloud) по id события; `null` — интеграция выключена
+ * (нет TICKETSCLOUD_API_KEY). Сбои читатель гасит сам и отдаёт то, что знает.
+ */
+export type WidgetStockReader = () => Promise<ReadonlyMap<string, WidgetStock> | null>
+
 type Logger = { warn: (message: string) => void }
 
 export function createSiteData({
   reader,
   stock,
+  widgetStock,
   env = process.env,
   logger = console,
   now = () => new Date(),
@@ -60,6 +70,8 @@ export function createSiteData({
   reader: () => Promise<CmsReader>
   /** Нет — витрина показывает квоты CMS как есть. */
   stock?: StockReader
+  /** Нет — у показов через виджет остаток неизвестен («Билеты в продаже»). */
+  widgetStock?: WidgetStockReader
   env?: Env
   logger?: Logger
   now?: () => Date
@@ -86,21 +98,36 @@ export function createSiteData({
   }
 
   /**
-   * Наложить остатки ядра продаж (одним запросом на все будущие показы). Сбой чтения остатков
-   * не роняет афишу: показываем квоты CMS с предупреждением в лог — продажу сверх остатка всё
-   * равно не допустит `acquire` при оформлении (409 «билетов не осталось»).
+   * Остатки ядра продаж (одним запросом на все будущие показы). Сбой чтения остатков не роняет
+   * афишу: показываем квоты CMS с предупреждением в лог — продажу сверх остатка всё равно не
+   * допустит `acquire` при оформлении (409 «билетов не осталось»).
    */
-  async function withStock(data: ShowsData): Promise<ShowsData> {
-    if (!stock) return data
+  async function readStock(data: ShowsData): Promise<ReadonlyMap<string, ShowStock> | null> {
+    if (!stock) return null
     const ids = stockPerformanceIds(data, now())
-    if (!ids.length) return data
+    if (!ids.length) return null
     try {
-      return applyStock(data, await stock(ids))
+      return await stock(ids)
     } catch (error) {
       logger.warn(
         `[site-data] остатки недоступны (${error instanceof Error ? error.name : 'unknown'}) — показываем квоты CMS`,
       )
-      return data
+      return null
+    }
+  }
+
+  /** Остатки виджета (Ticketscloud) — только если на афише есть будущие показы через него. */
+  async function readWidgetStock(
+    data: ShowsData,
+  ): Promise<ReadonlyMap<string, WidgetStock> | null> {
+    if (!widgetStock || widgetEventIds(data, now()).length === 0) return null
+    try {
+      return await widgetStock()
+    } catch (error) {
+      logger.warn(
+        `[site-data] остатки виджета недоступны (${error instanceof Error ? error.name : 'unknown'})`,
+      )
+      return null
     }
   }
 
@@ -124,7 +151,12 @@ export function createSiteData({
      */
     async loadSiteShows(): Promise<ShowsData> {
       const docs = await fromCms((r) => r.showsDocs())
-      return docs ? withStock(fromDocs(docs)) : fromDocs(null)
+      if (!docs) return fromDocs(null)
+      const data = fromDocs(docs)
+      // Оба источника — параллельно: ядро продаж (категории и места) и виджет (свой остаток).
+      const [own, widget] = await Promise.all([readStock(data), readWidgetStock(data)])
+      const withOwn = own ? applyStock(data, own) : data
+      return widget ? applyWidgetStock(withOwn, widget) : withOwn
     },
     async loadSiteContent(): Promise<SiteContent> {
       const docs = await fromCms((r) => r.contentDocs())
@@ -232,11 +264,22 @@ export const inventoryStock: StockReader = async (performanceIds) => {
   return (await getInventory()).availabilityOf(performanceIds)
 }
 
+/** Остатки Ticketscloud; модуль подгружается лениво — статическая сборка его не трогает. */
+export const ticketscloudWidgetStock: WidgetStockReader = async () => {
+  const { ticketscloudStock } = await import('../ticketscloud')
+  const read = ticketscloudStock()
+  return read ? read() : null
+}
+
 let shared: SiteData | undefined
 
 /** Данные сайта для серверных страниц (один экземпляр на процесс). */
 export const siteData = (): SiteData =>
-  (shared ??= createSiteData({ reader: payloadReader, stock: inventoryStock }))
+  (shared ??= createSiteData({
+    reader: payloadReader,
+    stock: inventoryStock,
+    widgetStock: ticketscloudWidgetStock,
+  }))
 
 export const loadShowsData = () => siteData().loadShowsData()
 export const loadSiteShows = () => siteData().loadSiteShows()

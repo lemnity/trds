@@ -1,4 +1,5 @@
 import type { ShowsData } from './types'
+import { ticketscloudEventId } from './widget'
 
 /**
  * Настоящие остатки на витрине (T-042, T-033). Квоты и цены — из CMS, а сколько занято — только
@@ -51,3 +52,35 @@ export const applyStock = (data: ShowsData, stock: ReadonlyMap<string, ShowStock
 /** Показы, остатки которых нужны витрине: будущие (прошедшие на сайте не продаются). */
 export const stockPerformanceIds = (data: ShowsData, now: Date): string[] =>
   data.performances.filter((p) => Date.parse(p.startsAt) > now.getTime()).map((p) => p.id)
+
+/** Остаток события билетной системы виджета (структурно — `WidgetEventStock` из ticketscloud). */
+export type WidgetStock = { capacity: number; available: number }
+
+/** События Ticketscloud будущих показов, которые продаёт виджет. */
+export const widgetEventIds = (data: ShowsData, now: Date): string[] => [
+  ...new Set(
+    data.performances
+      .filter((p) => Date.parse(p.startsAt) > now.getTime())
+      .map((p) => ticketscloudEventId(p.widgetUrl))
+      .filter((id): id is string => id !== null),
+  ),
+]
+
+/**
+ * Остатки виджета на показы (по id события из ссылки виджета). Показ без данных — как был:
+ * «Билеты в продаже» без индикатора.
+ */
+export const applyWidgetStock = (
+  data: ShowsData,
+  stock: ReadonlyMap<string, WidgetStock>,
+): ShowsData => {
+  if (stock.size === 0) return data
+  return {
+    ...data,
+    performances: data.performances.map((p) => {
+      const id = ticketscloudEventId(p.widgetUrl)
+      const s = id ? stock.get(id) : undefined
+      return s ? { ...p, widgetStock: { capacity: s.capacity, available: s.available } } : p
+    }),
+  }
+}
