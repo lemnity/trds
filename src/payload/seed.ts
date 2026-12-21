@@ -287,6 +287,7 @@ export async function seedCms(payload: Payload, options: SeedOptions): Promise<S
           ...(await image('poster', s.posterUrl, `Афиша спектакля «${s.title}»`)),
           ...(await image('cover', s.coverUrl, `Обложка спектакля «${s.title}»`)),
           coverFocus: s.coverFocus ?? null,
+          teaserUrl: s.teaser?.kind === 'embed' ? s.teaser.src : null,
           ...(await image('preview', s.previewUrl, `Спектакль «${s.title}»`)),
           gallery,
           // Без возрастного знака публиковать нельзя (436-ФЗ, проверка в коллекции) — черновик.

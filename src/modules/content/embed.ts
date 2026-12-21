@@ -1,11 +1,13 @@
 /**
  * Видео по ссылке в тексте новости: адрес страницы с видео → адрес встраиваемого плеера.
  * Только https и только известные площадки (YouTube, VK Видео, Rutube) — в iframe попадает
- * адрес, собранный здесь из id, а не то, что вставил редактор.
+ * адрес, собранный здесь из id, а не то, что вставил редактор. Понимает и адрес самого плеера
+ * (кнопка «Встроить» на площадке): результат функции на её же выходе не меняется.
  */
 
 const YOUTUBE_ID = /^[\w-]{11}$/
 const VK_ID = /^video(-?\d+)_(\d+)$/
+const VK_NUM = /^-?\d+$/
 const RUTUBE_ID = /^[0-9a-f]{32}$/
 
 const parse = (raw: string): URL | null => {
@@ -25,7 +27,8 @@ export function videoEmbedUrl(raw: string): string | null {
   const parts = url.pathname.split('/').filter(Boolean)
 
   switch (host(url)) {
-    case 'youtube.com': {
+    case 'youtube.com':
+    case 'youtube-nocookie.com': {
       const id =
         parts[0] === 'shorts' || parts[0] === 'embed' ? parts[1] : url.searchParams.get('v')
       return id && YOUTUBE_ID.test(id) ? `https://www.youtube-nocookie.com/embed/${id}` : null
@@ -36,11 +39,23 @@ export function videoEmbedUrl(raw: string): string | null {
     }
     case 'vk.com':
     case 'vkvideo.ru': {
+      if (parts[0] === 'video_ext.php') {
+        const oid = url.searchParams.get('oid') ?? ''
+        const id = url.searchParams.get('id') ?? ''
+        return VK_NUM.test(oid) && /^\d+$/.test(id)
+          ? `https://vkvideo.ru/video_ext.php?oid=${oid}&id=${id}`
+          : null
+      }
       const match = VK_ID.exec(parts[0] ?? '')
       return match ? `https://vkvideo.ru/video_ext.php?oid=${match[1]}&id=${match[2]}` : null
     }
     case 'rutube.ru': {
-      const id = parts[0] === 'video' ? parts[1] : null
+      const id =
+        parts[0] === 'video'
+          ? parts[1]
+          : parts[0] === 'play' && parts[1] === 'embed'
+            ? parts[2]
+            : null
       return id && RUTUBE_ID.test(id) ? `https://rutube.ru/play/embed/${id}` : null
     }
     default:

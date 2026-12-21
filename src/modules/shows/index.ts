@@ -8,6 +8,7 @@ export type {
   PerformanceCancellation,
   PerformanceView,
   Show,
+  ShowTeaser,
   ShowsData,
   TicketType,
   Venue,

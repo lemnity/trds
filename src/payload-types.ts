@@ -261,6 +261,14 @@ export interface Show {
         id?: string | null;
       }[]
     | null;
+  /**
+   * MP4 (H.264) или WebM, горизонтальное 16:9; лучше до 100 МБ — зрители смотрят и с телефона.
+   */
+  teaserFile?: (number | null) | Media;
+  /**
+   * VK Видео, Rutube или YouTube: страница ролика или адрес из кнопки «Встроить». Плеер сервиса загружается только по нажатию.
+   */
+  teaserUrl?: string | null;
   seo?: {
     title?: string | null;
     description?: string | null;
@@ -1029,6 +1037,8 @@ export interface ShowsSelect<T extends boolean = true> {
         imageUrl?: T;
         id?: T;
       };
+  teaserFile?: T;
+  teaserUrl?: T;
   seo?:
     | T
     | {
@@ -1469,6 +1479,10 @@ export interface SiteSetting {
      */
     serviceFeeRub?: number | null;
   };
+  /**
+   * Меняется галочками в разделе «Афиша» → «Репертуар».
+   */
+  repertoireHidden?: (number | Show)[] | null;
   seo?: {
     title?: string | null;
     description?: string | null;
@@ -1507,6 +1521,7 @@ export interface SiteSettingsSelect<T extends boolean = true> {
     | {
         serviceFeeRub?: T;
       };
+  repertoireHidden?: T;
   seo?:
     | T
     | {

@@ -26,6 +26,7 @@ const MENU: { label: string; items: Item[] }[] = [
     label: 'Афиша',
     items: [
       { label: 'Спектакли', collection: 'shows' },
+      { label: 'Репертуар', view: 'repertoire', roles: ['admin', 'editor'] },
       { label: 'Показы', collection: 'performances' },
       { label: 'Архив постановок', collection: 'archive' },
     ],

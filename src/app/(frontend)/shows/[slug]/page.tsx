@@ -93,6 +93,15 @@ export default async function ShowPage({ params }: { params: Promise<Params> }) 
     ),
   ]
 
+  // Тизер — и в обложке, и большим блоком в начале галереи.
+  const galleryVideo = show.teaser
+    ? {
+        teaser: show.teaser,
+        posterSrc: show.coverUrl ?? show.gallery[0] ?? show.posterUrl,
+        title: show.title,
+      }
+    : null
+
   return (
     <>
       <JsonLd data={structured} />
@@ -110,19 +119,20 @@ export default async function ShowPage({ params }: { params: Promise<Params> }) 
         </Suspense>
       </section>
 
-      {show.gallery.length > 0 && (
+      {(show.gallery.length > 0 || galleryVideo) && (
         <section
           id="photos"
           className={`container ${styles.section}`}
           aria-labelledby="photos-title"
         >
           <h2 id="photos-title" className={styles.title}>
-            Фото
+            Галерея
           </h2>
           <div className={styles.gallery}>
             <Gallery
-              label={`Фото спектакля «${show.title}»`}
+              label={`Галерея спектакля «${show.title}»`}
               items={showGalleryItems(show.gallery, show.title)}
+              video={galleryVideo}
             />
           </div>
         </section>

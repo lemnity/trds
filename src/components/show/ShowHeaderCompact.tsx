@@ -4,6 +4,7 @@ import { formatRub } from '@/lib/money'
 import { serviceFeeNote } from '@/modules/checkout'
 import { type SalePerformance, type Show } from '@/modules/shows'
 
+import { CoverTeaser } from './CoverTeaser'
 import { minPrice } from './showHeaderParts'
 import styles from './ShowHeaderCompact.module.css'
 import { buttonVariants } from '@heroui/styles'
@@ -37,6 +38,7 @@ export function ShowCover({ show }: { show: Show }) {
             />
           </>
         )}
+        {show.teaser && <CoverTeaser teaser={show.teaser} title={show.title} />}
       </div>
     </div>
   )

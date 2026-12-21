@@ -25,10 +25,12 @@ import {
   type CreditEntry,
   type Performance,
   type Show,
+  type ShowTeaser,
   type ShowsData,
   type TicketType,
   type Venue,
 } from './types'
+import { videoEmbedUrl, videoService } from '../content/embed'
 import { widgetUrlOf } from './widget'
 
 /**
@@ -102,6 +104,16 @@ export const toTheatreIso = (utc: string) => {
   return `${local.slice(0, 19)}${THEATRE_OFFSET}`
 }
 
+/** Тизер: видео из «Медиа» (только video/*), иначе ссылка на известный сервис; иначе нет. */
+export const teaserOf = (doc: Pick<CmsShow, 'teaserFile' | 'teaserUrl'>): ShowTeaser | null => {
+  const file = obj(doc.teaserFile)
+  if (file?.url && file.mimeType?.startsWith('video/'))
+    return { kind: 'file', src: file.url, mimeType: file.mimeType }
+  const src = doc.teaserUrl ? videoEmbedUrl(doc.teaserUrl) : null
+  const service = src ? videoService(src) : null
+  return src && service ? { kind: 'embed', src, service: service.name } : null
+}
+
 export const showFromCms = (doc: CmsShow): Show | null => {
   const gallery = galleryOf(doc.galleryFiles, doc.gallery)
   const posterUrl = imageOf(doc.poster, doc.posterUrl) ?? imageOf(doc.cover, doc.coverUrl)
@@ -110,6 +122,7 @@ export const showFromCms = (doc: CmsShow): Show | null => {
   const previewUrl = imageOf(doc.preview, doc.previewUrl)
   const coverFocus = doc.coverFocus || focusOf(doc.cover)
   const seoImage = mediaUrl(doc.seo?.image)
+  const teaser = teaserOf(doc)
   return {
     slug: doc.slug,
     title: doc.title,
@@ -130,6 +143,7 @@ export const showFromCms = (doc: CmsShow): Show | null => {
     ...(coverUrl && { coverUrl }),
     ...(coverFocus && { coverFocus }),
     ...(previewUrl && { previewUrl }),
+    ...(teaser && { teaser }),
     ...((doc.seo?.title || doc.seo?.description || seoImage) && {
       seo: {
         ...(doc.seo?.title && { title: doc.seo.title }),
@@ -237,6 +251,8 @@ export type CmsShowsDocs = {
    * считает `@/modules/site-data` (`resolveServiceFee`: CMS → окружение → 0).
    */
   serviceFeeRub?: number | null
+  /** «Настройки сайта» → спектакли, снятые галочкой в админке «Репертуар» (id или документы). */
+  repertoireHidden?: (number | { id: number })[] | null
 }
 
 const performanceId = (t: CmsTicketType) =>
@@ -244,7 +260,15 @@ const performanceId = (t: CmsTicketType) =>
 
 /** Собирает ShowsData: показы — только опубликованных спектаклей на опубликованных площадках. */
 export const showsDataFromCms = (docs: CmsShowsDocs): ShowsData => {
-  const shows = docs.shows.map(showFromCms).filter((s): s is Show => s !== null)
+  const hidden = new Set(
+    (docs.repertoireHidden ?? []).map((h) => (typeof h === 'number' ? h : h.id)),
+  )
+  const shows = docs.shows
+    .map((doc) => {
+      const show = showFromCms(doc)
+      return show && hidden.has(doc.id) ? { ...show, hiddenFromRepertoire: true } : show
+    })
+    .filter((s): s is Show => s !== null)
   const venues = docs.venues.map(venueFromCms)
   const typesBy = new Map<number, CmsTicketType[]>()
   for (const t of [...docs.ticketTypes].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))) {

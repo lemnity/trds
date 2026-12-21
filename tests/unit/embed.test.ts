@@ -26,6 +26,21 @@ describe('videoEmbedUrl', () => {
     expect(videoEmbedUrl(url)).toBe(embed)
   })
 
+  it('адрес плеера (кнопка «Встроить») — тот же плеер, повторный разбор ничего не меняет', () => {
+    for (const embed of [
+      'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ',
+      'https://vkvideo.ru/video_ext.php?oid=21476450&id=456239587',
+      'https://vkvideo.ru/video_ext.php?oid=-12345&id=67890',
+      'https://rutube.ru/play/embed/0123456789abcdef0123456789abcdef',
+    ])
+      expect(videoEmbedUrl(embed)).toBe(embed)
+    expect(videoEmbedUrl('https://vk.com/video_ext.php?oid=1&id=2&hash=x')).toBe(
+      'https://vkvideo.ru/video_ext.php?oid=1&id=2',
+    )
+    expect(videoEmbedUrl('https://vkvideo.ru/video_ext.php?oid=1&id=x')).toBeNull()
+    expect(videoEmbedUrl('https://vkvideo.ru/video_ext.php?oid=abc&id=2')).toBeNull()
+  })
+
   it.each([
     'https://example.com/video.mp4',
     'javascript:alert(1)',

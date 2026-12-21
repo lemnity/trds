@@ -18,6 +18,7 @@ import { AdminUsers } from './payload/collections/AdminUsers'
 import { refundEndpoints } from './payload/components/refunds/endpoints'
 import { refundClaimEndpoints } from './payload/components/refunds/claimEndpoints'
 import { accountDeletionEndpoints } from './payload/endpoints/account-deletions'
+import { repertoireEndpoints } from './payload/endpoints/repertoire'
 import { auditLogEndpoints } from './payload/endpoints/audit-log'
 import { certificateEndpoints } from './payload/endpoints/certificates'
 import { leadEndpoints } from './payload/endpoints/leads'
@@ -84,6 +85,12 @@ const config = buildConfig({
           path: '/audit-log',
           meta: { title: 'Журнал действий' },
         },
+        // Репертуар: галочки «показывать в репертуаре» (редактор и администратор).
+        repertoire: {
+          Component: '/payload/components/repertoire/RepertoireView#RepertoireView',
+          path: '/repertoire',
+          meta: { title: 'Репертуар' },
+        },
         // Возвраты (T-053): кассир и администратор.
         refunds: {
           Component: '/payload/components/refunds/RefundsView#RefundsView',
@@ -101,6 +108,7 @@ const config = buildConfig({
     ...accountDeletionEndpoints(),
     ...auditLogEndpoints(),
     ...refundEndpoints(),
+    ...repertoireEndpoints(),
     ...refundClaimEndpoints(),
     ...performanceCancellationEndpoints(),
   ],
