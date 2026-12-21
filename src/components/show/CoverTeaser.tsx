@@ -2,43 +2,21 @@
 
 import { useState } from 'react'
 
-import styles from './ShowHeaderCompact.module.css'
+import type { ShowTeaser } from '@/modules/shows'
 
-/** Плеер с автозапуском: зритель уже нажал «Смотреть тизер». */
-const withAutoplay = (src: string) => {
-  try {
-    const url = new URL(src)
-    url.searchParams.set('autoplay', '1')
-    return url.toString()
-  } catch {
-    return src
-  }
-}
+import styles from './ShowHeaderCompact.module.css'
+import { TeaserPlayer } from './TeaserPlayer'
 
 /**
  * Тизер в обложке спектакля: кнопка поверх обложки, по нажатию плеер встаёт на её место. До
- * нажатия браузер к сервису видео не обращается (IP и данные браузера уходят только после
- * нажатия — об этом подпись под кнопкой, 152-ФЗ).
+ * нажатия браузер к сервису видео не обращается.
  */
-export function CoverTeaser({
-  src,
-  service,
-  title,
-}: {
-  src: string
-  service: string
-  title: string
-}) {
+export function CoverTeaser({ teaser, title }: { teaser: ShowTeaser; title: string }) {
   const [opened, setOpened] = useState(false)
   if (opened)
     return (
       <div className={styles.teaserPlayer}>
-        <iframe
-          src={withAutoplay(src)}
-          title={`Тизер спектакля «${title}»`}
-          allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
-          allowFullScreen
-        />
+        <TeaserPlayer teaser={teaser} title={title} />
       </div>
     )
   return (
@@ -49,9 +27,6 @@ export function CoverTeaser({
         </svg>
         Смотреть тизер
       </button>
-      <p className={styles.teaserNote}>
-        Видео с сервиса {service}: после нажатия он получит ваш IP-адрес и данные браузера.
-      </p>
     </div>
   )
 }

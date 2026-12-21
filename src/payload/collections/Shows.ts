@@ -142,18 +142,36 @@ export const Shows: CollectionConfig = {
               },
             },
             ...imageFields('preview', 'Превью карточки (368×250)', 'Нет — карточка берёт афишу.'),
-            ...galleryField(),
+            ...galleryField('gallery', 'Галерея'),
+          ],
+        },
+        {
+          label: 'Видео',
+          description:
+            'Тизер спектакля: кнопка «Смотреть тизер» на обложке и большое видео в начале галереи. Загрузите файл или вставьте ссылку; если есть и то и другое, на сайте — файл.',
+          fields: [
+            {
+              name: 'teaserFile',
+              type: 'upload',
+              relationTo: 'media',
+              label: 'Видео файлом',
+              filterOptions: { mimeType: { like: 'video/' } },
+              admin: {
+                description:
+                  'MP4 (H.264) или WebM, горизонтальное 16:9; лучше до 100 МБ — зрители смотрят и с телефона.',
+              },
+            },
             {
               name: 'teaserUrl',
               type: 'text',
-              label: 'Тизер (видео)',
+              label: 'Или ссылка на ролик',
               validate: (v: string | null | undefined) =>
                 !v ||
                 videoEmbedUrl(v) !== null ||
                 'Ссылка на ролик VK Видео, Rutube или YouTube: vkvideo.ru/video…, rutube.ru/video/…, youtube.com/watch?v=…',
               admin: {
                 description:
-                  'Ссылка на ролик VK Видео, Rutube или YouTube. На странице спектакля появится блок «Видео»; плеер загружается только по нажатию.',
+                  'VK Видео, Rutube или YouTube: страница ролика или адрес из кнопки «Встроить». Плеер сервиса загружается только по нажатию.',
               },
             },
           ],

@@ -217,7 +217,7 @@ export function ShowAbout({ show, buy, photos = personPhotos }: AboutProps) {
             <Image src={mediaPhoto} alt="" fill sizes="(min-width: 60rem) 25vw, 100vw" />
             <span className={styles.mediaBadge}>
               <span className={styles.mediaIcon}>{icons.camera}</span>
-              Смотреть фото · {show.gallery.length}
+              Галерея · {show.gallery.length + (show.teaser ? 1 : 0)}
             </span>
           </a>
         )}

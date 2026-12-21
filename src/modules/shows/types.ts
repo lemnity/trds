@@ -25,6 +25,13 @@ export type TicketType = {
   sold?: number
 }
 
+/**
+ * Тизер спектакля. `file` — видео из «Медиа» на нашем сервере; `embed` — плеер сервиса по адресу
+ * из `videoEmbedUrl`, `service` — кто он (для подписи: сервис получит IP зрителя после нажатия).
+ */
+export type ShowTeaser =
+  { kind: 'file'; src: string; mimeType: string } | { kind: 'embed'; src: string; service: string }
+
 export type CreditEntry = {
   /** Персонаж (для актёров), например «Габи». */
   character?: string
@@ -76,8 +83,8 @@ export type Show = {
   previewUrl?: string
   /** SEO из CMS; нет — заголовок и анонс спектакля. */
   seo?: { title?: string; description?: string; imageUrl?: string }
-  /** Тизер: адрес плеера (`videoEmbedUrl` — VK Видео, Rutube, YouTube); нет — блока «Видео» нет. */
-  teaserUrl?: string
+  /** Тизер: файл из «Медиа» или плеер сервиса (VK Видео, Rutube, YouTube); нет — видео нет. */
+  teaser?: ShowTeaser
   /** Снят галочкой в админке «Репертуар»: нет в «Действующих» на /repertoire, страница остаётся. */
   hiddenFromRepertoire?: boolean
   status: 'published' | 'draft'

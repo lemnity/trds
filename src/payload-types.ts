@@ -262,7 +262,11 @@ export interface Show {
       }[]
     | null;
   /**
-   * Ссылка на ролик VK Видео, Rutube или YouTube. На странице спектакля появится блок «Видео»; плеер загружается только по нажатию.
+   * MP4 (H.264) или WebM, горизонтальное 16:9; лучше до 100 МБ — зрители смотрят и с телефона.
+   */
+  teaserFile?: (number | null) | Media;
+  /**
+   * VK Видео, Rutube или YouTube: страница ролика или адрес из кнопки «Встроить». Плеер сервиса загружается только по нажатию.
    */
   teaserUrl?: string | null;
   seo?: {
@@ -1033,6 +1037,7 @@ export interface ShowsSelect<T extends boolean = true> {
         imageUrl?: T;
         id?: T;
       };
+  teaserFile?: T;
   teaserUrl?: T;
   seo?:
     | T

@@ -2,7 +2,7 @@ import type { PayloadRequest } from 'payload'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { listUpcoming, type ShowsData } from '../../src/modules/shows'
-import { showsDataFromCms } from '../../src/modules/shows/cms'
+import { showsDataFromCms, teaserOf } from '../../src/modules/shows/cms'
 import type { CmsShowsDocs } from '../../src/modules/shows/cms'
 import type { StaffRole, StaffUser } from '../../src/payload/access/roles'
 import { MFA_COOKIE, deriveMfaKeys, signMfaCookie } from '../../src/payload/auth/mfa'
@@ -155,12 +155,28 @@ describe('сайт: репертуар и тизер из CMS', () => {
       ...extra,
     }) as unknown as CmsShowsDocs
 
-  it('тизер — адрес плеера VK Видео; неизвестная площадка — тизера нет', () => {
+  it('тизер по ссылке — плеер VK Видео с названием сервиса; неизвестная площадка — тизера нет', () => {
     const data = showsDataFromCms(docs())
     const by = (slug: string) => data.shows.find((s) => s.slug === slug)
-    expect(by('taro')?.teaserUrl).toBe('https://vkvideo.ru/video_ext.php?oid=21476450&id=456239589')
-    expect(by('guests')?.teaserUrl).toBeUndefined()
-    expect(by('bad')?.teaserUrl).toBeUndefined()
+    expect(by('taro')?.teaser).toEqual({
+      kind: 'embed',
+      src: 'https://vkvideo.ru/video_ext.php?oid=21476450&id=456239589',
+      service: 'VK Видео (ООО «ВК»)',
+    })
+    expect(by('guests')?.teaser).toBeUndefined()
+    expect(by('bad')?.teaser).toBeUndefined()
+  })
+
+  it('видео файлом важнее ссылки; не видео из «Медиа» не берётся', () => {
+    const file = (mimeType: string) => ({ id: 9, url: '/api/media/file/t.mp4', mimeType })
+    expect(
+      teaserOf({
+        teaserFile: file('video/mp4'),
+        teaserUrl: 'https://vkvideo.ru/video21476450_456239589',
+      } as never),
+    ).toEqual({ kind: 'file', src: '/api/media/file/t.mp4', mimeType: 'video/mp4' })
+    expect(teaserOf({ teaserFile: file('image/jpeg'), teaserUrl: null } as never)).toBeNull()
+    expect(teaserOf({ teaserFile: 9, teaserUrl: null } as never)).toBeNull()
   })
 
   it('снятые галочкой помечены, остальные — нет; спектакль на сайте остаётся', () => {

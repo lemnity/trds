@@ -1,5 +1,7 @@
 import type { ShowsData } from './types'
 
+const VK_VIDEO = 'VK Видео (ООО «ВК»)'
+
 /**
  * Демо-набор до подключения CMS (T-021). Источник — публичный сайт театра teatrturdus.ru
  * по состоянию на 14.10.2026: названия, даты, площадки, возраст, длительность, тексты и
@@ -109,7 +111,11 @@ export const demoShowsData: ShowsData = {
     {
       slug: 'three-poets',
       // Тизер со старого сайта (VK Видео).
-      teaserUrl: 'https://vkvideo.ru/video_ext.php?oid=21476450&id=456239551',
+      teaser: {
+        kind: 'embed',
+        src: 'https://vkvideo.ru/video_ext.php?oid=21476450&id=456239551',
+        service: VK_VIDEO,
+      },
       eventType: 'promenade',
       title: 'Три поэта',
       genre: 'Аудиоспектакль-променад',
@@ -269,7 +275,11 @@ export const demoShowsData: ShowsData = {
     {
       slug: 'normalflight',
       // Тизер со старого сайта (VK Видео).
-      teaserUrl: 'https://vkvideo.ru/video_ext.php?oid=21476450&id=456239609',
+      teaser: {
+        kind: 'embed',
+        src: 'https://vkvideo.ru/video_ext.php?oid=21476450&id=456239609',
+        service: VK_VIDEO,
+      },
       eventType: 'immersive',
       title: 'Полёт нормальный: история одной любви',
       genre: 'Иммерсивный музыкальный спектакль',
@@ -380,7 +390,11 @@ export const demoShowsData: ShowsData = {
     {
       slug: 'facetoface',
       // Тизер со старого сайта (VK Видео).
-      teaserUrl: 'https://vkvideo.ru/video_ext.php?oid=21476450&id=456239603',
+      teaser: {
+        kind: 'embed',
+        src: 'https://vkvideo.ru/video_ext.php?oid=21476450&id=456239603',
+        service: VK_VIDEO,
+      },
       eventType: 'performance',
       // Пометка «Премьера» на сайте театра (14.10.2026).
       premiere: true,
@@ -527,7 +541,11 @@ export const demoShowsData: ShowsData = {
     {
       slug: 'concertsp',
       // Тизер со старого сайта (VK Видео).
-      teaserUrl: 'https://vkvideo.ru/video_ext.php?oid=21476450&id=456239587',
+      teaser: {
+        kind: 'embed',
+        src: 'https://vkvideo.ru/video_ext.php?oid=21476450&id=456239587',
+        service: VK_VIDEO,
+      },
       eventType: 'concert',
       title: 'В бананово-лимонном Сингапуре',
       genre: 'Иммерсивное кабаре',
@@ -560,7 +578,11 @@ export const demoShowsData: ShowsData = {
     {
       slug: 'taro',
       // Тизер со старого сайта (VK Видео).
-      teaserUrl: 'https://vkvideo.ru/video_ext.php?oid=21476450&id=456239589',
+      teaser: {
+        kind: 'embed',
+        src: 'https://vkvideo.ru/video_ext.php?oid=21476450&id=456239589',
+        service: VK_VIDEO,
+      },
       eventType: 'immersive',
       title: 'Таро',
       genre: 'Музыкальная мистерия',

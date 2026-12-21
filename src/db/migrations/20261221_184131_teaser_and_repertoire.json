@@ -4681,6 +4681,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "teaser_file_id": {
+          "name": "teaser_file_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "teaser_url": {
           "name": "teaser_url",
           "type": "varchar",
@@ -4789,6 +4795,21 @@
           "method": "btree",
           "with": {}
         },
+        "shows_teaser_file_idx": {
+          "name": "shows_teaser_file_idx",
+          "columns": [
+            {
+              "expression": "teaser_file_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "shows_seo_seo_image_idx": {
           "name": "shows_seo_seo_image_idx",
           "columns": [
@@ -4874,6 +4895,15 @@
           "tableFrom": "shows",
           "tableTo": "media",
           "columnsFrom": ["preview_id"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "shows_teaser_file_id_media_id_fk": {
+          "name": "shows_teaser_file_id_media_id_fk",
+          "tableFrom": "shows",
+          "tableTo": "media",
+          "columnsFrom": ["teaser_file_id"],
           "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
@@ -5552,6 +5582,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "version_teaser_file_id": {
+          "name": "version_teaser_file_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "version_teaser_url": {
           "name": "version_teaser_url",
           "type": "varchar",
@@ -5683,6 +5719,21 @@
           "columns": [
             {
               "expression": "version_preview_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "_shows_v_version_version_teaser_file_idx": {
+          "name": "_shows_v_version_version_teaser_file_idx",
+          "columns": [
+            {
+              "expression": "version_teaser_file_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -5832,6 +5883,15 @@
           "tableFrom": "_shows_v",
           "tableTo": "media",
           "columnsFrom": ["version_preview_id"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "_shows_v_version_teaser_file_id_media_id_fk": {
+          "name": "_shows_v_version_teaser_file_id_media_id_fk",
+          "tableFrom": "_shows_v",
+          "tableTo": "media",
+          "columnsFrom": ["version_teaser_file_id"],
           "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
@@ -15556,6 +15616,6 @@
     "tables": {},
     "columns": {}
   },
-  "id": "8ff2b2f2-9318-4e9c-90a4-30c155b4899d",
+  "id": "425f6ccd-cf79-487a-9162-3d4f5b5c776b",
   "prevId": "00000000-0000-0000-0000-000000000000"
 }
