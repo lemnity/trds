@@ -85,6 +85,19 @@ export const SiteSettings: GlobalConfig = {
       ],
     },
     {
+      // Галочки раздела «Репертуар» (/admin/repertoire): опубликованные спектакли, которых нет в
+      // списке «Действующие» на /repertoire. Новые спектакли видны по умолчанию.
+      name: 'repertoireHidden',
+      type: 'relationship',
+      relationTo: 'shows',
+      hasMany: true,
+      label: 'Скрыты из репертуара',
+      admin: {
+        description: 'Меняется галочками в разделе «Афиша» → «Репертуар».',
+        readOnly: true,
+      },
+    },
+    {
       name: 'seo',
       type: 'group',
       label: 'SEO по умолчанию',

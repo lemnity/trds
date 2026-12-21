@@ -2,6 +2,7 @@ import type { CollectionConfig } from 'payload'
 
 import { EVENT_TYPE_LABELS, validateAgeLimit } from '@/modules/shows'
 
+import { videoEmbedUrl } from '../../modules/content/embed'
 import { contentAccess } from '../access/roles'
 import { guardShowDelete } from '../hooks/inventorySync'
 import { refreshPerformanceTitles } from '../hooks/performanceTitle'
@@ -142,6 +143,19 @@ export const Shows: CollectionConfig = {
             },
             ...imageFields('preview', 'Превью карточки (368×250)', 'Нет — карточка берёт афишу.'),
             ...galleryField(),
+            {
+              name: 'teaserUrl',
+              type: 'text',
+              label: 'Тизер (видео)',
+              validate: (v: string | null | undefined) =>
+                !v ||
+                videoEmbedUrl(v) !== null ||
+                'Ссылка на ролик VK Видео, Rutube или YouTube: vkvideo.ru/video…, rutube.ru/video/…, youtube.com/watch?v=…',
+              admin: {
+                description:
+                  'Ссылка на ролик VK Видео, Rutube или YouTube. На странице спектакля появится блок «Видео»; плеер загружается только по нажатию.',
+              },
+            },
           ],
         },
         { label: 'SEO', fields: [seoField] },

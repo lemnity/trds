@@ -76,6 +76,10 @@ export type Show = {
   previewUrl?: string
   /** SEO из CMS; нет — заголовок и анонс спектакля. */
   seo?: { title?: string; description?: string; imageUrl?: string }
+  /** Тизер: адрес плеера (`videoEmbedUrl` — VK Видео, Rutube, YouTube); нет — блока «Видео» нет. */
+  teaserUrl?: string
+  /** Снят галочкой в админке «Репертуар»: нет в «Действующих» на /repertoire, страница остаётся. */
+  hiddenFromRepertoire?: boolean
   status: 'published' | 'draft'
 }
 

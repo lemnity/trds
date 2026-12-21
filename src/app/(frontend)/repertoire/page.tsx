@@ -26,7 +26,7 @@ export default async function RepertoirePage() {
   const data = await getSiteShows()
   const upcoming = listUpcoming(data, new Date())
   const shows = data.shows
-    .filter((s) => s.status === 'published')
+    .filter((s) => s.status === 'published' && !s.hiddenFromRepertoire)
     .sort((a, b) => a.title.localeCompare(b.title, 'ru'))
   const archive = data.archive ?? []
 

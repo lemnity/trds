@@ -29,6 +29,7 @@ import {
   type TicketType,
   type Venue,
 } from './types'
+import { videoEmbedUrl } from '../content/embed'
 import { widgetUrlOf } from './widget'
 
 /**
@@ -110,6 +111,7 @@ export const showFromCms = (doc: CmsShow): Show | null => {
   const previewUrl = imageOf(doc.preview, doc.previewUrl)
   const coverFocus = doc.coverFocus || focusOf(doc.cover)
   const seoImage = mediaUrl(doc.seo?.image)
+  const teaserUrl = doc.teaserUrl ? videoEmbedUrl(doc.teaserUrl) : null
   return {
     slug: doc.slug,
     title: doc.title,
@@ -130,6 +132,7 @@ export const showFromCms = (doc: CmsShow): Show | null => {
     ...(coverUrl && { coverUrl }),
     ...(coverFocus && { coverFocus }),
     ...(previewUrl && { previewUrl }),
+    ...(teaserUrl && { teaserUrl }),
     ...((doc.seo?.title || doc.seo?.description || seoImage) && {
       seo: {
         ...(doc.seo?.title && { title: doc.seo.title }),
@@ -237,6 +240,8 @@ export type CmsShowsDocs = {
    * считает `@/modules/site-data` (`resolveServiceFee`: CMS → окружение → 0).
    */
   serviceFeeRub?: number | null
+  /** «Настройки сайта» → спектакли, снятые галочкой в админке «Репертуар» (id или документы). */
+  repertoireHidden?: (number | { id: number })[] | null
 }
 
 const performanceId = (t: CmsTicketType) =>
@@ -244,7 +249,15 @@ const performanceId = (t: CmsTicketType) =>
 
 /** Собирает ShowsData: показы — только опубликованных спектаклей на опубликованных площадках. */
 export const showsDataFromCms = (docs: CmsShowsDocs): ShowsData => {
-  const shows = docs.shows.map(showFromCms).filter((s): s is Show => s !== null)
+  const hidden = new Set(
+    (docs.repertoireHidden ?? []).map((h) => (typeof h === 'number' ? h : h.id)),
+  )
+  const shows = docs.shows
+    .map((doc) => {
+      const show = showFromCms(doc)
+      return show && hidden.has(doc.id) ? { ...show, hiddenFromRepertoire: true } : show
+    })
+    .filter((s): s is Show => s !== null)
   const venues = docs.venues.map(venueFromCms)
   const typesBy = new Map<number, CmsTicketType[]>()
   for (const t of [...docs.ticketTypes].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))) {

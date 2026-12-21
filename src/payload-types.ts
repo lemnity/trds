@@ -261,6 +261,10 @@ export interface Show {
         id?: string | null;
       }[]
     | null;
+  /**
+   * Ссылка на ролик VK Видео, Rutube или YouTube. На странице спектакля появится блок «Видео»; плеер загружается только по нажатию.
+   */
+  teaserUrl?: string | null;
   seo?: {
     title?: string | null;
     description?: string | null;
@@ -1029,6 +1033,7 @@ export interface ShowsSelect<T extends boolean = true> {
         imageUrl?: T;
         id?: T;
       };
+  teaserUrl?: T;
   seo?:
     | T
     | {
@@ -1469,6 +1474,10 @@ export interface SiteSetting {
      */
     serviceFeeRub?: number | null;
   };
+  /**
+   * Меняется галочками в разделе «Афиша» → «Репертуар».
+   */
+  repertoireHidden?: (number | Show)[] | null;
   seo?: {
     title?: string | null;
     description?: string | null;
@@ -1507,6 +1516,7 @@ export interface SiteSettingsSelect<T extends boolean = true> {
     | {
         serviceFeeRub?: T;
       };
+  repertoireHidden?: T;
   seo?:
     | T
     | {

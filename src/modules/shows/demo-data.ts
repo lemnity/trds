@@ -108,6 +108,8 @@ export const demoShowsData: ShowsData = {
   shows: [
     {
       slug: 'three-poets',
+      // Тизер со старого сайта (VK Видео).
+      teaserUrl: 'https://vkvideo.ru/video_ext.php?oid=21476450&id=456239551',
       eventType: 'promenade',
       title: 'Три поэта',
       genre: 'Аудиоспектакль-променад',
@@ -266,6 +268,8 @@ export const demoShowsData: ShowsData = {
     },
     {
       slug: 'normalflight',
+      // Тизер со старого сайта (VK Видео).
+      teaserUrl: 'https://vkvideo.ru/video_ext.php?oid=21476450&id=456239609',
       eventType: 'immersive',
       title: 'Полёт нормальный: история одной любви',
       genre: 'Иммерсивный музыкальный спектакль',
@@ -375,6 +379,8 @@ export const demoShowsData: ShowsData = {
     },
     {
       slug: 'facetoface',
+      // Тизер со старого сайта (VK Видео).
+      teaserUrl: 'https://vkvideo.ru/video_ext.php?oid=21476450&id=456239603',
       eventType: 'performance',
       // Пометка «Премьера» на сайте театра (14.10.2026).
       premiere: true,
@@ -520,6 +526,8 @@ export const demoShowsData: ShowsData = {
     },
     {
       slug: 'concertsp',
+      // Тизер со старого сайта (VK Видео).
+      teaserUrl: 'https://vkvideo.ru/video_ext.php?oid=21476450&id=456239587',
       eventType: 'concert',
       title: 'В бананово-лимонном Сингапуре',
       genre: 'Иммерсивное кабаре',
@@ -551,6 +559,8 @@ export const demoShowsData: ShowsData = {
     },
     {
       slug: 'taro',
+      // Тизер со старого сайта (VK Видео).
+      teaserUrl: 'https://vkvideo.ru/video_ext.php?oid=21476450&id=456239589',
       eventType: 'immersive',
       title: 'Таро',
       genre: 'Музыкальная мистерия',

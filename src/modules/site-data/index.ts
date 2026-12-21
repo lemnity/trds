@@ -221,6 +221,7 @@ export function payloadReaderFor(payload: Payload): CmsReader {
         ticketTypes: ticketTypes.docs,
         archive: archive.docs,
         serviceFeeRub: settings?.sales?.serviceFeeRub ?? null,
+        repertoireHidden: settings?.repertoireHidden ?? null,
       }
     },
     async contentDocs() {
