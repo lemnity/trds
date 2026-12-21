@@ -2,8 +2,10 @@ import Image from 'next/image'
 
 import { formatRub } from '@/lib/money'
 import { serviceFeeNote } from '@/modules/checkout'
+import { videoService } from '@/modules/content'
 import { type SalePerformance, type Show } from '@/modules/shows'
 
+import { CoverTeaser } from './CoverTeaser'
 import { minPrice } from './showHeaderParts'
 import styles from './ShowHeaderCompact.module.css'
 import { buttonVariants } from '@heroui/styles'
@@ -12,6 +14,8 @@ import { TicketIcon } from '../ui/TicketIcon'
 /** Обложка на всю ширину (название и крошки — в ShowHero над ней). */
 export function ShowCover({ show }: { show: Show }) {
   const photo = show.coverUrl ?? show.gallery[0]
+  // Тизер известного сервиса (VK Видео, Rutube, YouTube) — кнопкой поверх обложки.
+  const service = show.teaserUrl ? videoService(show.teaserUrl) : null
   return (
     <div className="container">
       <div className={styles.media} data-kind={photo ? 'photo' : 'poster'}>
@@ -36,6 +40,9 @@ export function ShowCover({ show }: { show: Show }) {
               className={styles.poster}
             />
           </>
+        )}
+        {show.teaserUrl && service && (
+          <CoverTeaser src={show.teaserUrl} service={service.name} title={show.title} />
         )}
       </div>
     </div>

@@ -10,7 +10,6 @@ import { ShowCard } from '@/components/board/ShowCard'
 import { ShowBooking } from '@/components/show/ShowBooking'
 import { Gallery, showGalleryItems } from '@/components/show/Gallery'
 import { ReviewsShowcase } from '@/components/home/ReviewsShowcase'
-import { VideoEmbed } from '@/components/news/VideoEmbed'
 import { ShowAbout } from '@/components/show/ShowAbout'
 import { ShowBuy, ShowCover } from '@/components/show/ShowHeaderCompact'
 import { ShowHero } from '@/components/show/ShowHero'
@@ -22,7 +21,6 @@ import {
   staticExportOnly,
   staticShowsData,
 } from '@/app/(frontend)/site-data'
-import { videoService } from '@/modules/content'
 import { getShowPage, listPublishedShows, listUpcoming } from '@/modules/shows'
 import {
   breadcrumbsJsonLd,
@@ -95,11 +93,6 @@ export default async function ShowPage({ params }: { params: Promise<Params> }) 
     ),
   ]
 
-  // Плеер известного сервиса (VK Видео, Rutube, YouTube) — грузится только по нажатию.
-  const teaserService = show.teaserUrl ? videoService(show.teaserUrl) : null
-  const teaser =
-    show.teaserUrl && teaserService ? { src: show.teaserUrl, service: teaserService.name } : null
-
   return (
     <>
       <JsonLd data={structured} />
@@ -116,23 +109,6 @@ export default async function ShowPage({ params }: { params: Promise<Params> }) 
           <ShowBooking performances={performances} />
         </Suspense>
       </section>
-
-      {teaser && (
-        <section id="video" className={`container ${styles.section}`} aria-labelledby="video-title">
-          <h2 id="video-title" className={styles.title}>
-            Видео
-          </h2>
-          <div className={styles.teaser}>
-            <VideoEmbed
-              src={teaser.src}
-              title={`Тизер спектакля «${show.title}»`}
-              service={teaser.service}
-              frameClassName={styles.teaserFrame}
-              consentClassName={styles.teaserConsent}
-            />
-          </div>
-        </section>
-      )}
 
       {show.gallery.length > 0 && (
         <section
