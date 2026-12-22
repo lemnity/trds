@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 
 import { SearchFilter, useListQuery } from '@payloadcms/ui'
@@ -13,18 +13,18 @@ import styles from './listSearch.module.css'
  * широком экране скрыто (custom.scss), подсказка («Поиск: Название») берётся у него же.
  * На телефоне остаётся поле Payload над списком.
  */
+const noSubscribe = () => () => {}
+const headerSlot = () => document.querySelector<HTMLElement>('.app-header__actions')
+const ownPlaceholder = () =>
+  document.querySelector<HTMLInputElement>(
+    '.template-default .collection-list .search-filter__input',
+  )?.placeholder || 'Поиск'
+
 export function ListSearch() {
   const { handleSearchChange, query } = useListQuery()
-  const [target, setTarget] = useState<HTMLElement | null>(null)
-  const [label, setLabel] = useState('Поиск')
-
-  useEffect(() => {
-    setTarget(document.querySelector<HTMLElement>('.app-header__actions'))
-    const own = document.querySelector<HTMLInputElement>(
-      '.template-default .collection-list .search-filter__input',
-    )
-    if (own?.placeholder) setLabel(own.placeholder)
-  }, [])
+  // Шапка и поле Payload уже в DOM при гидратации; на сервере портала нет.
+  const target = useSyncExternalStore(noSubscribe, headerSlot, () => null)
+  const label = useSyncExternalStore(noSubscribe, ownPlaceholder, () => 'Поиск')
 
   if (!target) return null
   return createPortal(
