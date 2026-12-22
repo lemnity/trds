@@ -207,6 +207,18 @@
 
 .thumb img {
   object-fit: cover;
+  transition: transform 600ms var(--ease-standard);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .thumb img {
+    transition: none;
+  }
+}
+
+/* Наведение: картинка чуть приближается внутри своей рамки, карточка на месте. */
+.row:hover .thumb img {
+  transform: scale(1.04);
 }
 
 @media (min-width: 60rem) {

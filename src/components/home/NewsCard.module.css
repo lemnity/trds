@@ -32,12 +32,25 @@
 
 .media {
   position: relative;
+  overflow: hidden;
   aspect-ratio: 16 / 10;
   background: var(--color-night);
 }
 
 .media img {
   object-fit: cover;
+  transition: transform 600ms var(--ease-standard);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .media img {
+    transition: none;
+  }
+}
+
+/* Наведение: картинка чуть приближается внутри своей рамки, карточка на месте. */
+.card:hover .media img {
+  transform: scale(1.04);
 }
 
 .body {
