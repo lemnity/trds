@@ -296,7 +296,7 @@ export function ShowBooking({ performances }: Props) {
     <>
       <div className={styles.sectionHead}>
         <div>
-          <h2 className={styles.title}>Когда пойдёте?</h2>
+          <h2 className={styles.title}>Выбрать дату</h2>
         </div>
         <p className={styles.hint}>
           {days.length > 1
