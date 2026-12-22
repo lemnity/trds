@@ -55,6 +55,16 @@ export const Performances: CollectionConfig = {
     group: 'Афиша',
     useAsTitle: 'title',
     defaultColumns: ['title', 'startsAt', 'venue', '_status'],
+    // По 20 строк; вместо страниц — «Загрузить ещё», сверху вкладки «Предстоящие / Прошедшие».
+    pagination: { defaultLimit: 20, limits: [20] },
+    components: {
+      beforeListTable: [
+        '/payload/components/performances/PerformancesListTabs#PerformancesListTabs',
+      ],
+      afterListTable: [
+        '/payload/components/performances/PerformancesLoadMore#PerformancesLoadMore',
+      ],
+    },
   },
   access: { ...contentAccess, delete: theatreAdmins },
   versions: { drafts: true, maxPerDoc: 30 },

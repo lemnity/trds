@@ -433,3 +433,8 @@ textarea::placeholder {
   background: var(--turdus-accent);
   color: #fff;
 }
+
+/* «Показы»: вместо страниц — «Загрузить ещё» под таблицей (PerformancesLoadMore). */
+.collection-list--performances .page-controls {
+  display: none;
+}
