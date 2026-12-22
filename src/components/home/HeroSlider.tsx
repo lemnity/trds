@@ -101,6 +101,8 @@ export function HeroSlider({ slides }: { slides: HeroSlide[] }) {
   const go = (next: number) => setIndex((next + visible.length) % visible.length)
   const { performance: p, imageUrl } = visible[current]!
   const date = formatPerformanceDate(p.startsAt)
+  // Статус из CMS («Скоро») важнее пометки премьеры.
+  const badge = p.show.heroBadge || (p.show.premiere ? 'Премьера' : null)
   const soldOut = p.availability?.level === 'none'
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -114,7 +116,7 @@ export function HeroSlider({ slides }: { slides: HeroSlide[] }) {
     <section
       className={styles.slider}
       aria-roledescription="карусель"
-      aria-label="Ближайшие показы и премьеры"
+      aria-label="Главное в афише"
       onKeyDown={onKeyDown}
       onTouchStart={(e) => setTouchX(e.touches[0]?.clientX ?? null)}
       onTouchEnd={(e) => {
@@ -135,7 +137,7 @@ export function HeroSlider({ slides }: { slides: HeroSlide[] }) {
             <span className={styles.part}>{date.longDate}</span>
             <span className={styles.part}>{date.weekday}</span>
             <span className={styles.part}>{date.time}</span>
-            {p.show.premiere && <PremiereBadge />}
+            {badge && <PremiereBadge label={badge} />}
           </p>
           <h2 className={styles.title} data-len={titleLen(p.show.title)}>
             {p.show.title}

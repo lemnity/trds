@@ -360,13 +360,13 @@ const withMore: ShowsData = {
 }
 
 describe('heroSlides', () => {
-  it('takes the next performance of each show plus premieres, without duplicates', () => {
-    const slides = heroSlides(data, now, 4)
+  it('takes the next performance of each premiere, without duplicates', () => {
+    const slides = heroSlides(data, now)
     expect(slides.map((p) => p.id)).toEqual(['a-1'])
   })
 
-  it('adds premieres beyond the nearest limit, premieres first, then by date', () => {
-    expect(heroSlides(withMore, now, 1).map((p) => p.id)).toEqual(['a-1', 'c-1', 'b-1'])
+  it('only premieres: other shows are in «Ближайшие спектакли» below the slider', () => {
+    expect(heroSlides(withMore, now).map((p) => p.id)).toEqual(['a-1', 'c-1'])
   })
 
   it('puts the most recently announced premiere first, even if it plays later', () => {
@@ -374,7 +374,30 @@ describe('heroSlides', () => {
       ...withMore,
       shows: withMore.shows.map((s) => (s.slug === 'c' ? { ...s, announcedAt: '2026-10-14' } : s)),
     }
-    expect(heroSlides(announced, now, 1).map((p) => p.id)).toEqual(['c-1', 'a-1', 'b-1'])
+    expect(heroSlides(announced, now).map((p) => p.id)).toEqual(['c-1', 'a-1'])
+  })
+})
+
+describe('heroSlides — «Показывать на слайде» и статус', () => {
+  const flagged: ShowsData = {
+    ...withMore,
+    shows: withMore.shows.map((s) =>
+      s.slug === 'b' ? { ...s, heroSlide: true, heroBadge: 'Скоро' } : s,
+    ),
+  }
+
+  it('adds shows marked «Показывать на слайде» after the premieres', () => {
+    const slides = heroSlides(flagged, now)
+    expect(slides.map((p) => p.id)).toEqual(['a-1', 'c-1', 'b-1'])
+    expect(slides[2]!.show).toMatchObject({ heroSlide: true, heroBadge: 'Скоро' })
+  })
+
+  it('without premieres the slider is not empty when a show is marked', () => {
+    const noPremieres: ShowsData = {
+      ...flagged,
+      shows: flagged.shows.map((s) => ({ ...s, premiere: false })),
+    }
+    expect(heroSlides(noPremieres, now).map((p) => p.id)).toEqual(['b-1'])
   })
 })
 

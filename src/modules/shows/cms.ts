@@ -135,6 +135,8 @@ export const showFromCms = (doc: CmsShow): Show | null => {
     credits: creditsOf(doc.credits, doc.cast),
     eventType: doc.eventType,
     ...(doc.premiere && { premiere: true }),
+    ...(doc.heroSlide && { heroSlide: true }),
+    ...(doc.heroBadge?.trim() && { heroBadge: doc.heroBadge.trim() }),
     announcedAt: dateOnly(doc.announcedAt) ?? dateOnly(doc.createdAt),
     ...(doc.pushkinCard && { pushkinCard: true }),
     ...(doc.studentOffer && { studentOffer: true }),

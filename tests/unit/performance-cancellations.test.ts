@@ -332,7 +332,9 @@ describe('cancelled performance is off sale and marked on the site', () => {
       PERF,
       'besy-1124-1900',
     ])
-    expect(heroSlides(data, NOW, 5).map((p) => p.id)).toEqual(['besy-1124-1900'])
+    // В слайдере только премьеры: помечаем спектакль премьерой — отменённый показ всё равно не берётся.
+    const premiere = { ...data, shows: data.shows.map((s) => ({ ...s, premiere: true })) }
+    expect(heroSlides(premiere, NOW).map((p) => p.id)).toEqual(['besy-1124-1900'])
   })
 
   it('the account sees the cancellation of the ticket performance', () => {

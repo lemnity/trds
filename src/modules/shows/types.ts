@@ -63,6 +63,10 @@ export type Show = {
   eventType: EventType
   /** Премьера — по пометке театра. */
   premiere?: boolean
+  /** «Показывать на слайде»: в слайдере главной вместе с премьерами. */
+  heroSlide?: boolean
+  /** Статус на слайде («Скоро», «Последний показ»); пусто — «Премьера» у премьеры. */
+  heroBadge?: string
   /**
    * Дата анонса (YYYY-MM-DD) — чем новее, тем раньше спектакль в слайдере главной.
    * В CMS — дата создания записи.
@@ -175,6 +179,8 @@ export type PerformanceView = {
   startsAt: string
   show: Pick<Show, 'slug' | 'title' | 'ageLimit' | 'genre' | 'eventType' | 'announcedAt'> & {
     premiere: boolean
+    heroSlide?: boolean
+    heroBadge?: string
     pushkinCard: boolean
     studentOffer: boolean
     /** Превью: фото спектакля, если есть, иначе превью карточки, иначе афиша. */

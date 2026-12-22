@@ -178,6 +178,14 @@ export interface Show {
   premiere?: boolean | null;
   pushkinCard?: boolean | null;
   studentOffer?: boolean | null;
+  /**
+   * Слайдер на главной — премьеры и спектакли с этой галочкой, с ближайшим показом. Без будущих показов спектакль на слайд не попадёт.
+   */
+  heroSlide?: boolean | null;
+  /**
+   * Метка на слайде, например «Скоро» или «Последний показ». Пусто — у премьеры «Премьера», у остальных без метки.
+   */
+  heroBadge?: string | null;
   lead: string;
   /**
    * Новее — раньше в слайдере главной. Пусто — дата создания записи.
@@ -999,6 +1007,8 @@ export interface ShowsSelect<T extends boolean = true> {
   premiere?: T;
   pushkinCard?: T;
   studentOffer?: T;
+  heroSlide?: T;
+  heroBadge?: T;
   lead?: T;
   announcedAt?: T;
   description?: T;

@@ -22,6 +22,7 @@ import * as migration_20261219_213620_legal_block_b from './20261219_213620_lega
 import * as migration_20261219_220504_certificate_refund_extension from './20261219_220504_certificate_refund_extension'
 import * as migration_20261220_070953_exchange_and_certificate_refund from './20261220_070953_exchange_and_certificate_refund'
 import * as migration_20261221_184131_teaser_and_repertoire from './20261221_184131_teaser_and_repertoire'
+import * as migration_20261222_093806_hero_slide from './20261222_093806_hero_slide'
 
 export const migrations = [
   {
@@ -143,5 +144,10 @@ export const migrations = [
     up: migration_20261221_184131_teaser_and_repertoire.up,
     down: migration_20261221_184131_teaser_and_repertoire.down,
     name: '20261221_184131_teaser_and_repertoire',
+  },
+  {
+    up: migration_20261222_093806_hero_slide.up,
+    down: migration_20261222_093806_hero_slide.down,
+    name: '20261222_093806_hero_slide',
   },
 ]
