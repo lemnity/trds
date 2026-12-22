@@ -311,21 +311,15 @@ export const filterPerformances = (
 }
 
 /**
- * Слайды главного экрана: ближайший показ каждого спектакля (первые `limit`) плюс все
- * премьеры, без повторов. Сначала премьеры — самая новая по `announcedAt` первой (без даты
- * анонса — после датированных), при равенстве по дате показа; затем остальные по дате.
+ * Слайды главного экрана: ближайший показ каждого спектакля с отметкой «Премьера» — остальные
+ * спектакли и так в «Ближайших спектаклях» под слайдером. Самая новая премьера по `announcedAt`
+ * первой (без даты анонса — после датированных), при равенстве — по дате показа.
  */
-export const heroSlides = (data: ShowsData, now: Date, limit: number): PerformanceView[] => {
+export const heroSlides = (data: ShowsData, now: Date): PerformanceView[] => {
   const seen = new Set<string>()
-  const nextPerShow = listUpcoming(data, now).filter(
-    (p) => !seen.has(p.show.slug) && seen.add(p.show.slug),
-  )
-  const nearest = nextPerShow.slice(0, limit)
-  const premieres = nextPerShow
-    .filter((p) => p.show.premiere)
+  return listUpcoming(data, now)
+    .filter((p) => p.show.premiere && !seen.has(p.show.slug) && seen.add(p.show.slug))
     .sort(
       (a, b) => (b.show.announcedAt ?? '').localeCompare(a.show.announcedAt ?? '') || byStart(a, b),
     )
-  const rest = nearest.filter((p) => !p.show.premiere).sort(byStart)
-  return [...premieres, ...rest]
 }

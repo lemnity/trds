@@ -16,7 +16,6 @@ import { ButtonLink } from '@/components/ui/ButtonLink'
 
 export const metadata: Metadata = { alternates: { canonical: '/' } }
 
-const HERO_NEAREST = 4
 /** На главной — последние новости, остальные в архиве /news. */
 const HOME_NEWS = 4
 
@@ -29,7 +28,7 @@ export default async function HomePage() {
   const posters = new Map(data.shows.map((s) => [s.slug, s.previewUrl ?? s.posterUrl]))
   // Слайд — превью спектакля (368×250, если театр его передал), иначе обложка.
   const covers = new Map(data.shows.map((s) => [s.slug, s.previewUrl ?? s.posterUrl]))
-  const slides = heroSlides(data, new Date(), HERO_NEAREST).map((performance) => ({
+  const slides = heroSlides(data, new Date()).map((performance) => ({
     performance,
     imageUrl: covers.get(performance.show.slug)!,
   }))

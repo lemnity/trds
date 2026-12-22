@@ -114,7 +114,7 @@ export function HeroSlider({ slides }: { slides: HeroSlide[] }) {
     <section
       className={styles.slider}
       aria-roledescription="карусель"
-      aria-label="Ближайшие показы и премьеры"
+      aria-label="Премьеры"
       onKeyDown={onKeyDown}
       onTouchStart={(e) => setTouchX(e.touches[0]?.clientX ?? null)}
       onTouchEnd={(e) => {
