@@ -15,7 +15,7 @@ import styles from './WidgetDialog.module.css'
 export function WidgetDialog({ url, title }: { url: string; title: string }) {
   return (
     <DialogTrigger>
-      <Button className={buttonVariants({ fullWidth: true })}>
+      <Button className={buttonVariants({ fullWidth: true, size: 'lg', className: styles.buy })}>
         <TicketIcon /> Купить билет
       </Button>
       <ModalOverlay isDismissable className={styles.overlay}>
