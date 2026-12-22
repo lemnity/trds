@@ -5,6 +5,7 @@ import { TabNav as TabNav_297a57cac53ca32fb496c03a56dada51 } from '../../../payl
 import { FieldRowLabel as FieldRowLabel_a8d6907fcd02b09b8f7289e26196c316 } from '../../../payload/components/FieldRowLabel'
 import { CoverFocusField as CoverFocusField_94f6aa1e0ce60700f9bb5a88ef374df0 } from '../../../payload/components/shows/CoverFocusField'
 import { GalleryField as GalleryField_f6c639cc49e0699d456c73197d0e4669 } from '../../../payload/components/gallery/GalleryField'
+import { ListSearch as ListSearch_b907d87bf7df740c03137fb56af5dd03 } from '../../../payload/components/list/ListSearch'
 import { ListBulkBar as ListBulkBar_0d6fa62a811a45f6b54fde45279d18ce } from '../../../payload/components/list/ListBulkBar'
 import { PerformanceTitleCell as PerformanceTitleCell_87e364e563621c0453c0ba0c70fa3bdd } from '../../../payload/components/performances/PerformanceTitleCell'
 import { ReadinessPanel as ReadinessPanel_80e17dd25847a148ce1ad6569cb7ded0 } from '../../../payload/components/performances/ReadinessPanel'
@@ -62,6 +63,7 @@ export const importMap = {
   "/payload/components/FieldRowLabel#FieldRowLabel": FieldRowLabel_a8d6907fcd02b09b8f7289e26196c316,
   "/payload/components/shows/CoverFocusField#CoverFocusField": CoverFocusField_94f6aa1e0ce60700f9bb5a88ef374df0,
   "/payload/components/gallery/GalleryField#GalleryField": GalleryField_f6c639cc49e0699d456c73197d0e4669,
+  "/payload/components/list/ListSearch#ListSearch": ListSearch_b907d87bf7df740c03137fb56af5dd03,
   "/payload/components/list/ListBulkBar#ListBulkBar": ListBulkBar_0d6fa62a811a45f6b54fde45279d18ce,
   "/payload/components/performances/PerformanceTitleCell#PerformanceTitleCell": PerformanceTitleCell_87e364e563621c0453c0ba0c70fa3bdd,
   "/payload/components/performances/ReadinessPanel#ReadinessPanel": ReadinessPanel_80e17dd25847a148ce1ad6569cb7ded0,

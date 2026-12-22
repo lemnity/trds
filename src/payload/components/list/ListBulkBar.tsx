@@ -17,11 +17,13 @@ export function ListBulkBar() {
   const { permissions } = useAuth()
   const collection = getEntityConfig({ collectionSlug })
   if (!collection || !('slug' in collection)) return null
+  // У «Показов» панель в ряду с вкладками; в остальных разделах — в строке заголовка, справа.
+  const bar = collection.slug === 'performances' ? styles.bar : `${styles.bar} ${styles.inHeader}`
 
   if (count > 0) {
     const plural = collection.labels?.plural
     return (
-      <div className={styles.bar}>
+      <div className={bar}>
         <ListSelection
           collectionConfig={collection}
           label={typeof plural === 'string' ? plural : collection.slug}
@@ -44,7 +46,7 @@ export function ListBulkBar() {
 
   // Разметка как у ListSelection Payload — чтобы неактивная панель выглядела точно так же.
   return (
-    <div className={`${styles.bar} ${styles.idle}`}>
+    <div className={`${bar} ${styles.idle}`}>
       <div className="list-selection">
         <span>Отметьте строки</span>
         <div className="list-selection__actions">

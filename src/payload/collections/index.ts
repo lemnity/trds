@@ -17,6 +17,7 @@ import { Venues } from './Venues'
 import type { CollectionConfig, Field } from 'payload'
 
 const BULK_BAR = '/payload/components/list/ListBulkBar#ListBulkBar'
+const LIST_SEARCH = '/payload/components/list/ListSearch#ListSearch'
 const BOOL_CELL = '/payload/components/list/BoolCell#BoolCell'
 
 /**
@@ -52,16 +53,18 @@ const withBoolCells = (fields: Field[]): Field[] =>
 const withListDefaults = (c: CollectionConfig): CollectionConfig => ({
   ...c,
   fields: withBoolCells(c.fields),
-  admin:
-    c === Performances
-      ? c.admin
-      : {
-          ...c.admin,
-          components: {
-            ...c.admin?.components,
-            beforeListTable: [...(c.admin?.components?.beforeListTable ?? []), BULK_BAR],
-          },
-        },
+  admin: {
+    ...c.admin,
+    components: {
+      ...c.admin?.components,
+      // Поиск — в верхней строке (ListSearch); у «Показов» действия в ряду с вкладками.
+      beforeListTable: [
+        LIST_SEARCH,
+        ...(c.admin?.components?.beforeListTable ?? []),
+        ...(c === Performances ? [] : [BULK_BAR]),
+      ],
+    },
+  },
 })
 
 /** Порядок — порядок в меню админки внутри групп. */

@@ -1341,3 +1341,96 @@ html[data-theme='dark'] .table td a {
     width: 40px;
   }
 }
+
+// Списки на широком экране — одна строка: «Спектакли  Создать … Колонки Фильтры | действия».
+// Поиск — в верхней строке напротив аватарки (ListSearch). Открытые панели колонок и фильтров,
+// вкладки и таблица — ниже, во всю ширину.
+// Списки в окнах выбора (drawer) не трогаем — они вне .template-default.
+@media (min-width: 1024px) {
+  .template-default .collection-list__wrap {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    // Без вертикального зазора: закрытые панели колонок и фильтров — пустые строки нулевой высоты.
+    gap: 0 16px;
+
+    > * {
+      flex: 1 0 100%;
+      order: 2;
+    }
+
+    > .list-header {
+      flex: 0 0 auto;
+      order: 1;
+      margin-bottom: 0;
+    }
+
+    > .collection-list__tables {
+      margin-top: 20px;
+    }
+
+    > .list-controls {
+      display: contents;
+
+      > * {
+        flex: 1 0 100%;
+        order: 2;
+      }
+
+      > .search-bar {
+        flex: 0 0 auto;
+        order: 1;
+        margin: 0 0 0 auto;
+      }
+    }
+  }
+}
+
+// Поиск переехал в верхнюю строку (ListSearch): в блоке над списком остаются только «Колонки» и
+// «Фильтры», без рамки. На телефоне — как было, поле Payload на месте.
+@media (min-width: 769px) {
+  .template-default .collection-list .search-bar {
+    display: flex;
+    width: auto;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+
+    > svg,
+    > .search-filter {
+      display: none;
+    }
+
+    .search-bar__actions {
+      padding: 0;
+      gap: 6px;
+    }
+  }
+
+  // На страницах списков верхняя строка с поиском остаётся на месте при прокрутке.
+  .template-default:has(.collection-list) .app-header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: var(--theme-bg);
+  }
+
+  // Крошки — по содержимому, поиск забирает остальное место до аватарки.
+  .app-header__step-nav-wrapper {
+    flex: 0 1 auto;
+    width: auto;
+  }
+
+  .app-header__actions-wrapper {
+    flex: 1;
+    justify-content: flex-end;
+    min-width: 0;
+    margin-left: var(--base);
+  }
+
+  .app-header__actions {
+    flex: 1;
+    max-width: 640px;
+  }
+}
