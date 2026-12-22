@@ -74,14 +74,12 @@
   background: var(--color-surface);
   text-align: left;
   cursor: pointer;
-  transition:
-    border-color var(--motion-fast) var(--ease-standard),
-    box-shadow var(--motion-fast) var(--ease-standard);
+  transition: border-color var(--motion-fast) var(--ease-standard);
 }
 
+/* Наведение — только рамка темнеет, без тени. */
 .day:hover {
-  border-color: var(--color-control-border);
-  box-shadow: var(--shadow-card);
+  border-color: var(--color-ink);
 }
 
 .day[aria-pressed='true'] {

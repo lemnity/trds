@@ -143,6 +143,7 @@
 :root[data-low-vision='1'] {
   --color-background: #ffffff;
   --color-surface: #ffffff;
+  --color-surface-hover: #ffffff;
   --color-ink: #000000;
   --color-muted: #000000;
   --color-hairline: #000000;
