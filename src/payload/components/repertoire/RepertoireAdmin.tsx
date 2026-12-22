@@ -78,7 +78,7 @@ export function RepertoireAdmin({ apiUrl }: { apiUrl: string }) {
         </EmptyState>
       )}
       {items && items.length > 0 && (
-        <section className={ui.card} aria-labelledby="rep-title">
+        <section className={`${ui.card} ${s.plain}`} aria-labelledby="rep-title">
           <div className={ui.cardHead}>
             <div>
               <h2 id="rep-title" className={ui.cardTitle}>

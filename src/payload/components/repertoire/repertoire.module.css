@@ -1,5 +1,11 @@
 /* Список «Репертуар»: строка — галочка, название, статус, ссылка. Вся строка кликабельна через label.
-   Рамка — у карточки вокруг, у самого списка только разделители строк. */
+   Без рамок вокруг: только разделители строк. */
+.plain {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
 .list {
   margin: 0;
   padding: 0;
@@ -16,8 +22,12 @@
   transition: background-color 140ms ease;
 }
 
-.item + .item {
+.item {
   border-top: 1px solid var(--theme-elevation-150);
+}
+
+.item:last-child {
+  border-bottom: 1px solid var(--theme-elevation-150);
 }
 
 .item:hover {
