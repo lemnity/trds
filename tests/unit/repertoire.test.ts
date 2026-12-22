@@ -167,6 +167,21 @@ describe('сайт: репертуар и тизер из CMS', () => {
     expect(by('bad')?.teaser).toBeUndefined()
   })
 
+  it('«Показывать на слайде» и статус из CMS; пустой статус не берётся', () => {
+    const data = showsDataFromCms(
+      docs({
+        shows: [
+          show(1, 'guests', { heroSlide: true, heroBadge: '  Скоро ' }),
+          show(2, 'taro', { heroSlide: false, heroBadge: '   ' }),
+        ],
+      } as never),
+    )
+    const by = (slug: string) => data.shows.find((s) => s.slug === slug)
+    expect(by('guests')).toMatchObject({ heroSlide: true, heroBadge: 'Скоро' })
+    expect(by('taro')?.heroSlide).toBeUndefined()
+    expect(by('taro')?.heroBadge).toBeUndefined()
+  })
+
   it('видео файлом важнее ссылки; не видео из «Медиа» не берётся', () => {
     const file = (mimeType: string) => ({ id: 9, url: '/api/media/file/t.mp4', mimeType })
     expect(

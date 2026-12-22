@@ -378,6 +378,29 @@ describe('heroSlides', () => {
   })
 })
 
+describe('heroSlides — «Показывать на слайде» и статус', () => {
+  const flagged: ShowsData = {
+    ...withMore,
+    shows: withMore.shows.map((s) =>
+      s.slug === 'b' ? { ...s, heroSlide: true, heroBadge: 'Скоро' } : s,
+    ),
+  }
+
+  it('adds shows marked «Показывать на слайде» after the premieres', () => {
+    const slides = heroSlides(flagged, now)
+    expect(slides.map((p) => p.id)).toEqual(['a-1', 'c-1', 'b-1'])
+    expect(slides[2]!.show).toMatchObject({ heroSlide: true, heroBadge: 'Скоро' })
+  })
+
+  it('without premieres the slider is not empty when a show is marked', () => {
+    const noPremieres: ShowsData = {
+      ...flagged,
+      shows: flagged.shows.map((s) => ({ ...s, premiere: false })),
+    }
+    expect(heroSlides(noPremieres, now).map((p) => p.id)).toEqual(['b-1'])
+  })
+})
+
 describe('getShowPage', () => {
   it('returns a published show with its upcoming performances', () => {
     const page = getShowPage(data, 'a', now)

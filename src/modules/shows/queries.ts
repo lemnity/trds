@@ -91,6 +91,8 @@ const toView = (data: ShowsData, p: Performance, now: Date): PerformanceView | n
       eventType: show.eventType,
       announcedAt: show.announcedAt,
       premiere: show.premiere === true,
+      ...(show.heroSlide && { heroSlide: true }),
+      ...(show.heroBadge && { heroBadge: show.heroBadge }),
       pushkinCard: show.pushkinCard === true,
       studentOffer: show.studentOffer === true,
       imageUrl: show.gallery[0] ?? show.previewUrl ?? show.posterUrl,
@@ -311,15 +313,20 @@ export const filterPerformances = (
 }
 
 /**
- * Слайды главного экрана: ближайший показ каждого спектакля с отметкой «Премьера» — остальные
- * спектакли и так в «Ближайших спектаклях» под слайдером. Самая новая премьера по `announcedAt`
- * первой (без даты анонса — после датированных), при равенстве — по дате показа.
+ * Слайды главного экрана: ближайший показ каждой премьеры и каждого спектакля с галочкой
+ * «Показывать на слайде» — остальные и так в «Ближайших спектаклях» под слайдером. Сначала
+ * премьеры — самая новая по `announcedAt` первой (без даты анонса — после датированных), при
+ * равенстве по дате показа; затем отмеченные галочкой — по дате показа.
  */
 export const heroSlides = (data: ShowsData, now: Date): PerformanceView[] => {
   const seen = new Set<string>()
-  return listUpcoming(data, now)
-    .filter((p) => p.show.premiere && !seen.has(p.show.slug) && seen.add(p.show.slug))
+  const next = listUpcoming(data, now).filter(
+    (p) => (p.show.premiere || p.show.heroSlide) && !seen.has(p.show.slug) && seen.add(p.show.slug),
+  )
+  const premieres = next
+    .filter((p) => p.show.premiere)
     .sort(
       (a, b) => (b.show.announcedAt ?? '').localeCompare(a.show.announcedAt ?? '') || byStart(a, b),
     )
+  return [...premieres, ...next.filter((p) => !p.show.premiere).sort(byStart)]
 }

@@ -104,6 +104,30 @@ export const Shows: CollectionConfig = {
                 { name: 'studentOffer', type: 'checkbox', label: 'Студенческие условия' },
               ],
             },
+            {
+              type: 'row',
+              fields: [
+                {
+                  name: 'heroSlide',
+                  type: 'checkbox',
+                  label: 'Показывать на слайде',
+                  admin: {
+                    description:
+                      'Слайдер на главной — премьеры и спектакли с этой галочкой, с ближайшим показом. Без будущих показов спектакль на слайд не попадёт.',
+                  },
+                },
+                {
+                  name: 'heroBadge',
+                  type: 'text',
+                  label: 'Статус на слайде',
+                  maxLength: 24,
+                  admin: {
+                    description:
+                      'Метка на слайде, например «Скоро» или «Последний показ». Пусто — у премьеры «Премьера», у остальных без метки.',
+                  },
+                },
+              ],
+            },
             { name: 'lead', type: 'textarea', label: 'Анонс (1–2 предложения)', required: true },
             {
               name: 'announcedAt',
