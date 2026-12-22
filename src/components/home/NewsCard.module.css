@@ -16,13 +16,13 @@
   flex-direction: column;
   height: 100%;
   overflow: hidden;
-  transition: transform var(--motion-base) var(--ease-standard);
   padding: 0;
   gap: 0;
 }
 
-.card:hover {
-  transform: translateY(-3px);
+/* Наведение — без подъёма и тени: название становится фирменным синим. */
+.card:hover .title a {
+  color: var(--color-brand);
 }
 
 .card:focus-within {
@@ -60,6 +60,7 @@
 
 .title a {
   text-decoration: none;
+  transition: color var(--motion-base) var(--ease-standard);
 }
 
 .title a:focus-visible {
