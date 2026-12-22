@@ -1,8 +1,16 @@
-.tabs {
+.row {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem 1rem;
   margin-bottom: 1rem;
+}
+
+.tabs {
+  display: flex;
+  flex-shrink: 0;
+  gap: 0.5rem;
 }
 
 .more {
@@ -16,4 +24,10 @@
 .count {
   margin: 0;
   color: var(--theme-elevation-500);
+}
+
+@media (min-width: 1200px) {
+  .row {
+    flex-wrap: nowrap;
+  }
 }

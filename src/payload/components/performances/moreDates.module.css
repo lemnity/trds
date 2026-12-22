@@ -110,8 +110,8 @@
 }
 
 .create {
-  border: 1px solid var(--turdus-accent, #2d55d6);
-  background: var(--turdus-accent, #2d55d6);
+  border: 1px solid var(--turdus-accent, #15171c);
+  background: var(--turdus-accent, #15171c);
   color: #fff;
 }
 

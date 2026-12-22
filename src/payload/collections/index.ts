@@ -14,6 +14,28 @@ import { Shows } from './Shows'
 import { TicketTypes } from './TicketTypes'
 import { Venues } from './Venues'
 
+import type { CollectionConfig } from 'payload'
+
+const BULK_BAR = '/payload/components/list/ListBulkBar#ListBulkBar'
+
+/**
+ * Действия с отмеченными строками («Редактировать», «Удалить»…) — над таблицей списка, видны
+ * всегда. У «Показов» они в ряду с вкладками «Предстоящие / Прошедшие» (PerformancesListTabs).
+ */
+const withBulkBar = (c: CollectionConfig): CollectionConfig =>
+  c === Performances
+    ? c
+    : {
+        ...c,
+        admin: {
+          ...c.admin,
+          components: {
+            ...c.admin?.components,
+            beforeListTable: [...(c.admin?.components?.beforeListTable ?? []), BULK_BAR],
+          },
+        },
+      }
+
 /** Порядок — порядок в меню админки внутри групп. */
 export const collections = [
   Shows,
@@ -32,4 +54,4 @@ export const collections = [
   AdminUsers,
   AdminMfa,
   AdminMfaRecoveryCodes,
-]
+].map(withBulkBar)

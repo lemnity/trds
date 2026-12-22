@@ -10,9 +10,9 @@
   --ui-muted: var(--theme-elevation-650);
   --ui-surface: var(--theme-elevation-0);
   --ui-surface-2: var(--theme-elevation-50);
-  --ui-radius: 10px;
-  --ui-radius-s: 6px;
-  --ui-accent: var(--turdus-accent, #2d55d6);
+  --ui-radius: var(--turdus-radius-m, 2px);
+  --ui-radius-s: var(--turdus-radius-s, 2px);
+  --ui-accent: var(--turdus-accent, #15171c);
   --ui-accent-hover: var(--turdus-accent-hover, #1f3a8a);
   --ui-accent-soft: var(--turdus-accent-soft, #e8eefc);
   --ui-ease: 140ms ease;
