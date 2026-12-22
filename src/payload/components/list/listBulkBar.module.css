@@ -1,63 +1,21 @@
-/* Ряд действий: справа от вкладок «Предстоящие / Прошедшие» (у «Показов») или над таблицей. */
+/* Ряд действий: справа от вкладок «Предстоящие / Прошедшие» (у «Показов») или над таблицей.
+   Кнопки и облачка — общие с панелью Payload, в custom.scss (.list-selection). */
 .bar {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px;
   margin-left: auto;
 }
 
-/* В одном ряду с вкладками на широком экране — не переносим кнопки по одной. */
-@media (min-width: 1200px) {
-  .bar {
-    flex-wrap: nowrap;
-  }
-}
-
-.hint {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--turdus-control-h-s, 34px);
-  padding: 0 10px;
-  border-radius: 999px;
+/* Пока ничего не отмечено — подсказка серая, не синяя, как «N выбрано». */
+.idle > :global(.list-selection) > span:first-child {
   background: var(--turdus-surface-muted, var(--theme-elevation-50));
   color: var(--theme-elevation-500);
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-/* Неактивные кнопки — тот же вид, что у активных, но бледнее: видно, что они есть и что будет можно. */
-.button {
-  min-height: var(--turdus-control-h-s, 34px);
-  padding: 0 12px;
-  border: 1px solid var(--turdus-accent);
-  border-radius: var(--turdus-radius-m, 2px);
-  background: transparent;
-  color: var(--turdus-accent);
-  font: inherit;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.idle .button:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-.danger {
-  border-color: var(--turdus-danger, #b42d24);
-  color: var(--turdus-danger, #b42d24);
 }
 
 @media (max-width: 768px) {
   .bar {
     justify-content: flex-start;
     margin-left: 0;
-  }
-
-  .button,
-  .hint {
-    min-height: 40px;
   }
 }

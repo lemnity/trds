@@ -1,10 +1,12 @@
 import { ShowPerformancesLink as ShowPerformancesLink_d2fc0169e1b195ab87dd8584910be7b8 } from '../../../payload/components/shows/ShowPerformancesLink'
+import { BoolCell as BoolCell_c29b0573f69e304f0f8724067ceade0b } from '../../../payload/components/list/BoolCell'
 import { RuDateField as RuDateField_ff14a5e75de0607f6609a466c1bdbfc9 } from '../../../payload/components/RuDateField'
 import { TabNav as TabNav_297a57cac53ca32fb496c03a56dada51 } from '../../../payload/components/TabNav'
 import { FieldRowLabel as FieldRowLabel_a8d6907fcd02b09b8f7289e26196c316 } from '../../../payload/components/FieldRowLabel'
 import { CoverFocusField as CoverFocusField_94f6aa1e0ce60700f9bb5a88ef374df0 } from '../../../payload/components/shows/CoverFocusField'
 import { GalleryField as GalleryField_f6c639cc49e0699d456c73197d0e4669 } from '../../../payload/components/gallery/GalleryField'
 import { ListBulkBar as ListBulkBar_0d6fa62a811a45f6b54fde45279d18ce } from '../../../payload/components/list/ListBulkBar'
+import { PerformanceTitleCell as PerformanceTitleCell_87e364e563621c0453c0ba0c70fa3bdd } from '../../../payload/components/performances/PerformanceTitleCell'
 import { ReadinessPanel as ReadinessPanel_80e17dd25847a148ce1ad6569cb7ded0 } from '../../../payload/components/performances/ReadinessPanel'
 import { SeatPricingField as SeatPricingField_6c1dd99f130615d13f3dabbf75fedfe9 } from '../../../payload/components/seating/SeatPricingField'
 import { CategoriesHint as CategoriesHint_a623f829d08e8c367a0ca0d681b5c813 } from '../../../payload/components/tickets/CategoriesHint'
@@ -54,12 +56,14 @@ import { CollectionCards as CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1 } f
 /** @type import('payload').ImportMap */
 export const importMap = {
   "/payload/components/shows/ShowPerformancesLink#ShowPerformancesLink": ShowPerformancesLink_d2fc0169e1b195ab87dd8584910be7b8,
+  "/payload/components/list/BoolCell#BoolCell": BoolCell_c29b0573f69e304f0f8724067ceade0b,
   "/payload/components/RuDateField#RuDateField": RuDateField_ff14a5e75de0607f6609a466c1bdbfc9,
   "/payload/components/TabNav#TabNav": TabNav_297a57cac53ca32fb496c03a56dada51,
   "/payload/components/FieldRowLabel#FieldRowLabel": FieldRowLabel_a8d6907fcd02b09b8f7289e26196c316,
   "/payload/components/shows/CoverFocusField#CoverFocusField": CoverFocusField_94f6aa1e0ce60700f9bb5a88ef374df0,
   "/payload/components/gallery/GalleryField#GalleryField": GalleryField_f6c639cc49e0699d456c73197d0e4669,
   "/payload/components/list/ListBulkBar#ListBulkBar": ListBulkBar_0d6fa62a811a45f6b54fde45279d18ce,
+  "/payload/components/performances/PerformanceTitleCell#PerformanceTitleCell": PerformanceTitleCell_87e364e563621c0453c0ba0c70fa3bdd,
   "/payload/components/performances/ReadinessPanel#ReadinessPanel": ReadinessPanel_80e17dd25847a148ce1ad6569cb7ded0,
   "/payload/components/seating/SeatPricingField#SeatPricingField": SeatPricingField_6c1dd99f130615d13f3dabbf75fedfe9,
   "/payload/components/tickets/CategoriesHint#CategoriesHint": CategoriesHint_a623f829d08e8c367a0ca0d681b5c813,

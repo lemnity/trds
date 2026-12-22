@@ -6,8 +6,9 @@ import styles from './listBulkBar.module.css'
 
 /**
  * Действия с отмеченными строками — в ряду над таблицей и видны всегда: пока ничего не отмечено,
- * те же кнопки неактивны и подсказка «Отметьте строки»; отметили — работает панель Payload
- * (подтверждения, «Выбрать все», права на удаление — её же). Копия в шапке списка скрыта (custom.scss).
+ * те же кнопки-иконки неактивны и подсказка «Отметьте строки»; отметили — работает панель Payload
+ * (подтверждения, «Выбрать все», права на удаление — её же). Копия в шапке списка скрыта, вид кнопок
+ * и облачка с названием при наведении — в custom.scss (.list-selection).
  */
 export function ListBulkBar() {
   const { count } = useSelection()
@@ -41,19 +42,35 @@ export function ListBulkBar() {
     canUpdate && drafts && 'Отменить публикацию',
   ].filter((a): a is string => Boolean(a))
 
+  // Разметка как у ListSelection Payload — чтобы неактивная панель выглядела точно так же.
   return (
-    <div className={`${styles.bar} ${styles.idle}`} aria-label="Действия с отмеченными строками">
-      <span className={styles.hint}>Отметьте строки</span>
-      {actions.map((label) => (
-        <button key={label} type="button" className={styles.button} disabled>
-          {label}
-        </button>
-      ))}
-      {canDelete && (
-        <button type="button" className={`${styles.button} ${styles.danger}`} disabled>
-          Удалить
-        </button>
-      )}
+    <div className={`${styles.bar} ${styles.idle}`}>
+      <div className="list-selection">
+        <span>Отметьте строки</span>
+        <div className="list-selection__actions">
+          {actions.map((label) => (
+            <button
+              key={label}
+              type="button"
+              className="btn list-selection__button"
+              aria-label={label}
+              disabled
+            >
+              {label}
+            </button>
+          ))}
+          {canDelete && (
+            <button
+              type="button"
+              className="btn list-selection__button delete-documents__toggle"
+              aria-label="Удалить"
+              disabled
+            >
+              Удалить
+            </button>
+          )}
+        </div>
+      </div>
     </div>
   )
 }
