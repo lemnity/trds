@@ -138,12 +138,42 @@
   padding-top: 0.6rem;
 }
 
+.sessionCard {
+  margin-top: 1rem;
+  padding: 0;
+}
+
 .session {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 0;
-  margin: 1rem 0 0;
+  margin: 0;
   padding: 0;
+}
+
+/* Покупка — нижняя строка карточки показа: кнопка слева, пояснение справа (на телефоне — под ней). */
+.sessionAction {
+  display: grid;
+  gap: 1rem;
+  align-items: center;
+  padding: 1.25rem 1.5rem;
+  border-top: 1px solid var(--color-hairline);
+}
+
+.sessionAction .note,
+.actionText .note {
+  margin-top: 0;
+}
+
+.actionText {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+}
+
+.actionTitle {
+  font-weight: 600;
+  font-size: var(--step-1);
 }
 
 /* Зоны: подпись мелко капсом, значение крупно, пояснение серым; разделители. */
@@ -196,6 +226,25 @@
 @media (min-width: 60rem) {
   .session {
     grid-template-columns: 1fr 1.1fr 1.6fr 1fr;
+  }
+
+  /* Та же сетка, что у зон: кнопка под датой и временем, пояснение — под площадкой и «Билетами». */
+  .sessionAction {
+    grid-template-columns: 1fr 1.1fr 1.6fr 1fr;
+    gap: 0;
+    padding-inline: 0;
+  }
+
+  .sessionAction > .actionText {
+    grid-column: 3 / 5;
+    grid-row: 1;
+    padding-inline: 1.5rem;
+  }
+
+  .sessionAction > .actionButton {
+    grid-column: 1 / 3;
+    grid-row: 1;
+    padding-inline: 1.5rem;
   }
 
   .zone + .zone {

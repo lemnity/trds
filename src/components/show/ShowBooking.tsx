@@ -246,6 +246,52 @@ export function ShowBooking({ performances }: Props) {
     </div>
   )
 
+  // Покупка в карточке показа: виджет — одна кнопка, отменённый показ — объяснение.
+  const inlineAction = selected.cancelled ? (
+    // Обмена на другую дату театр пока не предлагает — если решит, кнопка появится здесь.
+    <div className={styles.actionText} role="status">
+      <p className={styles.actionTitle}>Показ отменён</p>
+      <p className={styles.note}>Причина: {selected.cancelled.reason}</p>
+      {selected.cancelled.note && <p className={styles.note}>{selected.cancelled.note}</p>}
+      <p className={styles.note}>
+        Если вы купили билеты на этот показ, театр вернёт 100 % их стоимости вместе с сервисным
+        сбором — делать ничего не нужно, письмо с суммой придёт на почту заказа. Потраченные бонусы
+        вернутся на бонусный счёт. Выберите другую дату выше.
+      </p>
+    </div>
+  ) : !selected.widgetUrl ? null : selected.availability?.level === 'none' ? (
+    // Билетная система виджета сообщила: свободных нет — окно продажи не открываем.
+    <div className={styles.actionText}>
+      <p className={styles.actionTitle}>Все билеты проданы</p>
+      <p className={styles.note}>Выберите другую дату выше.</p>
+    </div>
+  ) : selected.salesOpen ? (
+    <>
+      <div className={styles.actionButton}>
+        <WidgetDialog url={selected.widgetUrl} title={selected.show.title} />
+      </div>
+      <div className={styles.actionText}>
+        <p className={styles.note}>
+          Места и оплата — в окне продажи билетов. Без комиссии — в Telegram театра:{' '}
+          <a href={ticketsTelegram.href} target="_blank" rel="noopener noreferrer">
+            {ticketsTelegram.handle}
+          </a>
+          .
+        </p>
+      </div>
+    </>
+  ) : (
+    <>
+      <div className={styles.actionButton}>{telegramButton}</div>
+      <div className={styles.actionText}>
+        <p className={styles.actionTitle}>Продажа пока не открыта</p>
+        <p className={styles.note}>
+          Онлайн-продажа появится позже, а забронировать билет можно уже сейчас — в Telegram театра.
+        </p>
+      </div>
+    </>
+  )
+
   return (
     <>
       <div className={styles.sectionHead}>
@@ -297,133 +343,93 @@ export function ShowBooking({ performances }: Props) {
         })}
       </ul>
 
-      {/* Выбранный показ: зоны «Дата · Время · Площадка · Билеты», как факты в шапке. */}
-      <dl className={cardClass(styles.session)} aria-label="Выбранный показ">
-        <div className={styles.zone}>
-          <dt className={styles.zoneLabel}>Дата</dt>
-          <dd>
-            <span className={styles.zoneValue}>{date.longDate}</span>
-            <span className={styles.zoneNote}>
-              {new Intl.DateTimeFormat('ru-RU', {
-                weekday: 'long',
-                timeZone: 'Asia/Yekaterinburg',
-              }).format(new Date(selected.startsAt))}
-            </span>
-          </dd>
-        </div>
-        <div className={styles.zone}>
-          <dt className={styles.zoneLabel}>Время начала</dt>
-          {/* Кнопки — на случай нескольких сеансов в день. */}
-          <dd className={styles.sessionTimes} role="group" aria-label="Время начала">
-            {(selectedDay?.items ?? [selected]).map((p) => (
-              <ToggleButton
-                key={p.id}
-                className={styles.timeButton}
-                isSelected={p.id === selected.id}
-                onChange={(on) => on && select(p)}
-              >
-                {formatPerformanceDate(p.startsAt).time}
-              </ToggleButton>
-            ))}
-          </dd>
-        </div>
-        <div className={styles.zone}>
-          <dt className={styles.zoneLabel}>Площадка</dt>
-          <dd>
-            <span className={styles.zoneValue}>{selected.venue.title}</span>
-            <span className={styles.zoneNote}>
-              <VenueTag kind={selected.venue.kind} /> {selected.venue.address}
-            </span>
-          </dd>
-        </div>
-        <div className={styles.zone}>
-          <dt className={styles.zoneLabel}>Билеты</dt>
-          <dd>
-            <AvailabilityIndicator
-              availability={selected.availability}
-              salesOpen={selected.salesOpen}
-              cancelled={selected.cancelled !== null}
-            />
-          </dd>
-        </div>
-      </dl>
-
-      <div className={`${styles.sectionHead} ${styles.second}`}>
-        <div>
-          <h2 className={styles.title}>
-            {selected.cancelled || selected.widgetUrl
-              ? 'Билеты'
-              : seating
-                ? seatPricesSet
-                  ? 'Выберите места'
-                  : 'Схема зала'
-                : 'Сколько билетов?'}
-          </h2>
-        </div>
-        <p className={styles.hint}>
-          {selected.cancelled
-            ? 'Показ отменён театром'
-            : selected.widgetUrl
-              ? selected.availability?.level === 'none'
-                ? 'Все билеты проданы'
-                : 'Места и оплата — в окне продажи билетов'
-              : selected.zonePlan
-                ? `${selected.zonePlan.title} · выберите зону`
-                : !seating
-                  ? 'Места по категориям, без схемы зала'
-                  : seatPricesSet
-                    ? `${seating.plan.title} · нажмите на место на схеме`
-                    : seating.plan.title}
-        </p>
+      {/* Выбранный показ: зоны «Дата · Время · Площадка · Билеты», как факты в шапке; у показа
+          с продажей через виджет (и у отменённого) здесь же, нижней строкой, — покупка. */}
+      <div className={cardClass(styles.sessionCard)}>
+        <dl className={styles.session} aria-label="Выбранный показ">
+          <div className={styles.zone}>
+            <dt className={styles.zoneLabel}>Дата</dt>
+            <dd>
+              <span className={styles.zoneValue}>{date.longDate}</span>
+              <span className={styles.zoneNote}>
+                {new Intl.DateTimeFormat('ru-RU', {
+                  weekday: 'long',
+                  timeZone: 'Asia/Yekaterinburg',
+                }).format(new Date(selected.startsAt))}
+              </span>
+            </dd>
+          </div>
+          <div className={styles.zone}>
+            <dt className={styles.zoneLabel}>Время начала</dt>
+            {/* Кнопки — на случай нескольких сеансов в день. */}
+            <dd className={styles.sessionTimes} role="group" aria-label="Время начала">
+              {(selectedDay?.items ?? [selected]).map((p) => (
+                <ToggleButton
+                  key={p.id}
+                  className={styles.timeButton}
+                  isSelected={p.id === selected.id}
+                  onChange={(on) => on && select(p)}
+                >
+                  {formatPerformanceDate(p.startsAt).time}
+                </ToggleButton>
+              ))}
+            </dd>
+          </div>
+          <div className={styles.zone}>
+            <dt className={styles.zoneLabel}>Площадка</dt>
+            <dd>
+              <span className={styles.zoneValue}>{selected.venue.title}</span>
+              <span className={styles.zoneNote}>
+                <VenueTag kind={selected.venue.kind} /> {selected.venue.address}
+              </span>
+            </dd>
+          </div>
+          <div className={styles.zone}>
+            <dt className={styles.zoneLabel}>Билеты</dt>
+            <dd>
+              <AvailabilityIndicator
+                availability={selected.availability}
+                salesOpen={selected.salesOpen}
+                cancelled={selected.cancelled !== null}
+              />
+            </dd>
+          </div>
+        </dl>
+        {inlineAction && <div className={styles.sessionAction}>{inlineAction}</div>}
       </div>
 
-      {selected.cancelled ? (
-        // Отменённый показ: причина и что будет с деньгами. Обмена на другую дату театр пока не
-        // предлагает — если решит, кнопка выбора даты появится здесь.
-        <div className={cardClass(styles.card)} role="status">
-          <p className={styles.cardTitle}>Показ отменён</p>
-          <p className={styles.note}>Причина: {selected.cancelled.reason}</p>
-          {selected.cancelled.note && <p className={styles.note}>{selected.cancelled.note}</p>}
-          <p className={styles.note}>
-            Если вы купили билеты на этот показ, театр вернёт 100 % их стоимости вместе с сервисным
-            сбором — делать ничего не нужно, письмо с суммой придёт на почту заказа. Потраченные
-            бонусы вернутся на бонусный счёт. Выберите другую дату выше.
+      {!inlineAction && (
+        <div className={`${styles.sectionHead} ${styles.second}`}>
+          <div>
+            <h2 className={styles.title}>
+              {selected.cancelled || selected.widgetUrl
+                ? 'Билеты'
+                : seating
+                  ? seatPricesSet
+                    ? 'Выберите места'
+                    : 'Схема зала'
+                  : 'Сколько билетов?'}
+            </h2>
+          </div>
+          <p className={styles.hint}>
+            {selected.cancelled
+              ? 'Показ отменён театром'
+              : selected.widgetUrl
+                ? selected.availability?.level === 'none'
+                  ? 'Все билеты проданы'
+                  : 'Места и оплата — в окне продажи билетов'
+                : selected.zonePlan
+                  ? `${selected.zonePlan.title} · выберите зону`
+                  : !seating
+                    ? 'Места по категориям, без схемы зала'
+                    : seatPricesSet
+                      ? `${seating.plan.title} · нажмите на место на схеме`
+                      : seating.plan.title}
           </p>
         </div>
-      ) : selected.widgetUrl && selected.availability?.level === 'none' ? (
-        // Билетная система виджета сообщила: свободных нет — окно продажи не открываем.
-        <div className={cardClass(styles.card)}>
-          <p className={styles.cardTitle}>Билетов нет</p>
-          <p className={styles.note}>
-            На этот показ все билеты проданы. Выберите другую дату выше.
-          </p>
-        </div>
-      ) : selected.widgetUrl ? (
-        <div className={cardClass(styles.card)}>
-          {selected.salesOpen ? (
-            <>
-              <WidgetDialog url={selected.widgetUrl} title={selected.show.title} />
-              <p className={styles.note}>
-                Откроется окно продажи билетов: выберите места и оплатите заказ там же. Без комиссии
-                — в Telegram театра:{' '}
-                <a href={ticketsTelegram.href} target="_blank" rel="noopener noreferrer">
-                  {ticketsTelegram.handle}
-                </a>
-                .
-              </p>
-            </>
-          ) : (
-            <>
-              <p className={styles.cardTitle}>Продажа пока не открыта</p>
-              {telegramButton}
-              <p className={styles.note}>
-                Онлайн-продажа появится позже, а забронировать билет можно уже сейчас — в Telegram
-                театра.
-              </p>
-            </>
-          )}
-        </div>
-      ) : seating ? (
+      )}
+
+      {inlineAction ? null : seating ? (
         <div className={styles.stack}>
           <div className={cardClass(styles.card)}>
             <SeatMap
