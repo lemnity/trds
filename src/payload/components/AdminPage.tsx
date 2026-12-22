@@ -5,22 +5,30 @@ import type { AdminViewServerProps } from 'payload'
 import type { ReactNode } from 'react'
 
 import { ADMIN_USERS_SLUG, activeStaff, hasRole, type StaffRole } from '../access/roles'
+import ui from './adminUi.module.css'
 
 /**
  * Обёртка своих разделов админки (канбан, сертификаты): стандартный шаблон Payload с меню и
  * проверка роли на сервере. Без нужной роли раздел не рендерится; API под ним закрыт отдельно
- * (src/payload/endpoints) — экран только удобство.
+ * (src/payload/endpoints) — экран только удобство. Шапка (название и одна строка «зачем этот
+ * экран») у всех разделов одинаковая; содержимое — в общей сетке adminUi.module.css.
  */
 export function AdminPage({
   props,
   roles,
   path,
+  title,
+  description,
   children,
 }: {
   props: AdminViewServerProps
   roles: readonly StaffRole[]
   /** Путь раздела внутри /admin — для возврата после входа. */
   path: string
+  /** Название раздела — заголовок страницы. */
+  title: string
+  /** Одна строка простыми словами: для чего экран. */
+  description?: ReactNode
   children: (ctx: { apiUrl: string }) => ReactNode
 }) {
   const { initPageResult, params, searchParams } = props
@@ -44,13 +52,21 @@ export function AdminPage({
       visibleEntities={initPageResult.visibleEntities}
     >
       <Gutter>
-        {allowed ? (
-          children({ apiUrl: `${serverURL}${routes.api}` })
-        ) : (
-          <p role="alert" style={{ marginTop: '2rem' }}>
-            Раздел доступен администратору театра.
-          </p>
-        )}
+        <div className={ui.page}>
+          <header className={ui.header}>
+            <div className={ui.headerText}>
+              <h1 className={ui.title}>{title}</h1>
+              {description && <p className={ui.lead}>{description}</p>}
+            </div>
+          </header>
+          {allowed ? (
+            children({ apiUrl: `${serverURL}${routes.api}` })
+          ) : (
+            <p role="alert" className={ui.denied}>
+              Раздел доступен администратору театра.
+            </p>
+          )}
+        </div>
       </Gutter>
     </DefaultTemplate>
   )

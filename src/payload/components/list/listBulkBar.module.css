@@ -1,0 +1,32 @@
+/* Ряд действий: справа от вкладок «Предстоящие / Прошедшие» (у «Показов») или над таблицей.
+   Кнопки и облачка — общие с панелью Payload, в custom.scss (.list-selection). */
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  margin-left: auto;
+}
+
+/* Широкий экран: в одной строке с заголовком и поиском (раскладка строки — custom.scss). */
+@media (min-width: 1024px) {
+  :global(.template-default .collection-list__wrap) > .inHeader {
+    flex: 0 0 auto;
+    order: 1;
+    margin: 0;
+  }
+}
+
+/* Пока ничего не отмечено — подсказка серая, не синяя, как «N выбрано». */
+.idle > :global(.list-selection) > span:first-child {
+  padding: 0 4px;
+  background: transparent;
+  color: var(--theme-elevation-500);
+  font-weight: 500;
+}
+
+@media (max-width: 768px) {
+  .bar {
+    justify-content: flex-start;
+    margin-left: 0;
+  }
+}

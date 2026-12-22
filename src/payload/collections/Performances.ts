@@ -84,6 +84,10 @@ export const Performances: CollectionConfig = {
         position: 'sidebar',
         readOnly: true,
         description: 'Собирается само: спектакль · дата и время · площадка.',
+        // В списке — только спектакль: дата и площадка стоят своими колонками.
+        components: {
+          Cell: '/payload/components/performances/PerformanceTitleCell#PerformanceTitleCell',
+        },
       },
     },
     {

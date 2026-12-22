@@ -3,6 +3,8 @@
 import { Button } from '@payloadcms/ui'
 import { useEffect, useState, type FormEvent } from 'react'
 
+import { Chip, EmptyState, Note, ui, type ChipTone } from '../AdminUi'
+
 /**
  * Журнал действий для администратора театра: кто, когда, что сделал и с каким итогом. Только
  * чтение. Фильтр по типу действия (начало: «cms.lead» — все действия канбана) и по дням,
@@ -48,8 +50,7 @@ const actorText = (row: Row) => {
 }
 
 const RESULTS: Record<string, string> = { ok: 'выполнено', denied: 'отказ', failed: 'ошибка' }
-
-const cell = { padding: '6px 8px', verticalAlign: 'top' } as const
+const RESULT_TONE: Record<string, ChipTone> = { ok: 'ok', denied: 'warn', failed: 'bad' }
 
 export function AuditLogAdmin({ apiUrl }: { apiUrl: string }) {
   const [draft, setDraft] = useState<Filters>(EMPTY)
@@ -104,97 +105,106 @@ export function AuditLogAdmin({ apiUrl }: { apiUrl: string }) {
     go({ ...EMPTY, page: 1 })
   }
 
-  const field = { display: 'grid', gap: 4, fontSize: 13 } as const
+  const filtered = Boolean(query.action || query.from || query.to)
 
   return (
-    <div style={{ display: 'grid', gap: 16 }}>
-      <p style={{ margin: 0, maxWidth: 760 }}>
-        Действия сотрудников и системы: изменения в админке, возвраты, решения по заявкам, удаление
-        кабинетов (в том числе фоновым сервисом). Почты и паролей в журнале нет — только номера
-        записей. Время — екатеринбургское.
-      </p>
-      <form
-        onSubmit={submit}
-        style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'end' }}
-      >
-        <label style={field}>
-          Тип действия
-          <input
-            list="audit-log-actions"
-            value={draft.action}
-            onChange={(e) => setDraft({ ...draft, action: e.target.value })}
-            placeholder="все"
-            style={{ minWidth: 260 }}
-          />
-          <datalist id="audit-log-actions">
-            {data?.actions.map((a) => (
-              <option key={a} value={a} />
-            ))}
-          </datalist>
-        </label>
-        <label style={field}>
-          С
-          <input
-            type="date"
-            value={draft.from}
-            onChange={(e) => setDraft({ ...draft, from: e.target.value })}
-          />
-        </label>
-        <label style={field}>
-          По
-          <input
-            type="date"
-            value={draft.to}
-            onChange={(e) => setDraft({ ...draft, to: e.target.value })}
-          />
-        </label>
-        <Button type="submit" buttonStyle="primary" size="small" margin={false}>
-          Показать
-        </Button>
-        <Button type="button" buttonStyle="secondary" size="small" margin={false} onClick={reset}>
-          Сбросить
-        </Button>
+    <div className={ui.stack}>
+      <Note summary="Что попадает в журнал">
+        <p>
+          Действия сотрудников и системы: изменения в админке, возвраты, решения по заявкам,
+          удаление кабинетов (в том числе фоновым сервисом). Почты и паролей в журнале нет — только
+          номера записей. Время — екатеринбургское.
+        </p>
+      </Note>
+      <form onSubmit={submit} className={ui.card} aria-label="Фильтр журнала">
+        <div className={`${ui.row} ${ui.rowTop}`}>
+          <label className={`${ui.field} ${ui.grow}`}>
+            Тип действия
+            <input
+              className={ui.input}
+              list="audit-log-actions"
+              value={draft.action}
+              onChange={(e) => setDraft({ ...draft, action: e.target.value })}
+              placeholder="все"
+            />
+            <span className={ui.hint}>
+              Начало названия, например cms.lead — все действия канбана.
+            </span>
+            <datalist id="audit-log-actions">
+              {data?.actions.map((a) => (
+                <option key={a} value={a} />
+              ))}
+            </datalist>
+          </label>
+          <label className={ui.field}>
+            С
+            <input
+              className={ui.input}
+              type="date"
+              value={draft.from}
+              onChange={(e) => setDraft({ ...draft, from: e.target.value })}
+            />
+          </label>
+          <label className={ui.field}>
+            По
+            <input
+              className={ui.input}
+              type="date"
+              value={draft.to}
+              onChange={(e) => setDraft({ ...draft, to: e.target.value })}
+            />
+          </label>
+        </div>
+        <div className={ui.actions}>
+          <Button type="submit" buttonStyle="primary">
+            Показать
+          </Button>
+          <Button type="button" buttonStyle="secondary" onClick={reset}>
+            Сбросить
+          </Button>
+        </div>
       </form>
       {error && (
-        <p role="alert" style={{ margin: 0, color: 'var(--theme-error-500)' }}>
+        <p role="alert" className={ui.alert}>
           {error}
         </p>
       )}
-      {loading && !data && <p style={{ margin: 0 }}>Загружаем…</p>}
-      {data && data.items.length === 0 && <p style={{ margin: 0 }}>Записей нет.</p>}
+      {loading && !data && <p className={`${ui.flush} ${ui.muted}`}>Загружаем…</p>}
+      {data && data.items.length === 0 && (
+        <EmptyState title="Записей нет">
+          {filtered
+            ? 'За выбранные дни и тип действия ничего не найдено. Измените фильтр или нажмите «Сбросить».'
+            : 'Когда сотрудники или система что-то сделают, записи появятся здесь — новые сверху.'}
+        </EmptyState>
+      )}
       {data && data.items.length > 0 && (
-        <div style={{ overflowX: 'auto', opacity: loading ? 0.6 : 1 }}>
-          <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: 13 }}>
+        <div className={ui.tableWrap} style={{ opacity: loading ? 0.6 : 1 }}>
+          <table className={ui.table}>
             <thead>
-              <tr style={{ textAlign: 'left' }}>
-                <th style={cell}>Когда</th>
-                <th style={cell}>Кто</th>
-                <th style={cell}>Действие</th>
-                <th style={cell}>Объект</th>
-                <th style={cell}>Итог</th>
-                <th style={cell}>Причина</th>
+              <tr>
+                <th>Когда</th>
+                <th>Кто</th>
+                <th>Действие</th>
+                <th>Объект</th>
+                <th>Итог</th>
+                <th>Причина</th>
               </tr>
             </thead>
             <tbody>
               {data.items.map((row) => (
-                <tr key={row.id} style={{ borderTop: '1px solid var(--theme-elevation-150)' }}>
-                  <td style={{ ...cell, whiteSpace: 'nowrap' }}>{when(row.at)}</td>
-                  <td style={cell} title={row.actor}>
-                    {actorText(row)}
-                  </td>
-                  <td style={{ ...cell, fontFamily: 'monospace' }}>{row.action}</td>
-                  <td style={{ ...cell, fontFamily: 'monospace', wordBreak: 'break-all' }}>
+                <tr key={row.id}>
+                  <td className={ui.num}>{when(row.at)}</td>
+                  <td title={row.actor}>{actorText(row)}</td>
+                  <td className={ui.mono}>{row.action}</td>
+                  <td className={ui.mono} style={{ wordBreak: 'break-all' }}>
                     {row.entity} {row.entityId}
                   </td>
-                  <td
-                    style={{
-                      ...cell,
-                      color: row.result === 'ok' ? undefined : 'var(--theme-error-500)',
-                    }}
-                  >
-                    {RESULTS[row.result] ?? row.result}
+                  <td>
+                    <Chip tone={RESULT_TONE[row.result] ?? 'neutral'}>
+                      {RESULTS[row.result] ?? row.result}
+                    </Chip>
                   </td>
-                  <td style={cell}>{row.reason ?? ''}</td>
+                  <td>{row.reason ?? ''}</td>
                 </tr>
               ))}
             </tbody>
@@ -202,21 +212,19 @@ export function AuditLogAdmin({ apiUrl }: { apiUrl: string }) {
         </div>
       )}
       {data && (data.page > 1 || data.hasMore) && (
-        <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+        <div className={ui.actions}>
           <Button
             buttonStyle="secondary"
             size="small"
-            margin={false}
             disabled={loading || data.page <= 1}
             onClick={() => go({ ...query, page: data.page - 1 })}
           >
             Новее
           </Button>
-          <span>Страница {data.page}</span>
+          <span className={ui.muted}>Страница {data.page}</span>
           <Button
             buttonStyle="secondary"
             size="small"
-            margin={false}
             disabled={loading || !data.hasMore}
             onClick={() => go({ ...query, page: data.page + 1 })}
           >

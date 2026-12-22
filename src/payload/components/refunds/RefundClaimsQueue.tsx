@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { formatRub } from '@/lib/money'
 
 import { useAdminDialog } from '../AdminDialog'
+import { Chip, EmptyState, Note, ui, type ChipTone } from '../AdminUi'
 import s from './refunds.module.css'
 
 /**
@@ -119,11 +120,11 @@ const amountsAt = (tickets: TicketAmounts[], percent: number, includeFee: boolea
   )
 }
 
-const STATUS: Record<Claim['status'], { label: string; className: string }> = {
-  SUBMITTED: { label: 'На рассмотрении', className: s.chipWarn! },
-  APPROVED: { label: 'Одобрена', className: s.chipOk! },
-  REJECTED: { label: 'Отказ', className: s.chipBad! },
-  CANCELLED: { label: 'Отозвана зрителем', className: '' },
+const STATUS: Record<Claim['status'], { label: string; tone: ChipTone }> = {
+  SUBMITTED: { label: 'На рассмотрении', tone: 'warn' },
+  APPROVED: { label: 'Одобрена', tone: 'ok' },
+  REJECTED: { label: 'Отказ', tone: 'bad' },
+  CANCELLED: { label: 'Отозвана зрителем', tone: 'neutral' },
 }
 
 /** Шкала сроков закона (14+ → 0 дней) и отметка «когда подана заявка». */
@@ -139,7 +140,7 @@ function Timeline({ claim, now }: { claim: Claim; now: number }) {
         <span>
           Подана за <b>{span(before)}</b> до спектакля
         </span>
-        <span className={s.muted}>
+        <span className={ui.muted}>
           {left > 0 ? (
             <>
               До спектакля: <b>{span(left)}</b>
@@ -230,7 +231,7 @@ function ClaimCard({
     const ok = await dialog.confirm({
       title: `Вернуть ${formatRub(preview.cashKopecks)}?`,
       body: (
-        <div className={s.stack}>
+        <div className={ui.stack}>
           <p style={{ margin: 0 }}>
             {percent}% номинала{includeFee ? ' и сервисный сбор' : ''} по заявке {claim.number}.
             Деньги уйдут через банк на карту зрителя, билеты {claim.ticketNumbers.join(', ')}{' '}
@@ -303,20 +304,20 @@ function ClaimCard({
     >
       <header className={s.claimHead}>
         <span className={s.claimNumber}>{claim.number}</span>
-        <span className={`${s.chip} ${status.className}`}>{status.label}</span>
+        <Chip tone={status.tone}>{status.label}</Chip>
         {open && (
-          <span
-            className={`${s.chip} ${claim.review.overdue ? s.chipBad : claim.review.daysLeft <= 2 ? s.chipWarn : ''}`}
+          <Chip
+            tone={claim.review.overdue ? 'bad' : claim.review.daysLeft <= 2 ? 'warn' : 'info'}
             title={`Срок ответа — 10 дней от подачи (ЗоЗПП ст. 22): до ${dateTime(claim.review.dueAt)}`}
           >
             Ответ: {claim.review.label}
-          </span>
+          </Chip>
         )}
         <span className={s.meta}>подана {dateTime(claim.createdAt)}</span>
       </header>
 
       <div className={s.claimBody}>
-        <div className={s.stack}>
+        <div className={ui.stack}>
           <div>
             <p className={s.show}>{claim.showTitle ?? 'Спектакль'}</p>
             <p className={s.meta}>
@@ -350,11 +351,9 @@ function ClaimCard({
           <Timeline claim={claim} now={now} />
           {(claim.documentRequired || claim.files.length > 0) && (
             <div className={s.files}>
-              <span className={s.muted}>Документы:</span>
+              <span className={ui.muted}>Документы:</span>
               {claim.files.length === 0 ? (
-                <span className={`${s.chip} ${s.chipWarn}`}>
-                  ещё не прислали · до {dateTime(claim.documentDeadline)}
-                </span>
+                <Chip tone="warn">ещё не прислали · до {dateTime(claim.documentDeadline)}</Chip>
               ) : (
                 claim.files.map((f) => (
                   <a
@@ -436,7 +435,7 @@ function ClaimCard({
             ))}
           </div>
           {feeTotal > 0 && (
-            <label className={s.check}>
+            <label className={ui.check}>
               <input
                 type="checkbox"
                 checked={includeFee}
@@ -462,7 +461,7 @@ function ClaimCard({
         )
       )}
       {error && (
-        <p role="alert" className={s.alert}>
+        <p role="alert" className={ui.alert}>
           {error}
         </p>
       )}
@@ -517,26 +516,32 @@ export function RefundClaimsQueue({
   }, [fetchList, apply])
 
   return (
-    <section className={s.stack} aria-label="Заявки на возврат">
+    <section className={ui.stack} aria-label="Заявки на возврат">
       {dialog.element}
-      <div className={s.queueHead}>
-        <p className={s.rules}>
+      <Note summary="Сколько вернуть по закону — сроки и проценты">
+        <p>
           Ст. 52.1 Закона о культуре, ПП № 1491 (дни — до дня спектакля): за 10 и более — 100%, за
           9–5 — не меньше 50%, за 4–3 — не меньше 30%, меньше 3 дней — только болезнь или смерть
           близкого с документом. Акционные билеты — только по уважительной причине.
         </p>
-      </div>
+      </Note>
       {error && (
-        <p role="alert" className={s.alert}>
+        <p role="alert" className={ui.alert}>
           {error}
         </p>
       )}
       {notice && (
-        <p role="status" className={s.notice}>
+        <p role="status" className={ui.notice}>
           {notice}
         </p>
       )}
-      {data && data.open.length === 0 && <div className={s.empty}>Новых заявок нет</div>}
+      {!data && !error && <p className={`${ui.flush} ${ui.muted}`}>Загружаем заявки…</p>}
+      {data && data.open.length === 0 && (
+        <EmptyState title="Новых заявок нет">
+          Когда зритель попросит вернуть билет в личном кабинете, заявка появится здесь — с суммой к
+          возврату и сроком ответа.
+        </EmptyState>
+      )}
       {data?.open.map((c) => (
         <ClaimCard
           key={c.id}
@@ -569,9 +574,9 @@ export function RefundClaimsQueue({
                     onClick={() => setOpenId(expanded ? null : c.id)}
                   >
                     <span className={s.claimNumber}>{c.number}</span>
-                    <span className={`${s.chip} ${status.className}`}>{status.label}</span>
+                    <Chip tone={status.tone}>{status.label}</Chip>
                     <span className={s.listShow}>{c.showTitle ?? 'Спектакль'}</span>
-                    <span className={`${s.num} ${s.listSum}`}>
+                    <span className={`${ui.num} ${s.listSum}`}>
                       {c.status === 'APPROVED'
                         ? `${formatRub(sum.cashKopecks)} · ${c.decidedPercent}%`
                         : '—'}

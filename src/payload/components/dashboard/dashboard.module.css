@@ -1,0 +1,323 @@
+/* Стартовая страница админки. Цвета — токены темы (custom.scss), наведение — только цвет и
+   рамка, без сдвигов и теней. */
+.page {
+  padding-top: 32px;
+  padding-bottom: 64px;
+  max-width: 1200px;
+}
+
+.hero {
+  margin-bottom: 40px;
+}
+
+.title {
+  margin: 0 0 12px;
+  font-size: 32px;
+  line-height: 1.2;
+  font-weight: 600;
+  color: var(--theme-text);
+}
+
+.lead {
+  margin: 0;
+  max-width: 640px;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--theme-elevation-700);
+}
+
+.role {
+  display: inline-block;
+  margin: 16px 0 0;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  line-height: 1.5;
+  background: var(--turdus-accent-soft);
+  color: var(--turdus-accent-hover);
+}
+
+.block {
+  margin-bottom: 40px;
+}
+
+.blockTitle {
+  margin: 0 0 16px;
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--theme-elevation-600);
+}
+
+.actions,
+.cards,
+.facts {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.actions {
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+.cards {
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+}
+
+.facts {
+  grid-template-columns: 2fr 1fr 1fr 1fr;
+}
+
+/* Быстрые действия: заливка акцентом — сразу видно, куда нажимать. */
+.action {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 88px;
+  padding: 20px 48px 20px 20px;
+  border: 1px solid var(--turdus-accent);
+  border-radius: var(--turdus-radius-l);
+  background: var(--turdus-accent);
+  color: var(--theme-elevation-0);
+  text-decoration: none;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.action:hover {
+  background: var(--turdus-accent-hover);
+  border-color: var(--turdus-accent-hover);
+}
+
+.actionLabel {
+  font-size: 17px;
+  line-height: 1.3;
+  font-weight: 600;
+}
+
+.actionHint {
+  font-size: 14px;
+  line-height: 1.4;
+  opacity: 0.85;
+}
+
+.actionArrow {
+  position: absolute;
+  top: 50%;
+  right: 20px;
+  font-size: 20px;
+  line-height: 1;
+  transform: translateY(-50%);
+}
+
+/* Карточка раздела: вся верхняя часть — ссылка на список, «Создать» — отдельная кнопка. */
+.card {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--theme-elevation-150);
+  border-radius: var(--turdus-radius-l);
+  background: var(--theme-elevation-0);
+  overflow: hidden;
+  transition: border-color 0.15s ease;
+}
+
+.card:hover,
+.card:focus-within {
+  border-color: var(--turdus-accent);
+}
+
+.cardMain {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 64px;
+  padding: 16px 20px;
+  color: var(--theme-text);
+  text-decoration: none;
+  transition: background-color 0.15s ease;
+}
+
+.cardMain:hover {
+  background: var(--theme-elevation-50);
+}
+
+.cardTitle {
+  font-size: 16px;
+  line-height: 1.3;
+  font-weight: 600;
+}
+
+.cardMain:hover .cardTitle {
+  color: var(--turdus-accent);
+}
+
+.cardText {
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--theme-elevation-650);
+}
+
+.cardCreate {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 20px;
+  border-top: 1px solid var(--theme-elevation-100);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--turdus-accent);
+  text-decoration: none;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.cardCreate:hover {
+  background: var(--turdus-accent-soft);
+  color: var(--turdus-accent-hover);
+}
+
+/* Сводка по афише. */
+.fact {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 104px;
+  padding: 16px 20px;
+  border: 1px solid var(--theme-elevation-150);
+  border-radius: var(--turdus-radius-l);
+  background: var(--theme-elevation-0);
+}
+
+.factLabel {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--theme-elevation-600);
+}
+
+.factValue {
+  font-size: 32px;
+  line-height: 1.15;
+  font-weight: 600;
+  color: var(--theme-text);
+}
+
+.factValueSmall {
+  font-size: 18px;
+  line-height: 1.3;
+  font-weight: 600;
+  color: var(--theme-text);
+}
+
+.factNote {
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--theme-elevation-650);
+}
+
+.factLink {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: -4px -8px;
+  padding: 4px 8px;
+  border-radius: var(--turdus-radius-m);
+  text-decoration: none;
+  transition: background-color 0.15s ease;
+}
+
+.factLink:hover {
+  background: var(--turdus-accent-soft);
+}
+
+.factLink:hover .factValueSmall {
+  color: var(--turdus-accent);
+}
+
+/* Видимый фокус с клавиатуры. */
+.action:focus-visible,
+.cardMain:focus-visible,
+.cardCreate:focus-visible,
+.factLink:focus-visible {
+  outline: 2px solid var(--turdus-accent);
+  outline-offset: 2px;
+}
+
+.action:focus-visible {
+  outline-color: var(--theme-text);
+}
+
+.cardMain:focus-visible,
+.cardCreate:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .action,
+  .card,
+  .cardMain,
+  .cardCreate,
+  .factLink {
+    transition: none;
+  }
+}
+
+@media (max-width: 1024px) {
+  .facts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .fact:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 768px) {
+  .page {
+    padding-top: 20px;
+  }
+
+  .title {
+    font-size: 26px;
+  }
+
+  .actions,
+  .cards,
+  .facts {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  /* Ближайший показ — во всю ширину, три числа — в ряд. */
+  .facts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .fact:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .fact {
+    min-height: 0;
+    padding: 12px;
+  }
+
+  .factValue {
+    font-size: 24px;
+  }
+
+  .factLabel,
+  .factNote {
+    font-size: 12px;
+  }
+}

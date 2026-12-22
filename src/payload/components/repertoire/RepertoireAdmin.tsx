@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useState } from 'react'
 
+import { Chip, EmptyState, ui } from '../AdminUi'
+import s from './repertoire.module.css'
+
 /**
  * Галочки «Показывать в репертуаре»: какие спектакли видны во вкладке «Действующие» на
  * /repertoire. Сохраняется сразу при нажатии. Страница спектакля, афиша и продажа билетов от
@@ -59,72 +62,79 @@ export function RepertoireAdmin({ apiUrl }: { apiUrl: string }) {
 
   const shown = items?.filter((i) => i.published && i.visible).length ?? 0
 
+  const published = items?.filter((i) => i.published).length ?? 0
+
   return (
-    <div style={{ display: 'grid', gap: 16, maxWidth: 760, marginTop: 24 }}>
-      <h1 style={{ margin: 0 }}>Репертуар</h1>
-      <p style={{ margin: 0 }}>
-        Галочка — спектакль есть на странице «Репертуар» сайта (вкладка «Действующие»). Снимите,
-        чтобы убрать его из списка: страница спектакля, афиша и продажа билетов останутся как есть.
-        Сохраняется сразу.
-      </p>
+    <div className={ui.stack}>
       {error && (
-        <p role="alert" style={{ margin: 0, color: 'var(--theme-error-500)' }}>
+        <p role="alert" className={ui.alert}>
           {error}
         </p>
       )}
-      {items === null && !error && <p style={{ margin: 0 }}>Загружаем…</p>}
-      {items && (
-        <>
-          <p style={{ margin: 0, color: 'var(--theme-elevation-600)' }}>
-            В репертуаре на сайте: {shown} из {items.filter((i) => i.published).length}{' '}
-            опубликованных.
-          </p>
-          <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+      {items === null && !error && <p className={`${ui.flush} ${ui.muted}`}>Загружаем…</p>}
+      {items && items.length === 0 && (
+        <EmptyState title="Спектаклей пока нет">
+          Добавьте спектакль в разделе «Спектакли» и опубликуйте его — он появится в этом списке.
+        </EmptyState>
+      )}
+      {items && items.length > 0 && (
+        <section className={`${ui.card} ${s.plain}`} aria-labelledby="rep-title">
+          <div className={ui.cardHead}>
+            <div>
+              <h2 id="rep-title" className={ui.cardTitle}>
+                Спектакли
+              </h2>
+              <p className={ui.cardText}>
+                Галочка — спектакль есть на странице «Репертуар» сайта (вкладка «Действующие»).
+                Снимите, чтобы убрать его из списка: страница спектакля, афиша и продажа билетов
+                останутся как есть.
+              </p>
+            </div>
+            <Chip tone="info">
+              В репертуаре на сайте: {shown} из {published} опубликованных
+            </Chip>
+          </div>
+          <ul className={s.list}>
             {items.map((item) => {
               const id = `rep-${item.id}`
+              const on = item.published && item.visible
               return (
-                <li
-                  key={item.id}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 12,
-                    padding: '10px 8px',
-                    borderTop: '1px solid var(--theme-elevation-150)',
-                    opacity: item.published ? 1 : 0.6,
-                  }}
-                >
+                <li key={item.id} className={`${s.item} ${item.published ? '' : s.draft}`}>
                   <input
                     id={id}
                     type="checkbox"
-                    checked={item.published && item.visible}
+                    className={ui.checkbox}
+                    checked={on}
                     disabled={!item.published || busy === item.id}
                     onChange={(e) => void toggle(item, e.target.checked)}
-                    style={{
-                      width: 18,
-                      height: 18,
-                      cursor: item.published ? 'pointer' : 'default',
-                    }}
                   />
-                  <label
-                    htmlFor={id}
-                    style={{ flex: 1, cursor: item.published ? 'pointer' : 'default' }}
-                  >
-                    {item.title}
+                  <label htmlFor={id} className={s.label}>
+                    <span className={s.name}>{item.title}</span>
                     {!item.published && (
-                      <span style={{ marginLeft: 8, fontSize: 13 }}>
-                        — черновик, на сайте не виден. Опубликуйте в разделе «Спектакли».
+                      <span className={ui.sub}>
+                        Черновик, на сайте не виден. Опубликуйте в разделе «Спектакли».
                       </span>
                     )}
                   </label>
-                  <a href={`/admin/collections/shows/${item.id}`} style={{ fontSize: 13 }}>
+                  <span className={s.status}>
+                    {busy === item.id ? (
+                      <Chip>Сохраняем…</Chip>
+                    ) : !item.published ? (
+                      <Chip tone="warn">Черновик</Chip>
+                    ) : on ? (
+                      <Chip tone="ok">На сайте</Chip>
+                    ) : (
+                      <Chip>Скрыт</Chip>
+                    )}
+                  </span>
+                  <a href={`/admin/collections/shows/${item.id}`} className={ui.link}>
                     Открыть
                   </a>
                 </li>
               )
             })}
           </ul>
-        </>
+        </section>
       )}
     </div>
   )

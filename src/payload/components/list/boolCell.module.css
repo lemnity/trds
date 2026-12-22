@@ -1,0 +1,29 @@
+.bool {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.yes {
+  padding: 0 10px 0 8px;
+  border-radius: 999px;
+  background: var(--turdus-accent, #15171c);
+  color: var(--turdus-on-accent, #fff);
+  font-weight: 600;
+}
+
+.yes::before {
+  content: '';
+  width: 13px;
+  height: 13px;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
+.no {
+  color: var(--theme-elevation-400);
+}

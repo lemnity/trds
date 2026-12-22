@@ -4,6 +4,7 @@ import { Button } from '@payloadcms/ui'
 import { useCallback, useEffect, useState } from 'react'
 
 import { useAdminDialog } from '../AdminDialog'
+import { Chip, EmptyState, Note, ui } from '../AdminUi'
 
 /**
  * Кабинеты, которые покупатели попросили удалить и не восстановили за 25 дней. Удалить нужно до
@@ -89,67 +90,77 @@ export function AccountDeletionsAdmin({ apiUrl }: { apiUrl: string }) {
     }
   }
 
+  const urgent = items?.filter((i) => i.urgent).length ?? 0
+
   return (
-    <div style={{ display: 'grid', gap: 16, maxWidth: 760 }}>
+    <div className={ui.stack}>
       {dialog.element}
-      <p style={{ margin: 0 }}>
-        Покупатель нажал «Удалить кабинет» в профиле и не восстановил его за 25 дней. Удалите
-        кабинет до указанной даты: по закону (152-ФЗ ст. 21 ч. 5) данные уничтожаются не позже 30
-        дней с запроса. Если не успеть, на 30-й день кабинет удалит фоновый сервис — это видно в
-        журнале действий.
-      </p>
+      <Note summary="Срок по закону и что делает «Удалить»">
+        <p>
+          Покупатель нажал «Удалить кабинет» в профиле и не восстановил его за 25 дней. Удалите
+          кабинет до указанной даты: по закону (152-ФЗ ст. 21 ч. 5) данные уничтожаются не позже 30
+          дней с запроса. Если не успеть, на 30-й день кабинет удалит фоновый сервис — это видно в
+          журнале действий.
+        </p>
+      </Note>
       {error && (
-        <p role="alert" style={{ margin: 0, color: 'var(--theme-error-500)' }}>
+        <p role="alert" className={ui.alert}>
           {error}
         </p>
       )}
-      {items === null && !error && <p style={{ margin: 0 }}>Загружаем…</p>}
-      {items?.length === 0 && <p style={{ margin: 0 }}>Кабинетов к удалению нет.</p>}
+      {items === null && !error && <p className={`${ui.flush} ${ui.muted}`}>Загружаем…</p>}
+      {items?.length === 0 && (
+        <EmptyState title="Кабинетов к удалению нет">
+          Когда покупатель попросит удалить кабинет и не восстановит его за 25 дней, он появится
+          здесь с датой, до которой его нужно удалить.
+        </EmptyState>
+      )}
       {items && items.length > 0 && (
-        <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: 14 }}>
-          <thead>
-            <tr style={{ textAlign: 'left' }}>
-              <th style={{ padding: '6px 8px' }}>Почта</th>
-              <th style={{ padding: '6px 8px' }}>Запрос на удаление</th>
-              <th style={{ padding: '6px 8px' }}>Удалить до</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((item) => (
-              <tr
-                key={item.id}
-                style={{
-                  borderTop: '1px solid var(--theme-elevation-150)',
-                  background: item.urgent ? 'var(--theme-error-50)' : undefined,
-                }}
-              >
-                <td style={{ padding: '6px 8px' }}>{item.email}</td>
-                <td style={{ padding: '6px 8px' }}>{when(item.requestedAt)}</td>
-                <td
-                  style={{
-                    padding: '6px 8px',
-                    color: item.urgent ? 'var(--theme-error-500)' : undefined,
-                    fontWeight: item.urgent ? 600 : undefined,
-                  }}
-                >
-                  {when(item.deleteBy)}
-                  {item.urgent && ' — срочно'}
-                </td>
-                <td style={{ padding: '6px 8px', textAlign: 'right' }}>
-                  <Button
-                    buttonStyle="secondary"
-                    size="small"
-                    disabled={busy !== null}
-                    onClick={() => void erase(item)}
-                  >
-                    {busy === item.id ? 'Удаляем…' : 'Удалить'}
-                  </Button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <>
+          {urgent > 0 && (
+            <p className={ui.warning}>
+              Срочных: {urgent} — срок удаления истекает в ближайшие два дня.
+            </p>
+          )}
+          <div className={ui.tableWrap}>
+            <table className={ui.table}>
+              <thead>
+                <tr>
+                  <th>Почта</th>
+                  <th>Запрос на удаление</th>
+                  <th>Удалить до</th>
+                  <th>
+                    <span className={ui.visuallyHidden}>Действия</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((item) => (
+                  <tr key={item.id} className={item.urgent ? ui.rowUrgent : undefined}>
+                    <td>{item.email}</td>
+                    <td className={ui.num}>{when(item.requestedAt)}</td>
+                    <td>
+                      <span className={ui.num}>{when(item.deleteBy)}</span>{' '}
+                      {item.urgent && <Chip tone="bad">срочно</Chip>}
+                    </td>
+                    <td>
+                      <div className={ui.cellActions}>
+                        <Button
+                          buttonStyle="secondary"
+                          size="small"
+                          disabled={busy !== null}
+                          onClick={() => void erase(item)}
+                        >
+                          {busy === item.id ? 'Удаляем…' : 'Удалить'}
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </div>
   )

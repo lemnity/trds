@@ -5,8 +5,8 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from
 
 import { formatRub } from '@/lib/money'
 import { useAdminDialog } from '../AdminDialog'
+import { Chip, EmptyState, ui, type ChipTone } from '../AdminUi'
 import { CLAIMS_COUNT_EVENT } from './RefundClaimsQueue'
-import s from './refunds.module.css'
 
 /**
  * Возвраты в админке (T-053): поиск заказа, полный/частичный возврат с обязательной причиной,
@@ -77,6 +77,21 @@ const STATUS_LABEL: Record<RefundStatus, string> = {
   SUCCEEDED: 'Выполнен',
   FAILED: 'Отклонён банком',
   MANUAL_REVIEW: 'На ручном разборе',
+}
+
+const STATUS_TONE: Record<RefundStatus, ChipTone> = {
+  REQUESTED: 'info',
+  PENDING: 'info',
+  SUCCEEDED: 'ok',
+  FAILED: 'bad',
+  MANUAL_REVIEW: 'warn',
+}
+
+const TICKET_TONE: Record<OrderInfo['tickets'][number]['status'], ChipTone> = {
+  ISSUED: 'ok',
+  REFUND_PENDING: 'warn',
+  REFUNDED: 'neutral',
+  EXCHANGED: 'info',
 }
 
 const TICKET_LABEL = {
@@ -289,20 +304,19 @@ function RefundsPanelView({
   }
 
   return (
-    <div className={s.root}>
-      <h1>Возвраты</h1>
+    <div className={ui.stack}>
       {!available && (
-        <p role="alert">
+        <p role="alert" className={ui.warning}>
           Банк не подключён: вернуть деньги через сайт нельзя — только через кассу.
         </p>
       )}
       {error && (
-        <p role="alert" className={s.alert}>
+        <p role="alert" className={ui.alert}>
           {error}
         </p>
       )}
       {notice && (
-        <p role="status" className={s.notice}>
+        <p role="status" className={ui.notice}>
           {notice}
         </p>
       )}
@@ -310,7 +324,7 @@ function RefundsPanelView({
       <div
         role="tablist"
         aria-label="Разделы возвратов"
-        className={s.tabs}
+        className={ui.tabs}
         onKeyDown={(e) => {
           // Стрелки переключают вкладки (паттерн WAI-ARIA Tabs).
           if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
@@ -329,12 +343,12 @@ function RefundsPanelView({
             aria-selected={tab === t.id}
             aria-controls={`refunds-panel-${t.id}`}
             tabIndex={tab === t.id ? 0 : -1}
-            className={s.tab}
+            className={ui.tab}
             onClick={() => setTab(t.id)}
           >
             {t.label}
             {t.id === 'claims' && openClaims > 0 && (
-              <span className={s.count} aria-label={`${openClaims} на рассмотрении`}>
+              <span className={ui.count} aria-label={`${openClaims} на рассмотрении`}>
                 {openClaims}
               </span>
             )}
@@ -356,27 +370,33 @@ function RefundsPanelView({
         role="tabpanel"
         aria-labelledby="refunds-tab-new"
         hidden={tab !== 'new'}
-        className={s.card}
+        className={ui.card}
       >
-        <form onSubmit={findOrder} className={s.row}>
-          <label className={s.grow}>
+        <div>
+          <h2 className={ui.cardTitle}>Возврат по номеру заказа</h2>
+          <p className={ui.cardText}>
+            Найдите заказ, отметьте билеты и укажите причину. Перед оформлением покажем сумму.
+          </p>
+        </div>
+        <form onSubmit={findOrder} className={ui.row}>
+          <label className={`${ui.field} ${ui.grow}`}>
             Номер заказа
             <input
-              className={s.input}
+              className={ui.input}
               value={orderNumber}
               onChange={(e) => setOrderNumber(e.target.value)}
               placeholder="TRD-XXXXXXXX"
               required
             />
           </label>
-          <Button type="submit" buttonStyle="secondary">
+          <Button type="submit" buttonStyle={info ? 'secondary' : 'primary'}>
             Найти
           </Button>
         </form>
 
         {info && (
-          <div className={s.section}>
-            <p>
+          <div className={ui.stack}>
+            <p className={ui.flush}>
               Заказ <b>{info.order.number}</b> · {info.order.status}
               {info.order.guest ? ' · гость' : ''} · оплачено деньгами{' '}
               {formatRub(info.order.cashKopecks)}
@@ -386,49 +406,54 @@ function RefundsPanelView({
               {info.order.reviewReason && ` · причина проверки: ${info.order.reviewReason}`}
             </p>
             {info.tickets.length > 0 && (
-              <table className={s.table}>
-                <thead>
-                  <tr>
-                    <th>Вернуть</th>
-                    <th>Билет</th>
-                    <th>Статус</th>
-                    <th>Деньгами</th>
-                    <th>Бонусами</th>
-                    <th>Сбор</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {info.tickets.map((t) => (
-                    <tr key={t.number}>
-                      <td>
-                        <input
-                          type="checkbox"
-                          aria-label={`Вернуть билет ${t.number}`}
-                          disabled={t.status !== 'ISSUED'}
-                          checked={selected.has(t.number)}
-                          onChange={(e) => {
-                            const next = new Set(selected)
-                            if (e.target.checked) next.add(t.number)
-                            else next.delete(t.number)
-                            setSelected(next)
-                            setConfirming(false)
-                          }}
-                        />
-                      </td>
-                      <td>{t.number}</td>
-                      <td>{TICKET_LABEL[t.status]}</td>
-                      <td>{formatRub(t.cashKopecks)}</td>
-                      <td>{formatRub(t.bonusKopecks)}</td>
-                      <td>{formatRub(t.feeKopecks)}</td>
+              <div className={ui.tableWrap}>
+                <table className={ui.table}>
+                  <thead>
+                    <tr>
+                      <th>Вернуть</th>
+                      <th>Билет</th>
+                      <th>Статус</th>
+                      <th>Деньгами</th>
+                      <th>Бонусами</th>
+                      <th>Сбор</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {info.tickets.map((t) => (
+                      <tr key={t.number}>
+                        <td>
+                          <input
+                            type="checkbox"
+                            className={ui.checkbox}
+                            aria-label={`Вернуть билет ${t.number}`}
+                            disabled={t.status !== 'ISSUED'}
+                            checked={selected.has(t.number)}
+                            onChange={(e) => {
+                              const next = new Set(selected)
+                              if (e.target.checked) next.add(t.number)
+                              else next.delete(t.number)
+                              setSelected(next)
+                              setConfirming(false)
+                            }}
+                          />
+                        </td>
+                        <td className={ui.num}>{t.number}</td>
+                        <td>
+                          <Chip tone={TICKET_TONE[t.status]}>{TICKET_LABEL[t.status]}</Chip>
+                        </td>
+                        <td className={ui.num}>{formatRub(t.cashKopecks)}</td>
+                        <td className={ui.num}>{formatRub(t.bonusKopecks)}</td>
+                        <td className={ui.num}>{formatRub(t.feeKopecks)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
             {(chosen.length > 0 || whole) && (
-              <div className={s.section}>
+              <div className={ui.stack}>
                 {!whole && (
-                  <label>
+                  <label className={ui.check}>
                     <input
                       type="checkbox"
                       checked={includeFee}
@@ -436,14 +461,14 @@ function RefundsPanelView({
                         setIncludeFee(e.target.checked)
                         setConfirming(false)
                       }}
-                    />{' '}
+                    />
                     Вернуть сервисный сбор
                   </label>
                 )}
-                <label>
+                <label className={ui.field}>
                   Причина (обязательно, попадёт в журнал)
                   <textarea
-                    className={s.input}
+                    className={ui.input}
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}
                     maxLength={500}
@@ -451,7 +476,7 @@ function RefundsPanelView({
                     required
                   />
                 </label>
-                <p>
+                <p className={ui.flush}>
                   {whole
                     ? 'Заказ без билетов — возврат всего платежа.'
                     : chosen.length === issued.length
@@ -462,7 +487,7 @@ function RefundsPanelView({
                   билеты бонусы будут сторнированы.
                 </p>
                 {confirming ? (
-                  <div className={s.row}>
+                  <div className={ui.actions}>
                     <Button onClick={submit} disabled={busy}>
                       {busy ? 'Оформляем…' : `Подтвердить возврат ${formatRub(total.cash)}`}
                     </Button>
@@ -471,9 +496,16 @@ function RefundsPanelView({
                     </Button>
                   </div>
                 ) : (
-                  <Button onClick={() => setConfirming(true)} disabled={reason.trim().length < 3}>
-                    Оформить возврат
-                  </Button>
+                  <div className={ui.actions}>
+                    <Button onClick={() => setConfirming(true)} disabled={reason.trim().length < 3}>
+                      Оформить возврат
+                    </Button>
+                    {reason.trim().length < 3 && (
+                      <span className={`${ui.muted} ${ui.small}`}>
+                        Кнопка станет активной, когда укажете причину.
+                      </span>
+                    )}
+                  </div>
                 )}
               </div>
             )}
@@ -486,84 +518,74 @@ function RefundsPanelView({
         role="tabpanel"
         aria-labelledby="refunds-tab-recent"
         hidden={tab !== 'recent'}
-        className={s.card}
       >
         {recent.length === 0 ? (
-          <p>Возвратов пока нет.</p>
+          <EmptyState title="Возвратов пока нет">
+            Здесь будут все возвраты — по заявкам зрителей и оформленные вручную — со статусом
+            банка.
+          </EmptyState>
         ) : (
-          <table className={s.table}>
-            <thead>
-              <tr>
-                <th>Когда</th>
-                <th>Заказ / билеты</th>
-                <th>Сумма</th>
-                <th>Статус</th>
-                <th>Кто и почему</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {recent.map((r) => (
-                <tr key={r.id}>
-                  <td>{time(r.createdAt)}</td>
-                  <td>
-                    {r.orderNumber}
-                    <br />
-                    <small>{r.ticketNumbers.join(', ') || 'весь платёж'}</small>
-                  </td>
-                  <td>
-                    {formatRub(r.cashKopecks)}
-                    {(r.certificateKopecks ?? 0) > 0 && (
-                      <>
-                        <br />
+          <div className={ui.tableWrap}>
+            <table className={ui.table}>
+              <thead>
+                <tr>
+                  <th>Когда</th>
+                  <th>Заказ / билеты</th>
+                  <th>Сумма</th>
+                  <th>Статус</th>
+                  <th>Кто и почему</th>
+                  <th>
+                    <span className={ui.visuallyHidden}>Действия</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {recent.map((r) => (
+                  <tr key={r.id}>
+                    <td className={ui.num}>{time(r.createdAt)}</td>
+                    <td>
+                      {r.orderNumber}
+                      <small>{r.ticketNumbers.join(', ') || 'весь платёж'}</small>
+                    </td>
+                    <td className={ui.num}>
+                      {formatRub(r.cashKopecks)}
+                      {(r.certificateKopecks ?? 0) > 0 && (
                         <small>на сертификат {formatRub(r.certificateKopecks ?? 0)}</small>
-                      </>
-                    )}
-                    {r.bonusKopecks > 0 && (
-                      <>
-                        <br />
-                        <small>бонусами {formatRub(r.bonusKopecks)}</small>
-                      </>
-                    )}
-                    {r.bonusReversalKopecks > 0 && (
-                      <>
-                        <br />
+                      )}
+                      {r.bonusKopecks > 0 && <small>бонусами {formatRub(r.bonusKopecks)}</small>}
+                      {r.bonusReversalKopecks > 0 && (
                         <small>сторно начисления {formatRub(r.bonusReversalKopecks)}</small>
-                      </>
-                    )}
-                  </td>
-                  <td>
-                    {STATUS_LABEL[r.status]}
-                    {r.lastError && (
-                      <>
-                        <br />
+                      )}
+                    </td>
+                    <td>
+                      <Chip tone={STATUS_TONE[r.status]}>{STATUS_LABEL[r.status]}</Chip>
+                      {r.lastError && (
                         <small>
                           банк: {r.lastError}, попыток {r.attempts}
                         </small>
-                      </>
-                    )}
-                  </td>
-                  <td>
-                    {r.requestedBy}
-                    <br />
-                    <small>{r.reason}</small>
-                  </td>
-                  <td>
-                    {(r.status === 'MANUAL_REVIEW' || r.status === 'REQUESTED') && (
-                      <Button
-                        buttonStyle="secondary"
-                        size="small"
-                        disabled={busy}
-                        onClick={() => retry(r.id)}
-                      >
-                        Повторить запрос в банк
-                      </Button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                      )}
+                    </td>
+                    <td>
+                      {r.requestedBy}
+                      <small>{r.reason}</small>
+                    </td>
+                    <td>
+                      {(r.status === 'MANUAL_REVIEW' || r.status === 'REQUESTED') && (
+                        <Button
+                          buttonStyle="secondary"
+                          size="small"
+                          disabled={busy}
+                          onClick={() => retry(r.id)}
+                        >
+                          Повторить запрос в банк
+                        </Button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
 
@@ -573,57 +595,66 @@ function RefundsPanelView({
           role="tabpanel"
           aria-labelledby="refunds-tab-policy"
           hidden={tab !== 'policy'}
-          className={s.card}
+          className={ui.card}
         >
-          <p>
-            Зритель подаёт заявку в личном кабинете, решение принимает сотрудник (вкладка «Заявки»).
-            Проценты — от номинала билета без сервисного сбора; ниже минимума закона их не опустить.
-            Сбор возвращается только при переносе, отмене или замене спектакля.
-          </p>
-          <form onSubmit={savePolicy} className={s.stack}>
-            <fieldset disabled={!canEditPolicy || busy} className={s.fieldset}>
-              <p className={s.flush}>За 10 и более дней до дня спектакля — 100% (по закону).</p>
-              <label>
-                За 9–5 дней, % (не меньше 50)
-                <input
-                  className={`${s.input} ${s.inputShort}`}
-                  type="number"
-                  min={50}
-                  max={100}
-                  value={policy.halfPercent}
-                  onChange={(e) => setPolicy({ ...policy, halfPercent: Number(e.target.value) })}
-                />
-              </label>
-              <label>
-                За 4–3 дня, % (не меньше 30)
-                <input
-                  className={`${s.input} ${s.inputShort}`}
-                  type="number"
-                  min={30}
-                  max={100}
-                  value={policy.lowPercent}
-                  onChange={(e) => setPolicy({ ...policy, lowPercent: Number(e.target.value) })}
-                />
-              </label>
-              <p className={s.flush}>
+          <div>
+            <h2 className={ui.cardTitle}>Правила возврата</h2>
+            <p className={ui.cardText}>
+              Зритель подаёт заявку в личном кабинете, решение принимает сотрудник (вкладка
+              «Заявки»). Проценты — от номинала билета без сервисного сбора; ниже минимума закона их
+              не опустить. Сбор возвращается только при переносе, отмене или замене спектакля.
+            </p>
+          </div>
+          <form onSubmit={savePolicy} className={ui.stack}>
+            <fieldset disabled={!canEditPolicy || busy} className={ui.fieldset}>
+              <p className={ui.flush}>За 10 и более дней до дня спектакля — 100% (по закону).</p>
+              <div className={`${ui.fieldGrid} ${ui.narrow}`}>
+                <label className={ui.field}>
+                  За 9–5 дней, % (не меньше 50)
+                  <input
+                    className={`${ui.input} ${ui.inputShort}`}
+                    type="number"
+                    min={50}
+                    max={100}
+                    value={policy.halfPercent}
+                    onChange={(e) => setPolicy({ ...policy, halfPercent: Number(e.target.value) })}
+                  />
+                </label>
+                <label className={ui.field}>
+                  За 4–3 дня, % (не меньше 30)
+                  <input
+                    className={`${ui.input} ${ui.inputShort}`}
+                    type="number"
+                    min={30}
+                    max={100}
+                    value={policy.lowPercent}
+                    onChange={(e) => setPolicy({ ...policy, lowPercent: Number(e.target.value) })}
+                  />
+                </label>
+              </div>
+              <p className={ui.flush}>
                 Меньше 3 дней — только болезнь зрителя или смерть близкого, с документом (до 14 дней
                 после спектакля).
               </p>
-              <label>
+              <label className={ui.check}>
                 <input
                   type="checkbox"
                   checked={policy.returnToSale}
                   onChange={(e) => setPolicy({ ...policy, returnToSale: e.target.checked })}
-                />{' '}
+                />
                 Возвращённое место снова в продаже
               </label>
             </fieldset>
             {canEditPolicy ? (
-              <Button type="submit" disabled={busy}>
-                Сохранить политику
-              </Button>
+              <div className={ui.actions}>
+                <Button type="submit" disabled={busy}>
+                  Сохранить политику
+                </Button>
+              </div>
             ) : (
-              <p>Менять политику может администратор театра.</p>
+              <p className={`${ui.flush} ${ui.muted}`}>
+                Менять политику может администратор театра.
+              </p>
             )}
           </form>
         </section>

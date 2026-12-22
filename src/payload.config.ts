@@ -49,6 +49,10 @@ const config = buildConfig({
       // Меню по задачам театра: группы с разделами Payload и своими экранами (AdminNav.tsx).
       beforeNavLinks: ['/payload/components/AdminNav#AdminNav'],
       views: {
+        // Стартовая /admin: приветствие, сводка по афише, частые действия и разделы меню.
+        dashboard: {
+          Component: '/payload/components/dashboard/Dashboard#Dashboard',
+        },
         // Вход без пароля: почта → код из письма → код из приложения (src/payload/auth/codeLogin.ts).
         login: {
           Component: '/payload/components/LoginCodeView#LoginCodeView',

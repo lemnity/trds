@@ -1,16 +1,12 @@
 'use client'
 
 import { Button } from '@payloadcms/ui'
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-  type CSSProperties,
-  type DragEvent,
-} from 'react'
+import { useCallback, useEffect, useMemo, useState, type DragEvent } from 'react'
 
 import { LEAD_FORMATS } from '@/modules/leads'
+
+import { Chip, EmptyState, ui, type ChipTone } from '../AdminUi'
+import s from './leads.module.css'
 
 /**
  * Канбан корпоративов (T-065, design.md §10): колонки «Новые», «В работе», «Готово» и архив.
@@ -58,11 +54,18 @@ type Board = {
   clientEmailEnabled: boolean
 }
 
-const COLUMNS: { status: Status; title: string }[] = [
-  { status: 'new', title: 'Новые' },
-  { status: 'in_progress', title: 'В работе' },
-  { status: 'done', title: 'Готово' },
+const COLUMNS: { status: Status; title: string; empty: string }[] = [
+  { status: 'new', title: 'Новые', empty: 'Сюда попадают заявки с формы «Корпоративы» на сайте.' },
+  { status: 'in_progress', title: 'В работе', empty: 'Перетащите сюда заявку, когда возьмёте её.' },
+  { status: 'done', title: 'Готово', empty: 'Сюда — заявки, по которым всё договорено.' },
 ]
+
+const STATUS_TONE: Record<Status, ChipTone> = {
+  new: 'info',
+  in_progress: 'warn',
+  done: 'ok',
+  archived: 'neutral',
+}
 
 const STATUS_LABEL: Record<Status, string> = {
   new: 'Новые',
@@ -101,22 +104,6 @@ const timeRu = (iso: string) =>
     minute: '2-digit',
     timeZone: 'Asia/Yekaterinburg',
   })
-
-const column: CSSProperties = {
-  flex: '1 1 0',
-  minWidth: 240,
-  background: 'var(--theme-elevation-50)',
-  borderRadius: 8,
-  padding: '0.75rem',
-}
-
-const cardStyle: CSSProperties = {
-  background: 'var(--theme-elevation-0)',
-  border: '1px solid var(--theme-elevation-150)',
-  borderRadius: 6,
-  padding: '0.6rem 0.75rem',
-  marginBottom: '0.5rem',
-}
 
 export function LeadsBoard({ apiUrl }: { apiUrl: string }) {
   const [board, setBoard] = useState<Board | null>(null)
@@ -202,7 +189,7 @@ export function LeadsBoard({ apiUrl }: { apiUrl: string }) {
   const shownDetailError = selected ? detailError : null
 
   const staffLabel = useMemo(() => {
-    const map = new Map((board?.staff ?? []).map((s) => [s.id, s.label]))
+    const map = new Map((board?.staff ?? []).map((st) => [st.id, st.label]))
     return (id: string | null) => (id ? (map.get(id) ?? `сотрудник #${id}`) : null)
   }, [board])
 
@@ -269,24 +256,27 @@ export function LeadsBoard({ apiUrl }: { apiUrl: string }) {
 
   if (loadError && !board)
     return (
-      <section style={{ marginTop: '2rem' }}>
-        <h1>Корпоративы</h1>
-        <p role="alert">{loadError}</p>
-        <Button onClick={() => void load()}>Повторить</Button>
-      </section>
+      <div className={ui.stack}>
+        <p role="alert" className={ui.alert}>
+          {loadError}
+        </p>
+        <div className={ui.actions}>
+          <Button onClick={() => void load()}>Повторить</Button>
+        </div>
+      </div>
     )
 
   if (!board)
     return (
-      <section style={{ marginTop: '2rem' }} aria-busy="true">
-        <h1>Корпоративы</h1>
-        <p>Загружаем заявки…</p>
-      </section>
+      <p aria-busy="true" className={`${ui.flush} ${ui.muted}`}>
+        Загружаем заявки…
+      </p>
     )
 
   const renderCard = (card: Card) => {
     const targets = board.transitions[card.status] ?? []
     const busy = busyId === card.id
+    const isSelected = selected === card.id
     return (
       <li
         key={card.id}
@@ -295,146 +285,122 @@ export function LeadsBoard({ apiUrl }: { apiUrl: string }) {
           e.dataTransfer.setData('text/plain', card.id)
           e.dataTransfer.effectAllowed = 'move'
         }}
-        style={{
-          ...cardStyle,
-          listStyle: 'none',
-          opacity: busy ? 0.6 : 1,
-          outline: selected === card.id ? '2px solid var(--theme-success-500)' : undefined,
-        }}
+        className={`${s.card} ${isSelected ? s.cardSelected : ''} ${busy ? s.cardBusy : ''}`}
         aria-busy={busy || undefined}
       >
         <button
           type="button"
           onClick={() => setSelected(card.id === selected ? null : card.id)}
-          style={{
-            background: 'none',
-            border: 0,
-            padding: 0,
-            font: 'inherit',
-            color: 'inherit',
-            textAlign: 'left',
-            cursor: 'pointer',
-            display: 'block',
-            width: '100%',
-          }}
-          aria-expanded={selected === card.id}
+          className={s.cardButton}
+          aria-expanded={isSelected}
           aria-controls="lead-detail"
         >
-          <strong>{card.name}</strong>
-          {card.duplicate && (
-            <span style={{ marginLeft: 6, fontSize: 12, color: 'var(--theme-warning-650)' }}>
-              возможный повтор
-            </span>
-          )}
-          <br />
-          <span style={{ fontSize: 13 }}>
+          <span className={s.cardName}>
+            {card.name}
+            {card.duplicate && <Chip tone="warn">возможный повтор</Chip>}
+          </span>
+          <span className={s.cardMeta}>
             {formatLabel(card.format)} · {dateRu(card.eventDate)}
             {card.guests ? ` · ${card.guests} гостей` : ''}
           </span>
-          <br />
-          <span style={{ fontSize: 12, color: 'var(--theme-elevation-500)' }}>
+          <span className={s.cardAssignee}>
             {staffLabel(card.assignee) ?? 'без ответственного'}
           </span>
         </button>
-        <div style={{ marginTop: 6, fontSize: 12 }}>
-          <select
-            aria-label={`Перевести «${card.name}»`}
-            value=""
-            disabled={!!busyId || targets.length === 0}
-            onChange={(e) => {
-              if (e.target.value) void move(card, e.target.value as Status)
-            }}
-            style={{ width: '100%' }}
-          >
-            <option value="">{busy ? 'Сохраняем…' : 'Перевести в…'}</option>
-            {targets.map((t) => (
-              <option key={t} value={t}>
-                {STATUS_LABEL[t]}
-              </option>
-            ))}
-          </select>
-        </div>
+        <select
+          aria-label={`Перевести «${card.name}»`}
+          className={`${ui.input} ${s.move}`}
+          value=""
+          disabled={!!busyId || targets.length === 0}
+          onChange={(e) => {
+            if (e.target.value) void move(card, e.target.value as Status)
+          }}
+        >
+          <option value="">{busy ? 'Сохраняем…' : 'Перевести в…'}</option>
+          {targets.map((t) => (
+            <option key={t} value={t}>
+              {STATUS_LABEL[t]}
+            </option>
+          ))}
+        </select>
       </li>
     )
   }
 
   const archived = board.cards.filter((c) => c.status === 'archived')
+  const detailOpen = Boolean(shownDetail || shownDetailError)
 
   return (
-    <section style={{ marginTop: '2rem', marginBottom: '3rem' }} aria-labelledby="leads-title">
-      <h1 id="leads-title">Корпоративы</h1>
-      <p style={{ color: 'var(--theme-elevation-600)' }}>
-        Перетащите карточку в колонку или выберите «Перевести в…». Контакты — в карточке заявки.
-      </p>
-      <label style={{ display: 'inline-flex', gap: 8, alignItems: 'center', marginBottom: '1rem' }}>
-        <input type="checkbox" disabled checked={false} readOnly />
-        Сообщать клиенту о смене статуса письмом
-        <span style={{ fontSize: 12, color: 'var(--theme-elevation-500)' }}>
-          (включится после решения театра)
-        </span>
-      </label>
-      <p role="status" aria-live="polite" style={{ minHeight: '1.5em' }}>
+    <section className={ui.stack} aria-label="Заявки на корпоративы">
+      <div className={s.toolbar}>
+        <p className={`${ui.flush} ${ui.muted}`}>
+          Перетащите карточку в колонку или выберите «Перевести в…». Контакты — в карточке заявки.
+        </p>
+        <label className={`${ui.check} ${s.mailToggle}`}>
+          <input type="checkbox" disabled checked={false} readOnly />
+          Сообщать клиенту о смене статуса письмом
+          <span className={`${ui.muted} ${ui.small}`}>(включится после решения театра)</span>
+        </label>
+      </div>
+      <p
+        role="status"
+        aria-live="polite"
+        className={notice || loadError ? ui.info : ui.visuallyHidden}
+      >
         {notice ?? loadError}
       </p>
 
-      <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-start', flexWrap: 'wrap' }}>
-        {COLUMNS.map(({ status, title }) => {
-          const cards = board.cards.filter((c) => c.status === status)
-          return (
-            <div
-              key={status}
-              style={{
-                ...column,
-                boxShadow:
-                  dragOver === status ? 'inset 0 0 0 2px var(--theme-success-500)' : undefined,
-              }}
-              onDragOver={(e) => {
-                e.preventDefault()
-                setDragOver(status)
-              }}
-              onDragLeave={() => setDragOver(null)}
-              onDrop={onDrop(status)}
-              aria-labelledby={`col-${status}`}
-              role="region"
-            >
-              <h2 id={`col-${status}`} style={{ fontSize: 16, margin: '0 0 0.75rem' }}>
-                {title} <span style={{ color: 'var(--theme-elevation-500)' }}>{cards.length}</span>
-              </h2>
-              <ul style={{ margin: 0, padding: 0 }}>
-                {cards.length ? (
-                  cards.map(renderCard)
-                ) : (
-                  <li style={{ listStyle: 'none' }}>Пусто</li>
-                )}
-              </ul>
-            </div>
-          )
-        })}
+      <div className={`${s.layout} ${detailOpen ? s.layoutWithDetail : ''}`}>
+        <div className={s.board}>
+          {COLUMNS.map(({ status, title, empty }) => {
+            const cards = board.cards.filter((c) => c.status === status)
+            return (
+              <div
+                key={status}
+                className={`${s.column} ${dragOver === status ? s.columnOver : ''}`}
+                onDragOver={(e) => {
+                  e.preventDefault()
+                  setDragOver(status)
+                }}
+                onDragLeave={() => setDragOver(null)}
+                onDrop={onDrop(status)}
+                aria-labelledby={`col-${status}`}
+                role="region"
+              >
+                <h2 id={`col-${status}`} className={s.columnTitle}>
+                  <Chip tone={STATUS_TONE[status]}>{title}</Chip>
+                  <span className={s.columnCount}>{cards.length}</span>
+                </h2>
+                <ul className={s.cards}>
+                  {cards.length ? (
+                    cards.map(renderCard)
+                  ) : (
+                    <li className={s.columnEmpty}>
+                      <b>Пусто</b>
+                      <span>{empty}</span>
+                    </li>
+                  )}
+                </ul>
+              </div>
+            )
+          })}
+        </div>
 
-        {shownDetail || shownDetailError ? (
-          <aside
-            id="lead-detail"
-            aria-label="Заявка"
-            style={{
-              ...column,
-              flex: '1 1 320px',
-              background: 'var(--theme-elevation-0)',
-              border: '1px solid var(--theme-elevation-150)',
-            }}
-          >
+        {detailOpen ? (
+          <aside id="lead-detail" aria-label="Заявка" className={`${ui.card} ${s.detail}`}>
             {shownDetailError ? (
-              <p role="alert">{shownDetailError}</p>
+              <p role="alert" className={ui.alert}>
+                {shownDetailError}
+              </p>
             ) : shownDetail ? (
               <>
-                <h2 style={{ fontSize: 18, marginTop: 0 }}>{shownDetail.name}</h2>
-                <dl
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'auto 1fr',
-                    gap: '4px 12px',
-                    margin: 0,
-                  }}
-                >
+                <div className={ui.cardHead}>
+                  <h2 className={ui.cardTitle}>{shownDetail.name}</h2>
+                  <Chip tone={STATUS_TONE[shownDetail.status]}>
+                    {STATUS_LABEL[shownDetail.status]}
+                  </Chip>
+                </div>
+                <dl className={s.facts}>
                   <dt>Статус</dt>
                   <dd>{STATUS_LABEL[shownDetail.status]}</dd>
                   <dt>Формат</dt>
@@ -467,70 +433,76 @@ export function LeadsBoard({ apiUrl }: { apiUrl: string }) {
                   <dd>{timeRu(shownDetail.createdAt)}</dd>
                 </dl>
                 {shownDetail.duplicateOf && (
-                  <p style={{ fontSize: 13 }}>
+                  <p className={ui.warning}>
                     Возможный повтор: с этого контакта была заявка за последние сутки.
                   </p>
                 )}
-                <label style={{ display: 'block', margin: '1rem 0' }}>
+                <label className={ui.field}>
                   Ответственный
                   <select
+                    className={ui.input}
                     value={shownDetail.assignee ?? ''}
                     disabled={!!busyId}
                     onChange={(e) => void assign(shownDetail, e.target.value)}
-                    style={{ display: 'block', width: '100%', marginTop: 4 }}
                   >
                     <option value="">Не назначен</option>
-                    {board.staff.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.label}
+                    {board.staff.map((st) => (
+                      <option key={st.id} value={st.id}>
+                        {st.label}
                       </option>
                     ))}
                   </select>
                 </label>
-                <h3 style={{ fontSize: 15 }}>История</h3>
-                <ol style={{ paddingLeft: '1.2rem', fontSize: 13 }}>
-                  {shownDetail.history.map((h) => (
-                    <li key={h.id}>
-                      {timeRu(h.createdAt)}:{' '}
-                      {h.fromStatus ? `${STATUS_LABEL[h.fromStatus]} → ` : 'создана → '}
-                      {STATUS_LABEL[h.toStatus]}
-                      {' · '}
-                      {h.actor ? staffLabel(h.actor) : 'посетитель сайта'}
-                    </li>
-                  ))}
-                </ol>
-                <Button buttonStyle="secondary" onClick={() => setSelected(null)}>
-                  Закрыть
-                </Button>
+                <div>
+                  <h3 className={s.historyTitle}>История</h3>
+                  <ol className={s.history}>
+                    {shownDetail.history.map((h) => (
+                      <li key={h.id}>
+                        <span className={ui.muted}>{timeRu(h.createdAt)}:</span>{' '}
+                        {h.fromStatus ? `${STATUS_LABEL[h.fromStatus]} → ` : 'создана → '}
+                        {STATUS_LABEL[h.toStatus]}
+                        {' · '}
+                        {h.actor ? staffLabel(h.actor) : 'посетитель сайта'}
+                      </li>
+                    ))}
+                  </ol>
+                </div>
               </>
             ) : null}
+            <div className={ui.actions}>
+              <Button buttonStyle="secondary" onClick={() => setSelected(null)}>
+                Закрыть
+              </Button>
+            </div>
           </aside>
         ) : null}
       </div>
 
-      <div style={{ marginTop: '1.5rem' }}>
-        <Button
-          buttonStyle="secondary"
-          onClick={() => setShowArchive((v) => !v)}
-          aria-expanded={showArchive}
-        >
-          {showArchive ? 'Скрыть архив' : `Архив (${archived.length})`}
-        </Button>
+      <div className={ui.stack}>
+        <div className={ui.actions}>
+          <Button
+            buttonStyle="secondary"
+            onClick={() => setShowArchive((v) => !v)}
+            aria-expanded={showArchive}
+          >
+            {showArchive ? 'Скрыть архив' : `Архив (${archived.length})`}
+          </Button>
+        </div>
         {showArchive && (
           <div
-            style={{ ...column, marginTop: '0.75rem', maxWidth: 480 }}
+            className={`${s.column} ${s.archive}`}
             onDragOver={(e) => e.preventDefault()}
             onDrop={onDrop('archived')}
             role="region"
             aria-label="Архив"
           >
-            <ul style={{ margin: 0, padding: 0 }}>
-              {archived.length ? (
-                archived.map(renderCard)
-              ) : (
-                <li style={{ listStyle: 'none' }}>Пусто</li>
-              )}
-            </ul>
+            {archived.length ? (
+              <ul className={s.cards}>{archived.map(renderCard)}</ul>
+            ) : (
+              <EmptyState title="Архив пуст" compact>
+                Переведите сюда заявку, которая больше не нужна, — она не будет мешать на доске.
+              </EmptyState>
+            )}
           </div>
         )}
       </div>
