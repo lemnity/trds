@@ -13,11 +13,16 @@
   column-gap: 1.25rem;
   row-gap: 0.6rem;
   padding: 1.1rem 1.25rem;
+  transition: background-color var(--motion-base) var(--ease-standard);
 }
 
 /* Наведение — без тени: название строки становится фирменным синим (ниже). */
 .row:hover .title a {
   color: var(--color-brand);
+}
+
+.row:hover:hover {
+  background-color: var(--color-surface-hover);
 }
 
 .highlight {

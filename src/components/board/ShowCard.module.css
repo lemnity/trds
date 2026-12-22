@@ -1,5 +1,6 @@
 .card {
   position: relative;
+  transition: background-color var(--motion-base) var(--ease-standard);
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -11,6 +12,10 @@
 /* Наведение — без тени и подъёма (они удешевляют): название становится фирменным синим. */
 .card:hover .title a {
   color: var(--color-brand);
+}
+
+.card:hover:hover {
+  background-color: var(--color-surface-hover);
 }
 
 .card:focus-within {

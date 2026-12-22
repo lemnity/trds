@@ -7,6 +7,8 @@
   /* Brand */
   --color-background: #f3f2ef;
   --color-surface: #ffffff;
+  /* Карточка под курсором: чуть теплее белого, между поверхностью и фоном страницы. */
+  --color-surface-hover: #faf8f4;
   --color-ink: #15171c;
   --color-muted: #5d626b;
   --color-hairline: #e3e1dc;
