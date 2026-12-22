@@ -38,6 +38,7 @@ import { AdminIcon as AdminIcon_547aa444501e522c092c005941ad7303 } from '../../.
 import { AdminLogo as AdminLogo_547aa444501e522c092c005941ad7303 } from '../../../payload/components/AdminBrand'
 import { AdminNav as AdminNav_d75d6f53ddc8c45ae1d1a1f42b3751a0 } from '../../../payload/components/AdminNav'
 import { MfaGate as MfaGate_d6a0b852bad1732cd89c9176c6b9d902 } from '../../../payload/components/MfaGate'
+import { Dashboard as Dashboard_5fc4861f575cba501b9500f574593620 } from '../../../payload/components/dashboard/Dashboard'
 import { LoginCodeView as LoginCodeView_be752d599afafc8eadc8cef4cc6435ef } from '../../../payload/components/LoginCodeView'
 import { ForgotPasswordRedirect as ForgotPasswordRedirect_be752d599afafc8eadc8cef4cc6435ef } from '../../../payload/components/LoginCodeView'
 import { MfaView as MfaView_dbf05a2196efb27b67541baf318167ee } from '../../../payload/components/MfaView'
@@ -91,6 +92,7 @@ export const importMap = {
   "/payload/components/AdminBrand#AdminLogo": AdminLogo_547aa444501e522c092c005941ad7303,
   "/payload/components/AdminNav#AdminNav": AdminNav_d75d6f53ddc8c45ae1d1a1f42b3751a0,
   "/payload/components/MfaGate#MfaGate": MfaGate_d6a0b852bad1732cd89c9176c6b9d902,
+  "/payload/components/dashboard/Dashboard#Dashboard": Dashboard_5fc4861f575cba501b9500f574593620,
   "/payload/components/LoginCodeView#LoginCodeView": LoginCodeView_be752d599afafc8eadc8cef4cc6435ef,
   "/payload/components/LoginCodeView#ForgotPasswordRedirect": ForgotPasswordRedirect_be752d599afafc8eadc8cef4cc6435ef,
   "/payload/components/MfaView#MfaView": MfaView_dbf05a2196efb27b67541baf318167ee,

@@ -21,7 +21,7 @@ type Item =
   | { label: string; global: string }
   | { label: string; view: string; roles?: string[] }
 
-const MENU: { label: string; items: Item[] }[] = [
+export const MENU: { label: string; items: Item[] }[] = [
   {
     label: 'Афиша',
     items: [

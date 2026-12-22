@@ -18,7 +18,13 @@ export function CertificatesView(props: AdminViewServerProps) {
   const canManage = hasRole(req, CERTIFICATES_ROLES)
   const canRequestRefund = hasRole(req, CERTIFICATE_REFUND_REQUEST_ROLES)
   return (
-    <AdminPage props={props} roles={CERTIFICATES_VIEW_ROLES} path="/certificates">
+    <AdminPage
+      props={props}
+      roles={CERTIFICATES_VIEW_ROLES}
+      path="/certificates"
+      title="Подарочные сертификаты"
+      description="Выпуск сертификатов, их статусы и возврат остатка по заявлению владельца."
+    >
       {({ apiUrl }) => (
         <CertificatesAdmin
           apiUrl={`${apiUrl}/cms/certificates`}

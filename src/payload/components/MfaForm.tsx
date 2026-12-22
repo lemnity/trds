@@ -5,6 +5,7 @@ import { useState, type FormEvent } from 'react'
 
 import { MfaQr } from './MfaQr'
 import { useAdminDialog } from './AdminDialog'
+import m from './mfa.module.css'
 
 type Status = {
   required: boolean
@@ -25,15 +26,6 @@ const ERRORS: Record<string, string> = {
 }
 
 const groups = (s: string) => s.match(/.{1,4}/g)?.join(' ') ?? s
-
-const field: React.CSSProperties = {
-  display: 'block',
-  width: '100%',
-  padding: '0.6rem 0.75rem',
-  fontSize: '1.25rem',
-  letterSpacing: '0.2em',
-  marginTop: '0.5rem',
-}
 
 /** Форма второго фактора. Все решения принимает сервер; здесь — ввод и понятные состояния. */
 type MfaFormProps = {
@@ -135,10 +127,10 @@ function MfaFormView({
   }
 
   const codeInput = (
-    <label style={{ display: 'block', margin: '1rem 0' }}>
+    <label className={m.field}>
       {useRecovery ? 'Код восстановления' : 'Код из приложения (6 цифр)'}
       <input
-        style={field}
+        className={m.code}
         value={code}
         onChange={(e) => setCode(e.target.value)}
         inputMode={useRecovery ? 'text' : 'numeric'}
@@ -153,20 +145,20 @@ function MfaFormView({
   )
 
   const errorBox = error && (
-    <p id="mfa-error" role="alert" style={{ color: 'var(--theme-error-500)' }}>
+    <p id="mfa-error" role="alert" className={m.error}>
       {error}
     </p>
   )
 
   if (codes)
     return (
-      <section aria-labelledby="mfa-title">
+      <section aria-labelledby="mfa-title" className={m.card}>
         <h1 id="mfa-title">Коды восстановления</h1>
         <p>
           Сохраните их в надёжном месте (менеджер паролей или распечатка). Каждый код работает один
           раз — если телефон потерян. Больше они не покажутся.
         </p>
-        <ol style={{ fontFamily: 'monospace', fontSize: '1.1rem', columns: 2 }}>
+        <ol className={m.codes}>
           {codes.map((c) => (
             <li key={c}>{c}</li>
           ))}
@@ -177,7 +169,7 @@ function MfaFormView({
 
   if (!status.enrolled)
     return (
-      <section aria-labelledby="mfa-title">
+      <section aria-labelledby="mfa-title" className={m.card}>
         <h1 id="mfa-title">Второй фактор</h1>
         <p>
           {status.required
@@ -189,13 +181,13 @@ function MfaFormView({
             Настроить
           </Button>
         ) : (
-          <form onSubmit={confirm}>
+          <form onSubmit={confirm} className={m.form}>
             <p>1. Отсканируйте QR-код в приложении-аутентификаторе:</p>
             <MfaQr value={setup.otpauthUrl} />
             <p>
               Не сканируется — добавьте аккаунт вручную и введите ключ:
               <br />
-              <code style={{ fontSize: '1.1rem', userSelect: 'all' }}>{groups(setup.secret)}</code>
+              <code className={m.secret}>{groups(setup.secret)}</code>
             </p>
             <p>
               Или откройте ссылку на телефоне: <a href={setup.otpauthUrl}>добавить в приложение</a>
@@ -214,9 +206,9 @@ function MfaFormView({
 
   if (!status.verified)
     return (
-      <section aria-labelledby="mfa-title">
+      <section aria-labelledby="mfa-title" className={m.card}>
         <h1 id="mfa-title">Подтвердите вход</h1>
-        <form onSubmit={verify}>
+        <form onSubmit={verify} className={m.form}>
           {codeInput}
           {errorBox}
           <Button type="submit" disabled={busy || status.locked}>
@@ -226,7 +218,7 @@ function MfaFormView({
         <p>
           <button
             type="button"
-            className="btn btn--style-none"
+            className={`btn btn--style-none ${m.textButton}`}
             onClick={() => {
               setUseRecovery((v) => !v)
               setCode('')
@@ -242,17 +234,19 @@ function MfaFormView({
     )
 
   return (
-    <section aria-labelledby="mfa-title">
+    <section aria-labelledby="mfa-title" className={m.card}>
       <h1 id="mfa-title">Второй фактор включён</h1>
       <p>Осталось кодов восстановления: {status.recoveryCodesLeft}.</p>
       {errorBox}
-      <Button onClick={enterAdmin}>В админку</Button>{' '}
-      <Button buttonStyle="secondary" onClick={regenerate} disabled={busy}>
-        Новые коды восстановления
-      </Button>{' '}
-      <Button buttonStyle="secondary" onClick={reset} disabled={busy}>
-        Перенастроить на новом телефоне
-      </Button>
+      <div className={m.actions}>
+        <Button onClick={enterAdmin}>В админку</Button>
+        <Button buttonStyle="secondary" onClick={regenerate} disabled={busy}>
+          Новые коды восстановления
+        </Button>
+        <Button buttonStyle="secondary" onClick={reset} disabled={busy}>
+          Перенастроить на новом телефоне
+        </Button>
+      </div>
     </section>
   )
 }

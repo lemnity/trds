@@ -1,0 +1,207 @@
+/* Канбан корпоративов: колонки, карточки заявок, подробности справа. Общие поля и статусы — ../adminUi.module.css. */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+}
+
+.mailToggle {
+  flex-wrap: wrap;
+  color: var(--theme-elevation-650);
+}
+
+.layout {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+}
+
+.layoutWithDetail {
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+}
+
+.board {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.column {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background: var(--theme-elevation-50);
+  transition: border-color 140ms ease;
+}
+
+/* Карточку тащат над колонкой — рамка акцента, без теней. */
+.columnOver {
+  border-color: var(--turdus-accent);
+}
+
+.columnTitle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  font-size: 15px;
+}
+
+.columnCount {
+  color: var(--theme-elevation-650);
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.cards {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.columnEmpty {
+  display: grid;
+  gap: 4px;
+  padding: 16px 12px;
+  border: 1px solid var(--theme-elevation-150);
+  border-radius: 8px;
+  background: var(--theme-elevation-0);
+  color: var(--theme-elevation-650);
+  font-size: 13px;
+}
+
+.columnEmpty b {
+  color: var(--theme-text);
+  font-size: 14px;
+}
+
+.card {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--theme-elevation-150);
+  border-radius: 8px;
+  background: var(--theme-elevation-0);
+  transition: border-color 140ms ease;
+}
+
+.card:hover {
+  border-color: var(--theme-elevation-400);
+}
+
+.cardSelected,
+.cardSelected:hover {
+  border-color: var(--turdus-accent);
+  outline: 1px solid var(--turdus-accent);
+}
+
+.cardBusy {
+  opacity: 0.6;
+}
+
+.cardButton {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cardButton:focus-visible {
+  outline: 2px solid var(--turdus-accent);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+.cardName {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.cardMeta {
+  font-size: 13px;
+}
+
+.cardAssignee {
+  color: var(--theme-elevation-650);
+  font-size: 13px;
+}
+
+.move {
+  min-height: 40px;
+  padding: 6px 10px;
+  font-size: 14px;
+}
+
+.detail {
+  position: sticky;
+  top: 16px;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px 16px;
+  margin: 0;
+  font-size: 14px;
+}
+
+.facts dt {
+  color: var(--theme-elevation-650);
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.historyTitle {
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+
+.history {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 1.2rem;
+  font-size: 13px;
+}
+
+.archive {
+  max-width: 480px;
+}
+
+@media (max-width: 1100px) {
+  .layoutWithDetail {
+    grid-template-columns: 1fr;
+  }
+  .detail {
+    position: static;
+  }
+}
+
+@media (max-width: 800px) {
+  .board {
+    grid-template-columns: 1fr;
+  }
+}

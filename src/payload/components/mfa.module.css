@@ -1,0 +1,119 @@
+/* Экран второго фактора /admin/mfa: только оформление — карточка, крупное поле кода, коды восстановления. */
+.card {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.card h1 {
+  margin: 0 0 8px;
+  font-size: 26px;
+  line-height: 1.2;
+}
+
+.card p {
+  margin: 8px 0;
+}
+
+.card :global(.btn) {
+  margin: 0;
+}
+
+.form {
+  display: grid;
+  gap: 4px;
+}
+
+.field {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.code {
+  display: block;
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 14px;
+  border: 1px solid var(--theme-elevation-400);
+  border-radius: 6px;
+  background: var(--theme-input-bg, var(--theme-elevation-0));
+  color: var(--theme-text);
+  font: inherit;
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.2em;
+  transition: border-color 140ms ease;
+}
+
+.code:hover {
+  border-color: var(--theme-elevation-600);
+}
+
+.code:focus-visible {
+  border-color: var(--turdus-accent);
+  outline: 2px solid var(--turdus-accent);
+  outline-offset: 0;
+}
+
+.error {
+  margin: 4px 0 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--theme-error-200);
+  border-radius: 6px;
+  background: var(--theme-error-50);
+  color: var(--theme-error-800);
+}
+
+.secret {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--theme-elevation-50);
+  font-size: 17px;
+  letter-spacing: 0.04em;
+  user-select: all;
+}
+
+.codes {
+  columns: 2;
+  margin: 8px 0 16px;
+  padding: 16px 16px 16px 40px;
+  border: 1px solid var(--theme-elevation-150);
+  border-radius: 8px;
+  background: var(--theme-elevation-50);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 17px;
+  line-height: 1.8;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.textButton {
+  min-height: 44px;
+  padding: 0;
+  color: var(--turdus-accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  transition: color 140ms ease;
+}
+
+.textButton:hover {
+  color: var(--turdus-accent-hover);
+}
+
+.textButton:focus-visible {
+  outline: 2px solid var(--turdus-accent);
+  outline-offset: 2px;
+}

@@ -1,10 +1,11 @@
 'use client'
 
 import { Button } from '@payloadcms/ui'
-import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 
 import { certificateSerial } from '@/modules/loyalty'
 import { useAdminDialog } from '../AdminDialog'
+import { Chip, EmptyState, Note, ui, type ChipTone } from '../AdminUi'
 
 /**
  * Сертификаты в админке (T-066): список, выпуск партии, аннулирование, возврат остатка деньгами
@@ -57,6 +58,29 @@ const STATUS_LABEL: Record<Status, string> = {
   refunded: 'Возвращён деньгами',
 }
 
+const STATUS_TONE: Record<Status, ChipTone> = {
+  issued: 'info',
+  activated: 'ok',
+  expired: 'neutral',
+  annulled: 'bad',
+  refund_requested: 'warn',
+  refunded: 'neutral',
+}
+
+/** Поля формы выпуска: подпись и подсказка под ней. */
+const ISSUE_FIELDS = [
+  ['amountRub', 'Номинал, ₽', null, 'number', { min: 1, step: 1, required: true }],
+  [
+    'count',
+    'Количество',
+    'До 500 за раз.',
+    'number',
+    { min: 1, max: 500, step: 1, required: true },
+  ],
+  ['validUntil', 'Действует до', 'Включительно. Пусто — год от активации.', 'date', {}],
+  ['comment', 'Комментарий', 'Для кого партия.', 'text', { maxLength: 500 }],
+] as const
+
 const ERRORS: Record<string, string> = {
   not_annullable: 'Аннулировать нельзя: сертификат уже активирован или аннулирован.',
   reason_required: 'Укажите причину.',
@@ -87,18 +111,6 @@ const serialLabel = (n: number) => certificateSerial(n)
 const rub = (kopecks: number) => `${(kopecks / 100).toLocaleString('ru-RU')} ₽`
 const day = (iso: string | null) =>
   iso ? new Date(iso).toLocaleDateString('ru-RU', { timeZone: 'Europe/Moscow' }) : '—'
-
-const input: CSSProperties = {
-  display: 'block',
-  width: '100%',
-  padding: '0.4rem 0.5rem',
-  marginTop: 4,
-}
-const cell: CSSProperties = {
-  padding: '6px 8px',
-  borderBottom: '1px solid var(--theme-elevation-100)',
-  textAlign: 'left',
-}
 
 type CertificatesAdminProps = {
   apiUrl: string
@@ -353,9 +365,9 @@ function CertificatesAdminView({
     const overdue =
       c.status === 'refund_requested' && c.refundDueAt && new Date(c.refundDueAt) < new Date()
     return (
-      <div style={{ fontSize: 12, marginTop: 4 }}>
+      <div className={ui.sub}>
         Заявление от {day(c.refundRequestedAt)} ·{' '}
-        <span style={overdue ? { color: 'var(--theme-error-500)', fontWeight: 600 } : undefined}>
+        <span className={overdue ? ui.fieldError : undefined}>
           ответить до {day(c.refundDueAt)}
           {overdue ? ' — срок прошёл' : ''}
         </span>
@@ -371,39 +383,45 @@ function CertificatesAdminView({
 
   if (issued)
     return (
-      <section style={{ marginTop: '2rem' }} aria-labelledby="issued-title">
-        <h1 id="issued-title">Выпущено: {issued.certificates.length}</h1>
-        <p role="alert">
+      <section className={ui.card} aria-labelledby="issued-title">
+        <h2 id="issued-title" className={ui.cardTitle}>
+          Выпущено: {issued.certificates.length}
+        </h2>
+        <p role="alert" className={ui.warning}>
           Полные номера показываются один раз и нигде больше не хранятся. Скачайте CSV или
           распечатайте, храните в защищённом месте, не пересылайте открытыми каналами.
         </p>
-        <p>
-          <Button onClick={downloadCsv}>Скачать CSV</Button>{' '}
+        <div className={ui.actions}>
+          <Button onClick={downloadCsv}>Скачать CSV</Button>
           <Button buttonStyle="secondary" onClick={() => window.print()}>
             Распечатать
           </Button>
-        </p>
-        <table style={{ borderCollapse: 'collapse', fontFamily: 'monospace', fontSize: 15 }}>
-          <thead>
-            <tr>
-              <th style={cell}>Номер</th>
-              <th style={cell}>Код</th>
-              <th style={cell}>Номинал</th>
-              <th style={cell}>Действует до</th>
-            </tr>
-          </thead>
-          <tbody>
-            {issued.certificates.map((c) => (
-              <tr key={c.serial}>
-                <td style={cell}>{c.serial}</td>
-                <td style={{ ...cell, userSelect: 'all' }}>{c.code}</td>
-                <td style={cell}>{issued.amountRub.toLocaleString('ru-RU')} ₽</td>
-                <td style={cell}>{issued.validUntil ?? 'год от активации'}</td>
+        </div>
+        <div className={ui.tableWrap}>
+          <table className={ui.table}>
+            <thead>
+              <tr>
+                <th>Номер</th>
+                <th>Код</th>
+                <th>Номинал</th>
+                <th>Действует до</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-        <p style={{ marginTop: '1.5rem' }}>
+            </thead>
+            <tbody>
+              {issued.certificates.map((c) => (
+                <tr key={c.serial}>
+                  <td className={ui.mono}>{c.serial}</td>
+                  <td className={ui.mono} style={{ userSelect: 'all', fontSize: 15 }}>
+                    {c.code}
+                  </td>
+                  <td className={ui.num}>{issued.amountRub.toLocaleString('ru-RU')} ₽</td>
+                  <td>{issued.validUntil ?? 'год от активации'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className={ui.actions}>
           <Button
             onClick={async () => {
               const ok = await dialog.confirm({
@@ -417,126 +435,90 @@ function CertificatesAdminView({
           >
             Готово, номера сохранены
           </Button>
-        </p>
+        </div>
       </section>
     )
 
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1
 
   return (
-    <section style={{ marginTop: '2rem', marginBottom: '3rem' }} aria-labelledby="cert-title">
-      <h1 id="cert-title">Подарочные сертификаты</h1>
-      <p style={{ maxWidth: 720 }}>
-        Остаток сертификата по умолчанию остаётся на нём для следующих билетов. По письменному
-        заявлению владельца неиспользованная сумма возвращается деньгами без удержаний — в том числе
-        после срока; ответ — в течение 10 дней от даты заявления. Перевод делается вне сайта, здесь
-        — только отметки.
-      </p>
+    <div className={ui.stack}>
+      <Note summary="Возврат остатка деньгами — как это устроено">
+        <p>
+          Остаток сертификата по умолчанию остаётся на нём для следующих билетов. По письменному
+          заявлению владельца неиспользованная сумма возвращается деньгами без удержаний — в том
+          числе после срока; ответ — в течение 10 дней от даты заявления. Перевод делается вне
+          сайта, здесь — только отметки.
+        </p>
+      </Note>
 
       {canManage && (
-        <form
-          onSubmit={issue}
-          style={{
-            maxWidth: 520,
-            padding: '1rem',
-            background: 'var(--theme-elevation-50)',
-            borderRadius: 8,
-          }}
-          aria-labelledby="issue-title"
-          noValidate
-        >
-          <h2 id="issue-title" style={{ fontSize: 18, marginTop: 0 }}>
-            Выпустить партию
-          </h2>
-          {(
-            [
-              ['amountRub', 'Номинал, ₽', 'number', { min: 1, step: 1, required: true }],
-              [
-                'count',
-                'Количество (до 500)',
-                'number',
-                { min: 1, max: 500, step: 1, required: true },
-              ],
-              ['validUntil', 'Действует до (включительно; пусто — год от активации)', 'date', {}],
-              ['comment', 'Комментарий (для кого партия)', 'text', { maxLength: 500 }],
-            ] as const
-          ).map(([name, label, type, attrs]) => (
-            <label key={name} style={{ display: 'block', marginBottom: '0.75rem' }}>
-              {label}
-              <input
-                style={input}
-                type={type}
-                name={name}
-                value={form[name]}
-                onChange={(e) => setForm((f) => ({ ...f, [name]: e.target.value }))}
-                aria-invalid={fieldErrors[name] ? true : undefined}
-                aria-describedby={fieldErrors[name] ? `err-${name}` : undefined}
-                {...attrs}
-              />
-              {fieldErrors[name] && (
-                <span id={`err-${name}`} style={{ color: 'var(--theme-error-500)', fontSize: 13 }}>
-                  {fieldErrors[name]}
-                </span>
-              )}
-            </label>
-          ))}
+        <form onSubmit={issue} className={ui.card} aria-labelledby="issue-title" noValidate>
+          <div>
+            <h2 id="issue-title" className={ui.cardTitle}>
+              Выпустить партию
+            </h2>
+            <p className={ui.cardText}>
+              Сертификаты одного номинала. Полные номера покажем один раз — сразу сохраните их.
+            </p>
+          </div>
+          <div className={ui.fieldGrid}>
+            {ISSUE_FIELDS.map(([name, label, hint, type, attrs]) => (
+              <label key={name} className={ui.field}>
+                {label}
+                <input
+                  className={ui.input}
+                  type={type}
+                  name={name}
+                  value={form[name]}
+                  onChange={(e) => setForm((f) => ({ ...f, [name]: e.target.value }))}
+                  aria-invalid={fieldErrors[name] ? true : undefined}
+                  aria-describedby={fieldErrors[name] ? `err-${name}` : undefined}
+                  {...attrs}
+                />
+                {hint && <span className={ui.hint}>{hint}</span>}
+                {fieldErrors[name] && (
+                  <span id={`err-${name}`} className={ui.fieldError}>
+                    {fieldErrors[name]}
+                  </span>
+                )}
+              </label>
+            ))}
+          </div>
           {issueError && (
-            <p role="alert" style={{ color: 'var(--theme-error-500)' }}>
+            <p role="alert" className={ui.alert}>
               {issueError}
             </p>
           )}
-          <Button type="submit" disabled={issuing || !form.amountRub || !form.count}>
-            {issuing ? 'Выпускаем…' : 'Выпустить'}
-          </Button>
+          <div className={ui.actions}>
+            <Button type="submit" disabled={issuing || !form.amountRub || !form.count}>
+              {issuing ? 'Выпускаем…' : 'Выпустить'}
+            </Button>
+            {(!form.amountRub || !form.count) && (
+              <span className={`${ui.muted} ${ui.small}`}>
+                Укажите номинал и количество — кнопка станет активной.
+              </span>
+            )}
+          </div>
         </form>
       )}
 
-      <h2 style={{ fontSize: 18, marginTop: '2rem' }}>Выпущенные</h2>
-      <label style={{ display: 'inline-block', marginBottom: '0.75rem' }}>
-        Статус{' '}
-        <select
-          value={filter}
-          onChange={(e) => {
-            setFilter(e.target.value as Status | '')
-            setPage(1)
-          }}
-        >
-          <option value="">Все</option>
-          {(Object.keys(STATUS_LABEL) as Status[]).map((s) => (
-            <option key={s} value={s}>
-              {STATUS_LABEL[s]}
-            </option>
-          ))}
-        </select>
-      </label>
-      <p role="status" aria-live="polite" style={{ minHeight: '1.5em' }}>
-        {notice ?? loadError}
-      </p>
-
       {claim && (
-        <form
-          onSubmit={submitClaim}
-          style={{
-            maxWidth: 520,
-            padding: '1rem',
-            border: '1px solid var(--theme-elevation-150)',
-            borderRadius: 8,
-            marginBottom: '1rem',
-          }}
-          noValidate
-        >
-          <h3 style={{ marginTop: 0 }}>
-            Возврат остатка по заявлению: {serialLabel(claim.serial)}
-          </h3>
-          <p>
-            Остаток {rub(claim.remainingKopecks)}. После сохранения сертификат сразу блокируется: им
-            нельзя оплатить заказ и его нельзя активировать. Срок ответа — 10 дней от даты
-            заявления.
-          </p>
-          <label style={{ display: 'block', marginBottom: '0.75rem' }}>
+        <form onSubmit={submitClaim} className={`${ui.card} ${ui.narrow}`} noValidate>
+          <div>
+            <h2 className={ui.cardTitle}>
+              Возврат остатка по заявлению: {serialLabel(claim.serial)}
+            </h2>
+            <p className={ui.cardText}>
+              Остаток {rub(claim.remainingKopecks)}. После сохранения сертификат сразу блокируется:
+              им нельзя оплатить заказ и его нельзя активировать. Срок ответа — 10 дней от даты
+              заявления.
+            </p>
+          </div>
+          <label className={ui.field}>
             Дата заявления
             <input
-              style={input}
+              className={`${ui.input} ${ui.inputShort}`}
               type="date"
               value={claimForm.claimedOn}
               max={todayInMoscow()}
@@ -544,62 +526,59 @@ function CertificatesAdminView({
               required
               onChange={(e) => setClaimForm((f) => ({ ...f, claimedOn: e.target.value }))}
             />
-            <span style={{ fontSize: 13 }}>
+            <span className={ui.hint}>
               Дата с заявления: не позже сегодняшней и не раньше чем {CLAIM_MAX_AGE_DAYS} дней
               назад.
             </span>
           </label>
-          <label style={{ display: 'block', marginBottom: '0.75rem' }}>
+          <label className={ui.field}>
             Способ связи / комментарий
             <input
-              style={input}
+              className={ui.input}
               value={claimForm.note}
               maxLength={300}
               placeholder="Например: ответ на почту из заявления"
               onChange={(e) => setClaimForm((f) => ({ ...f, note: e.target.value }))}
             />
-            <span style={{ fontSize: 13 }}>
+            <span className={ui.hint}>
               Только то, что нужно для ответа. Паспорт и банковские реквизиты сюда не вносите — они
               остаются в самом заявлении.
             </span>
           </label>
           {claimError && (
-            <p role="alert" style={{ color: 'var(--theme-error-500)' }}>
+            <p role="alert" className={ui.alert}>
               {claimError}
             </p>
           )}
-          <Button type="submit" disabled={busy || !claimForm.claimedOn}>
-            {busy ? 'Сохраняем…' : 'Заявление получено'}
-          </Button>{' '}
-          <Button
-            buttonStyle="secondary"
-            onClick={() => {
-              setClaim(null)
-              setClaimError(null)
-            }}
-          >
-            Отмена
-          </Button>
+          <div className={ui.actions}>
+            <Button type="submit" disabled={busy || !claimForm.claimedOn}>
+              {busy ? 'Сохраняем…' : 'Заявление получено'}
+            </Button>
+            <Button
+              buttonStyle="secondary"
+              onClick={() => {
+                setClaim(null)
+                setClaimError(null)
+              }}
+            >
+              Отмена
+            </Button>
+          </div>
         </form>
       )}
 
       {annulling !== null && (
-        <form
-          onSubmit={annul}
-          style={{
-            maxWidth: 520,
-            padding: '1rem',
-            border: '1px solid var(--theme-elevation-150)',
-            borderRadius: 8,
-            marginBottom: '1rem',
-          }}
-        >
-          <h3 style={{ marginTop: 0 }}>Аннулировать {serialLabel(annulling)}</h3>
-          <p>Активировать его станет нельзя. Отменить аннулирование нельзя.</p>
-          <label style={{ display: 'block', marginBottom: '0.75rem' }}>
+        <form onSubmit={annul} className={`${ui.card} ${ui.narrow}`}>
+          <div>
+            <h2 className={ui.cardTitle}>Аннулировать {serialLabel(annulling)}</h2>
+            <p className={ui.cardText}>
+              Активировать его станет нельзя. Отменить аннулирование нельзя.
+            </p>
+          </div>
+          <label className={ui.field}>
             Причина (обязательно)
             <input
-              style={input}
+              className={ui.input}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               required
@@ -610,152 +589,221 @@ function CertificatesAdminView({
             />
           </label>
           {annulError && (
-            <p role="alert" style={{ color: 'var(--theme-error-500)' }}>
+            <p role="alert" className={ui.alert}>
               {annulError}
             </p>
           )}
-          <Button type="submit" disabled={busy || reason.trim().length < 3}>
-            {busy ? 'Аннулируем…' : 'Аннулировать'}
-          </Button>{' '}
-          <Button
-            buttonStyle="secondary"
-            onClick={() => {
-              setAnnulling(null)
-              setReason('')
-              setAnnulError(null)
-            }}
-          >
-            Отмена
-          </Button>
+          <div className={ui.actions}>
+            <Button type="submit" disabled={busy || reason.trim().length < 3}>
+              {busy ? 'Аннулируем…' : 'Аннулировать'}
+            </Button>
+            <Button
+              buttonStyle="secondary"
+              onClick={() => {
+                setAnnulling(null)
+                setReason('')
+                setAnnulError(null)
+              }}
+            >
+              Отмена
+            </Button>
+          </div>
         </form>
       )}
 
-      {!data ? (
-        <p aria-busy="true">{loadError ? '' : 'Загружаем…'}</p>
-      ) : data.items.length === 0 ? (
-        <p>Сертификатов нет.</p>
-      ) : (
-        <div style={{ overflowX: 'auto' }}>
-          <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: 14 }}>
-            <thead>
-              <tr>
-                <th style={cell}>Номер</th>
-                <th style={cell}>Последние 4</th>
-                <th style={cell}>Номинал</th>
-                <th style={cell}>Остаток</th>
-                <th style={cell}>Статус</th>
-                <th style={cell}>Действует до</th>
-                <th style={cell}>Активирован</th>
-                <th style={cell}>Комментарий</th>
-                <th style={cell}>
-                  <span style={{ position: 'absolute', left: -9999 }}>Действия</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.items.map((c) => (
-                <tr key={c.serial}>
-                  <td style={cell}>{serialLabel(c.serial)}</td>
-                  <td style={{ ...cell, fontFamily: 'monospace' }}>…{c.last4}</td>
-                  <td style={cell}>{rub(c.amountKopecks)}</td>
-                  <td style={cell}>{rub(c.remainingKopecks)}</td>
-                  <td style={cell}>
-                    {STATUS_LABEL[c.status]}
-                    {refundInfo(c)}
-                  </td>
-                  <td style={cell}>
-                    {c.usableUntil
-                      ? day(c.usableUntil)
-                      : c.validUntil
-                        ? day(c.validUntil)
-                        : 'год от активации'}
-                  </td>
-                  <td style={cell}>
-                    {c.activatedAt
-                      ? `${day(c.activatedAt)} · покупатель ${c.activatedByCustomer?.slice(0, 8)}`
-                      : c.detachedAt
-                        ? `кабинет удалён ${day(c.detachedAt)}, остаток за кодом`
-                        : '—'}
-                  </td>
-                  <td style={cell}>{c.comment ?? ''}</td>
-                  <td style={cell}>
-                    {canManage && c.status === 'issued' && !c.detachedAt && (
-                      <Button
-                        buttonStyle="secondary"
-                        size="small"
-                        onClick={() => {
-                          setAnnulling(c.serial)
-                          setNotice(null)
-                        }}
-                      >
-                        Аннулировать
-                      </Button>
-                    )}{' '}
-                    {canRequestRefund &&
-                      !c.refundRequestedAt &&
-                      c.status !== 'annulled' &&
-                      c.remainingKopecks > 0 && (
-                        <Button
-                          buttonStyle="secondary"
-                          size="small"
-                          onClick={() => {
-                            setClaim(c)
-                            setClaimForm({ claimedOn: todayInMoscow(), note: '' })
-                            setClaimError(null)
-                            setNotice(null)
-                          }}
-                        >
-                          Возврат остатка по заявлению
-                        </Button>
-                      )}
-                    {canManage && c.status === 'refund_requested' && (
-                      <>
-                        <Button
-                          size="small"
-                          disabled={busy || c.remainingKopecks === 0}
-                          onClick={() => void markRefunded(c)}
-                        >
-                          Деньги возвращены
-                        </Button>{' '}
-                        {!c.cashRefundedAt && (
-                          <Button
-                            buttonStyle="secondary"
-                            size="small"
-                            disabled={busy}
-                            onClick={() => void cancelClaim(c)}
-                          >
-                            Отменить заявление
-                          </Button>
-                        )}
-                      </>
-                    )}
-                  </td>
-                </tr>
+      <section className={ui.card} aria-labelledby="cert-list-title">
+        <div className={ui.cardHead}>
+          <div>
+            <h2 id="cert-list-title" className={ui.cardTitle}>
+              Выпущенные
+            </h2>
+            {data && <p className={ui.cardText}>Всего: {data.total}</p>}
+          </div>
+          <label className={`${ui.field} ${ui.filterField}`}>
+            Статус
+            <select
+              className={ui.input}
+              value={filter}
+              onChange={(e) => {
+                setFilter(e.target.value as Status | '')
+                setPage(1)
+              }}
+            >
+              <option value="">Все</option>
+              {(Object.keys(STATUS_LABEL) as Status[]).map((s) => (
+                <option key={s} value={s}>
+                  {STATUS_LABEL[s]}
+                </option>
               ))}
-            </tbody>
-          </table>
-          <p>
-            <Button
-              buttonStyle="secondary"
-              size="small"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => p - 1)}
-            >
-              Назад
-            </Button>{' '}
-            Страница {data.page} из {pages} · всего {data.total}{' '}
-            <Button
-              buttonStyle="secondary"
-              size="small"
-              disabled={page >= pages}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              Дальше
-            </Button>
-          </p>
+            </select>
+          </label>
         </div>
-      )}
-    </section>
+        <p
+          role="status"
+          aria-live="polite"
+          className={notice ? ui.info : loadError ? ui.alert : ui.visuallyHidden}
+        >
+          {notice ?? loadError}
+        </p>
+
+        {!data ? (
+          <p aria-busy="true" className={`${ui.flush} ${ui.muted}`}>
+            {loadError ? '' : 'Загружаем…'}
+          </p>
+        ) : data.items.length === 0 ? (
+          filter ? (
+            <EmptyState
+              title="С таким статусом сертификатов нет"
+              action={
+                <Button
+                  buttonStyle="secondary"
+                  onClick={() => {
+                    setFilter('')
+                    setPage(1)
+                  }}
+                >
+                  Показать все
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState title="Сертификатов пока нет">
+              {canManage
+                ? 'Выпустите первую партию в форме выше — сертификаты появятся в этом списке.'
+                : 'Когда администратор выпустит сертификаты, они появятся в этом списке.'}
+            </EmptyState>
+          )
+        ) : (
+          <>
+            <div className={ui.tableWrap}>
+              <table className={ui.table}>
+                <thead>
+                  <tr>
+                    <th>Номер</th>
+                    <th>Последние 4</th>
+                    <th>Номинал</th>
+                    <th>Остаток</th>
+                    <th>Статус</th>
+                    <th>Действует до</th>
+                    <th>Активирован</th>
+                    <th>Комментарий</th>
+                    <th>
+                      <span className={ui.visuallyHidden}>Действия</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.items.map((c) => (
+                    <tr key={c.serial}>
+                      <td className={ui.num}>{serialLabel(c.serial)}</td>
+                      <td className={ui.mono}>…{c.last4}</td>
+                      <td className={ui.num}>{rub(c.amountKopecks)}</td>
+                      <td className={ui.num}>{rub(c.remainingKopecks)}</td>
+                      <td>
+                        <Chip tone={STATUS_TONE[c.status]}>{STATUS_LABEL[c.status]}</Chip>
+                        {refundInfo(c)}
+                      </td>
+                      <td className={ui.num}>
+                        {c.usableUntil
+                          ? day(c.usableUntil)
+                          : c.validUntil
+                            ? day(c.validUntil)
+                            : 'год от активации'}
+                      </td>
+                      <td>
+                        {c.activatedAt
+                          ? `${day(c.activatedAt)} · покупатель ${c.activatedByCustomer?.slice(0, 8)}`
+                          : c.detachedAt
+                            ? `кабинет удалён ${day(c.detachedAt)}, остаток за кодом`
+                            : '—'}
+                      </td>
+                      <td>{c.comment ?? ''}</td>
+                      <td>
+                        <div className={ui.cellActions}>
+                          {canManage && c.status === 'issued' && !c.detachedAt && (
+                            <Button
+                              buttonStyle="secondary"
+                              size="small"
+                              onClick={() => {
+                                setAnnulling(c.serial)
+                                setNotice(null)
+                              }}
+                            >
+                              Аннулировать
+                            </Button>
+                          )}
+                          {canRequestRefund &&
+                            !c.refundRequestedAt &&
+                            c.status !== 'annulled' &&
+                            c.remainingKopecks > 0 && (
+                              <Button
+                                buttonStyle="secondary"
+                                size="small"
+                                onClick={() => {
+                                  setClaim(c)
+                                  setClaimForm({ claimedOn: todayInMoscow(), note: '' })
+                                  setClaimError(null)
+                                  setNotice(null)
+                                }}
+                              >
+                                Возврат остатка по заявлению
+                              </Button>
+                            )}
+                          {canManage && c.status === 'refund_requested' && (
+                            <>
+                              <Button
+                                size="small"
+                                disabled={busy || c.remainingKopecks === 0}
+                                onClick={() => void markRefunded(c)}
+                              >
+                                Деньги возвращены
+                              </Button>
+                              {!c.cashRefundedAt && (
+                                <Button
+                                  buttonStyle="secondary"
+                                  size="small"
+                                  disabled={busy}
+                                  onClick={() => void cancelClaim(c)}
+                                >
+                                  Отменить заявление
+                                </Button>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {pages > 1 && (
+              <div className={ui.actions}>
+                <Button
+                  buttonStyle="secondary"
+                  size="small"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => p - 1)}
+                >
+                  Назад
+                </Button>
+                <span className={ui.muted}>
+                  Страница {data.page} из {pages} · всего {data.total}
+                </span>
+                <Button
+                  buttonStyle="secondary"
+                  size="small"
+                  disabled={page >= pages}
+                  onClick={() => setPage((p) => p + 1)}
+                >
+                  Дальше
+                </Button>
+              </div>
+            )}
+          </>
+        )}
+      </section>
+    </div>
   )
 }
 
