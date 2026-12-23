@@ -1,11 +1,27 @@
 'use client'
 
 import { useServerInsertedHTML } from 'next/navigation'
-import { useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 
-import { betaSeenScript } from './betaSeen'
-import { loaderSeenScript } from './loaderSeen'
-import { lowVisionScript } from './lowVision'
+import { BETA_SEEN_KEY, betaSeenScript } from './betaSeen'
+import { LOADER_SEEN_KEY, loaderSeenScript } from './loaderSeen'
+import { LOW_VISION_KEY, lowVisionScript } from './lowVision'
+
+/** То же, что делает скрипт, — уже из React (см. useLayoutEffect ниже). */
+function applyBootAttributes() {
+  const root = document.documentElement
+  try {
+    if (localStorage.getItem(LOW_VISION_KEY) === '1') root.dataset.lowVision = '1'
+  } catch {
+    // Хранилище недоступно — обычная версия.
+  }
+  try {
+    if (sessionStorage.getItem(BETA_SEEN_KEY)) root.dataset.betaSeen = '1'
+    if (sessionStorage.getItem(LOADER_SEEN_KEY)) root.dataset.loaderSeen = '1'
+  } catch {
+    // Приватный режим — полоса и заставка покажутся, не страшно.
+  }
+}
 
 /**
  * Inline-скрипт, который должен выполниться до первой отрисовки (атрибуты на <html>), — вне дерева
@@ -20,8 +36,14 @@ import { lowVisionScript } from './lowVision'
  *
  * Текст скрипта — из модулей без 'use client' и не через пропсы: пропс серверного layout попал бы
  * ещё и в RSC-данные страницы.
+ *
+ * Страница 404 (notFound() до начала потока) приходит пустой оболочкой `__next_error__`, и React
+ * рисует документ в браузере с нуля — атрибуты, поставленные скриптом на <html>, при этом
+ * стираются. Поэтому те же атрибуты ставятся ещё раз в useLayoutEffect — до отрисовки; при обычной
+ * гидратации это ничего не меняет.
  */
 export function BootScript() {
+  useLayoutEffect(applyBootAttributes, [])
   const inserted = useRef(false)
   useServerInsertedHTML(() => {
     if (inserted.current) return null
