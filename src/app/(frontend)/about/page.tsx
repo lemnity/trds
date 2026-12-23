@@ -14,8 +14,15 @@ export const metadata: Metadata = {
     'Модный театр TURDUS в Екатеринбурге: спектакли на неординарных площадках города, в барах, ресторанах, лофтах и квартирах. История и партнёры.',
 }
 
+/** Площадки — отдельным списком: их роль одна и та же, подпись под каждой не нужна. */
+const VENUE_ROLE = 'Площадка'
+
 export default async function AboutPage() {
   const { aboutTheatre, partners } = await getSiteContent()
+  const [intro, ...rest] = aboutTheatre.paragraphs
+  const venues = partners.filter((p) => p.role === VENUE_ROLE)
+  const friends = partners.filter((p) => p.role !== VENUE_ROLE)
+  const photos = aboutTheatre.photos.slice(0, 3)
   return (
     <div className="container">
       <header className={head.head}>
@@ -25,39 +32,68 @@ export default async function AboutPage() {
 
       <div className={styles.layout}>
         <div className={styles.prose}>
-          {aboutTheatre.paragraphs.map((p, i) => (
+          {intro && <p className={styles.intro}>{intro}</p>}
+          {rest.map((p, i) => (
             // Список статичен и не переупорядочивается.
             <p key={i}>{p}</p>
           ))}
-          <ButtonLink href="/afisha">Смотреть афишу</ButtonLink>
+          <ButtonLink href="/afisha" className={styles.cta}>
+            Смотреть афишу
+          </ButtonLink>
         </div>
-        <div className={styles.photos}>
-          {aboutTheatre.photos.map((src) => (
-            <div key={src} className={styles.photo}>
-              <Image
-                src={src}
-                alt="Команда модного театра TURDUS"
-                fill
-                sizes="(min-width: 60rem) 20vw, 33vw"
-              />
-            </div>
-          ))}
-        </div>
+        {photos.length > 0 && (
+          <div className={styles.photos} data-count={photos.length}>
+            {photos.map((src, i) => (
+              <div key={src} className={styles.photo}>
+                <Image
+                  src={src}
+                  alt="Команда модного театра TURDUS"
+                  fill
+                  priority={i === 0}
+                  sizes={
+                    i === 0 ? '(min-width: 60rem) 28vw, 60vw' : '(min-width: 60rem) 18vw, 40vw'
+                  }
+                />
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
-      <section className={styles.section} aria-labelledby="partners-title">
-        <h2 id="partners-title" className={styles.title}>
-          Партнёры и площадки
-        </h2>
-        <ul className={styles.partners}>
-          {partners.map((p) => (
-            <li key={p.name}>
-              <span className={styles.partnerName}>{p.name}</span>
-              <span className={styles.partnerRole}>{p.role}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
+      {partners.length > 0 && (
+        <section className={styles.section} aria-labelledby="partners-title">
+          <h2 id="partners-title" className={styles.title}>
+            Партнёры и площадки
+          </h2>
+          <div className={styles.groups}>
+            {venues.length > 0 && (
+              <div className={styles.group}>
+                <h3 className={styles.groupTitle}>Площадки</h3>
+                <ul className={styles.list}>
+                  {venues.map((p) => (
+                    <li key={p.name} className={styles.item}>
+                      <span className={styles.partnerName}>{p.name}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {friends.length > 0 && (
+              <div className={styles.group}>
+                <h3 className={styles.groupTitle}>Партнёры</h3>
+                <ul className={styles.list}>
+                  {friends.map((p) => (
+                    <li key={p.name} className={styles.item}>
+                      <span className={styles.partnerName}>{p.name}</span>
+                      <span className={styles.partnerRole}>{p.role}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
     </div>
   )
 }
