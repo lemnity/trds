@@ -61,12 +61,14 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default function FrontendLayout({ children }: { children: ReactNode }) {
   return (
-    // suppressHydrationWarning: data-low-vision и data-beta-seen ставит BootScript до гидрации.
+    // suppressHydrationWarning: data-low-vision, data-beta-seen и data-loader-seen ставит BootScript
+    // до гидрации.
     <html lang="ru" className={onest.variable} suppressHydrationWarning>
       <head />
       <body>
         {/* До первой отрисовки, вне дерева React (см. BootScript): версия для слабовидящих
-            включается без мигания, закрытая в этой сессии полоса «бета-версия» не показывается. */}
+            включается без мигания, закрытая в этой сессии полоса «бета-версия» и уже показанная
+            заставка-занавес не показываются. */}
         <BootScript />
         <SiteJsonLd />
         <PageLoader />

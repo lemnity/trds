@@ -13,6 +13,11 @@
   pointer-events: none;
 }
 
+/* Занавес уже открывался в этой сессии — скрипт в <head> поставил атрибут до первой отрисовки. */
+:global(:root[data-loader-seen]) .overlay {
+  display: none;
+}
+
 @keyframes give-up {
   to {
     opacity: 0;

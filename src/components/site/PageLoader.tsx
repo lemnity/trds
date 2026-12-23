@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 
 import { advance, createCurtain, folds, isOpen, WIDTH, type Curtain } from './curtainPhysics'
+import { LOADER_SEEN_KEY } from './loaderSeen'
 import { LOGO_VIEWBOX, TAGLINE_CONTOURS, WORDMARK_CONTOURS } from './logoOutline'
 import styles from './PageLoader.module.css'
 
@@ -20,7 +21,10 @@ const FADE_MS = 900
 const REST_FOLDS = folds(createCurtain(), HEIGHT)
 
 /**
- * Заставка до события window.load: видна только при первой загрузке документа.
+ * Заставка до события window.load: видна при первой загрузке сайта в сессии браузера. Дальше —
+ * ни при переходах (layout не перемонтируется), ни при обновлении страницы и возврате с внешних
+ * сайтов: занавес на каждую полную загрузку закрывал готовую страницу на 1–3 с и сам по себе
+ * читался как «мигание». Скрывает его до первой отрисовки BootScript (html[data-loader-seen]).
  * Закрытый чёрный бархатный занавес; после загрузки кулисы раздвигаются по физике ткани
  * (curtainPhysics): складки собираются к краям, подол отстаёт и раскачивается.
  * По контурам «TURDUS» бегут штрихи (приём stroke-dasharray из triangle/, «Triangle SVG
@@ -36,7 +40,18 @@ export function PageLoader() {
     let timer: ReturnType<typeof setTimeout> | undefined
     const done = () => setState('gone')
 
+    // Уже показывали в этой сессии — CSS скрыл заставку до отрисовки, просто убираем её из DOM.
+    if (document.documentElement.dataset.loaderSeen) {
+      frame = requestAnimationFrame(done)
+      return () => cancelAnimationFrame(frame!)
+    }
+
     const open = () => {
+      try {
+        sessionStorage.setItem(LOADER_SEEN_KEY, '1')
+      } catch {
+        // Хранилище недоступно (приватный режим) — заставка покажется и при следующей загрузке.
+      }
       setState('leaving')
       timer = setTimeout(done, GIVE_UP_MS)
       if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {

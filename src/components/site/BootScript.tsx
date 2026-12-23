@@ -4,6 +4,7 @@ import { useServerInsertedHTML } from 'next/navigation'
 import { useRef } from 'react'
 
 import { betaSeenScript } from './betaSeen'
+import { loaderSeenScript } from './loaderSeen'
 import { lowVisionScript } from './lowVision'
 
 /**
@@ -25,7 +26,11 @@ export function BootScript() {
   useServerInsertedHTML(() => {
     if (inserted.current) return null
     inserted.current = true
-    return <script dangerouslySetInnerHTML={{ __html: lowVisionScript + betaSeenScript }} />
+    return (
+      <script
+        dangerouslySetInnerHTML={{ __html: lowVisionScript + betaSeenScript + loaderSeenScript }}
+      />
+    )
   })
   return null
 }
