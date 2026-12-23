@@ -23,9 +23,14 @@
   display: none;
 }
 
+/*
+ * Поле слева = scroll-padding: до гидрации (прокрутка 0) первая карточка стоит там же, где после
+ * переноса в среднюю копию, — лента не дёргается вбок при загрузке.
+ */
 .track {
   display: flex;
   width: max-content;
+  padding-left: var(--page-gutter);
 }
 
 .list {
