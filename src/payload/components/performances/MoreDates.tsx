@@ -4,6 +4,8 @@ import { useConfig, useDocumentInfo, useFormFields } from '@payloadcms/ui'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 
+import { plural } from '@/lib/plural'
+
 import styles from './moreDates.module.css'
 
 /**
@@ -48,13 +50,7 @@ const formatWhen = (local: string) =>
     minute: '2-digit',
   })
 
-const showsWord = (n: number) => {
-  const m10 = n % 10
-  const m100 = n % 100
-  if (m10 === 1 && m100 !== 11) return 'показ'
-  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return 'показа'
-  return 'показов'
-}
+const showsWord = (n: number) => plural(n, 'показ', 'показа', 'показов')
 
 let nextKey = 1
 

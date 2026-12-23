@@ -12,7 +12,7 @@ import { certificateEndpoints, endOfMoscowDay } from '../../src/payload/endpoint
 import { leadEndpoints } from '../../src/payload/endpoints/leads'
 import { createWalletService, memoryWalletStore } from '../../src/modules/wallet/service'
 
-// T-065/T-066 + rules.md §4: права своих разделов админки — на сервере. Кассир и редактор не
+// T-065/T-066 + docs/rules.md §4: права своих разделов админки — на сервере. Кассир и редактор не
 // двигают карточки и не выпускают сертификаты; администратор без второго фактора — тоже;
 // изменяющие запросы — только со своего origin; каждое действие и отказ — в журнале.
 const SECRET = 'admin-endpoints-test-secret-0123456789abcd'

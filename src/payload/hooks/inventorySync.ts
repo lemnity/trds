@@ -21,7 +21,7 @@ import { publicError } from '../errors'
 import { TITLE_REFRESH_CONTEXT } from './performanceTitle'
 
 /**
- * CMS → inventory (rules.md §2, architecture.md §5). CMS хранит цену и квоту категории, но
+ * CMS → inventory (docs/rules.md §2, docs/architecture.md §5). CMS хранит цену и квоту категории, но
  * остаток не пишет: после сохранения показа/категории вызывается `syncCapacity` в той же
  * транзакции. Отказ (вместимость ниже `sold + held`) — ошибка валидации: правка в CMS
  * откатывается целиком, inventory не меняется.

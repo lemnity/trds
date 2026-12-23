@@ -1,7 +1,8 @@
-node_modules/
+node_modules
 .next/
-# e2e: каталог сборки dev-сервера, рабочие файлы прогона, отчёты Playwright
-.next-e2e/
+# Отдельные каталоги сборки (.next-e2e у e2e-прогона и т. п.)
+.next-*/
+# e2e: рабочие файлы прогона, отчёты Playwright
 .e2e/
 playwright-report/
 test-results/
@@ -17,7 +18,6 @@ media/
 # Документы заявок на возврат (медицинские ПД) в dev
 private-files/
 dist/
-out/
 
 # Локальные скриншоты проверки вёрстки
 .preview/

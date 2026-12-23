@@ -32,6 +32,10 @@ const nextConfig: NextConfig = {
     : { output: 'standalone' }),
   images: {
     unoptimized: pagesExport,
+    // AVIF — браузерам, которые его принимают (остальным WebP): на фото театра на ~35% легче
+    // WebP того же качества. Кодирование медленнее, но один раз: результат лежит в кэше
+    // .next/cache/images. Caddy передаёт заголовок Accept приложению как есть.
+    formats: ['image/avif', 'image/webp'],
     // Афиши пока лежат на CDN текущего сайта театра; после T-020 — медиа из CMS/S3.
     remotePatterns: [{ protocol: 'https', hostname: 'static.tildacdn.com' }],
   },

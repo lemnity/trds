@@ -7,7 +7,7 @@ import { anyone, isStaffAccess, theatreAdmins } from '../access/roles'
 /**
  * Настройки сайта (T-022): контакты, соцсети, часы офиса, слоган, SEO по умолчанию. Правит
  * только администратор театра. Секретов интеграций здесь нет и быть не должно — они только в
- * окружении сервера (plan-main.md §7.4).
+ * окружении сервера (docs/plan/plan-main.md §7.4).
  */
 export const SiteSettings: GlobalConfig = {
   slug: 'site-settings',

@@ -8,6 +8,13 @@ import styles from './PhotoMarquee.module.css'
 
 export type MarqueePhoto = { src: string; alt: string }
 
+/**
+ * Ширина кадра на экране. Плитка — clamp() из PhotoMarquee.module.css, фото 3:2 с object-fit:
+ * cover, поэтому ширину задаёт высота плитки (×1,5): ≈ clamp(20rem, 36vw, 33rem). Прежнее
+ * «30rem» на телефоне (3×) просило кадры 1920px при ширине ~300px.
+ */
+const TILE_SIZES = '(max-width: 55rem) 20rem, (max-width: 91.6rem) 36vw, 33rem'
+
 /** Секунд на один кадр: лента идёт спокойно. */
 const SECONDS_PER_PHOTO = 6
 
@@ -27,7 +34,7 @@ export function PhotoMarquee({ photos }: { photos: MarqueePhoto[] }) {
     <ul className={styles.list} aria-hidden={copy || undefined} inert={copy || undefined}>
       {photos.map((photo, i) => (
         <li key={photo.src} className={styles.tile} data-wide={i % 3 === 0 || undefined}>
-          <Image src={photo.src} alt={copy ? '' : photo.alt} fill sizes="30rem" />
+          <Image src={photo.src} alt={copy ? '' : photo.alt} fill sizes={TILE_SIZES} />
         </li>
       ))}
     </ul>

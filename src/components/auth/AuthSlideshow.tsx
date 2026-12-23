@@ -36,6 +36,12 @@ export function AuthSlideshow({ photos }: { photos: { src: string; title: string
 
   const current = photos[index]
 
+  // Кадры грузятся по мере показа: текущий и следующий (для кроссфейда). Все слайды лежат друг
+  // на друге в видимой области, и loading="lazy" не откладывал ни один — телефон сразу качал
+  // все шесть кадров, хотя зритель обычно уходит на втором.
+  const [reached, setReached] = useState(0)
+  if (index > reached) setReached(index)
+
   return (
     <div
       className={styles.slides}
@@ -50,13 +56,15 @@ export function AuthSlideshow({ photos }: { photos: { src: string; title: string
           data-still={still || undefined}
           aria-hidden="true"
         >
-          <Image
-            src={photo.src}
-            alt=""
-            fill
-            priority={i === 0}
-            sizes="(min-width: 60rem) 45vw, 100vw"
-          />
+          {i <= reached + 1 && (
+            <Image
+              src={photo.src}
+              alt=""
+              fill
+              priority={i === 0}
+              sizes="(min-width: 60rem) 45vw, 100vw"
+            />
+          )}
         </div>
       ))}
       {photos.length > 1 && (

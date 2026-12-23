@@ -14,7 +14,7 @@ import { runWorker } from '../../src/jobs/worker'
 import { createLogger } from '../../src/lib/log'
 import { createWalletService, memoryWalletStore } from '../../src/modules/wallet/service'
 
-// Регистрация и изоляция фоновых задач worker (T-015, architecture.md §12).
+// Регистрация и изоляция фоновых задач worker (T-015, docs/architecture.md §12).
 const NOW = new Date('2026-10-25T12:00:00Z')
 const dialect = new PgDialect()
 

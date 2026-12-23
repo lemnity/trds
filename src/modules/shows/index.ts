@@ -32,9 +32,8 @@ export {
   type MonthGroup,
   type PerformanceDate,
   type SalePerformance,
-  AUDIENCES,
-  type Audience,
 } from './queries'
+export { AUDIENCES, type Audience } from './audiences'
 export {
   applyStock,
   applyWidgetStock,
@@ -55,7 +54,6 @@ export {
   PROMO_REFUND_NOTE,
   validateAgeLimit,
 } from './labels'
-export { getShowsData } from './source'
 export {
   isWidgetUrl,
   ticketscloudEventId,

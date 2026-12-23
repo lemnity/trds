@@ -1,4 +1,4 @@
-// Деньги внутри приложения — целые копейки (rules.md §3). Рубли — только при выводе.
+// Деньги внутри приложения — целые копейки (docs/rules.md §3). Рубли — только при выводе.
 const rub = new Intl.NumberFormat('ru-RU', {
   style: 'currency',
   currency: 'RUB',

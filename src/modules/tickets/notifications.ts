@@ -48,7 +48,7 @@ const whenFormat = new Intl.DateTimeFormat('ru-RU', {
   timeZoneName: 'short',
 })
 
-/** «20 ноября 2026 г., пт, 19:00 GMT+5» — время театра с поясом (design.md §5 «Кабинет»). */
+/** «20 ноября 2026 г., пт, 19:00 GMT+5» — время театра с поясом (docs/design.md §5 «Кабинет»). */
 export const formatShowTime = (iso: string) => whenFormat.format(new Date(iso))
 
 export function ticketNotificationHandlers({

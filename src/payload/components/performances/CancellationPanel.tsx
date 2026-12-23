@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { formatRub } from '@/lib/money'
 
 import { useAdminDialog } from '../AdminDialog'
+import { adminDateTime } from '../adminFormat'
 import styles from './cancellationPanel.module.css'
 
 /**
@@ -115,9 +116,6 @@ const API_ERRORS: Record<string, string> = {
 }
 
 const REFRESH_MS = 10_000
-
-const time = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString('ru-RU', { timeZone: 'Asia/Yekaterinburg' }) : '—'
 
 export function CancellationPanel() {
   const { id } = useDocumentInfo()
@@ -416,17 +414,17 @@ export function CancellationPanel() {
         <>
           <p className={progress.status === 'DONE' ? styles.done : styles.running}>
             {progress.status === 'DONE'
-              ? `Завершено ${time(progress.finishedAt)}.`
+              ? `Завершено ${adminDateTime(progress.finishedAt)}.`
               : progress.totals.AWAITING_CHOICE > 0
                 ? 'Ждём выбора зрителей…'
                 : 'Возврат идёт…'}{' '}
-            Показ отменён {time(progress.createdAt)} ({progress.requestedBy}). Причина:{' '}
+            Показ отменён {adminDateTime(progress.createdAt)} ({progress.requestedBy}). Причина:{' '}
             {progress.reason}
           </p>
           {progress.mode === 'EXCHANGE' && (
             <p className={styles.muted}>
-              Режим: предложен обмен. Срок выбора — до {time(progress.choiceDeadline)}; не выбравшим
-              после него деньги вернутся автоматически. Ждут выбора:{' '}
+              Режим: предложен обмен. Срок выбора — до {adminDateTime(progress.choiceDeadline)}; не
+              выбравшим после него деньги вернутся автоматически. Ждут выбора:{' '}
               {progress.totals.AWAITING_CHOICE + progress.totals.EXCHANGING} · обменяли:{' '}
               {progress.totals.EXCHANGED} · вернули:{' '}
               {progress.totals.DONE + progress.totals.REFUNDING + progress.totals.PENDING}.

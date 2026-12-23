@@ -136,19 +136,9 @@ export const seller = {
   address: '623704, Свердловская обл., г. Березовский, ул. Декабристов, д. 1',
 }
 
-/**
- * Билеты без комиссии — через Telegram театра, как кнопка «Купить билеты без комиссии» на
- * teatrturdus.ru (12.12.2026): запасной путь, когда на показ нет виджета или продажа не открыта.
- */
-export const ticketsTelegram = {
-  label: 'Купить без комиссии в Telegram',
-  handle: '@artyom_aksen',
-  href: 'https://t.me/artyom_aksen',
-}
-
-/** Письмо в театр с готовой темой. */
-export const mailTo = (subject: string) =>
-  `mailto:${contacts.email}?subject=${encodeURIComponent(subject)}`
+// Отдельный файл: кнопке покупки на странице спектакля (клиентский компонент) не нужен
+// остальной контент сайта.
+export { ticketsTelegram } from './telegram'
 
 /**
  * Корпоративы и частные события — тексты, ссылки и фото со страницы teatrturdus.ru/show

@@ -1,3 +1,5 @@
+import { plural } from '@/lib/plural'
+
 /**
  * Стартовая страница админки: какие разделы и быстрые действия видит сотрудник. Структура —
  * MENU из AdminNav.tsx (меню и стартовая не расходятся), правило видимости — то же, что в меню:
@@ -210,10 +212,4 @@ export function otherCollections(
 }
 
 /** «1 показ», «3 показа», «5 показов». */
-export const performancesWord = (n: number) => {
-  const d10 = n % 10
-  const d100 = n % 100
-  if (d10 === 1 && d100 !== 11) return 'показ'
-  if (d10 >= 2 && d10 <= 4 && (d100 < 12 || d100 > 14)) return 'показа'
-  return 'показов'
-}
+export const performancesWord = (n: number) => plural(n, 'показ', 'показа', 'показов')

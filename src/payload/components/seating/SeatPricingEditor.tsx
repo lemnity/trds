@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 
 import { FloorSvg, hasFloor } from '@/components/show/FloorSvg'
 import { formatRub, parseRub, rubInput } from '@/lib/money'
+import { plural } from '@/lib/plural'
 import {
   MAX_SEAT_ZONES,
   blockSlots,
@@ -47,13 +48,7 @@ const onEnter = (action: () => unknown) => (e: React.KeyboardEvent) => {
   action()
 }
 
-const seatWord = (n: number) => {
-  const m10 = n % 10
-  const m100 = n % 100
-  if (m10 === 1 && m100 !== 11) return 'место'
-  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return 'места'
-  return 'мест'
-}
+const seatWord = (n: number) => plural(n, 'место', 'места', 'мест')
 
 export function PriceInput({
   value,

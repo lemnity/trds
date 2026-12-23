@@ -17,20 +17,19 @@ type Props = {
    * а боковые копии видны на экране.
    */
   duplicate?: boolean
+  /** `sizes` афиши: по умолчанию — карточка в сетке; лента главной передаёт свою ширину. */
+  sizes?: string
 }
 
-export function ShowCard({ item, posterUrl, duplicate = false }: Props) {
+const GRID_SIZES = '(min-width: 60rem) 25vw, (min-width: 36rem) 50vw, 100vw'
+
+export function ShowCard({ item, posterUrl, duplicate = false, sizes = GRID_SIZES }: Props) {
   const date = formatPerformanceDate(item.startsAt)
   return (
     <article className={cardClass(styles.card)}>
       <div className={styles.media}>
         {item.show.premiere && <PremiereBadge overlay />}
-        <Image
-          src={posterUrl}
-          alt=""
-          fill
-          sizes="(min-width: 60rem) 25vw, (min-width: 36rem) 50vw, 100vw"
-        />
+        <Image src={posterUrl} alt="" fill sizes={sizes} />
       </div>
       <div className={styles.body}>
         <p className={styles.meta}>

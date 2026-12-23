@@ -6,14 +6,7 @@ import {
   SHOW_TITLE,
   TICKET_PRICE_KOPECKS,
 } from './support/env'
-import {
-  apiHeaders,
-  expect,
-  readCertificate,
-  signUpViaApi,
-  test,
-  uniqueEmail,
-} from './support/fixtures'
+import { expect, signUpViaApi, test, uniqueEmail } from './support/fixtures'
 
 /**
  * Главный путь покупки (T-044…T-046, T-051, T-052) на учебном банке: главная → спектакль →

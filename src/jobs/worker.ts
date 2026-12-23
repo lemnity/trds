@@ -42,7 +42,7 @@ const sleep = (ms: number, signal: AbortSignal) =>
 const errorName = (error: unknown) => (error instanceof Error ? error.name : 'UnknownError')
 
 /**
- * Цикл фоновых задач (architecture.md §12). Задачи обязаны быть идемпотентными:
+ * Цикл фоновых задач (docs/architecture.md §12). Задачи обязаны быть идемпотентными:
  * worker не гарантирует запуск ровно один раз. Ошибка одной задачи не останавливает остальные;
  * в лог попадает только тип ошибки — сообщение может содержать ПД или секреты.
  */

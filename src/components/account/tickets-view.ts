@@ -60,7 +60,7 @@ const timeFormat = new Intl.DateTimeFormat('ru-RU', {
   timeZoneName: 'short',
 })
 
-/** «20 ноября, пт» и «19:00 GMT+5» — время театра с поясом (design.md §5 «Кабинет»). */
+/** «20 ноября, пт» и «19:00 GMT+5» — время театра с поясом (docs/design.md §5 «Кабинет»). */
 export const formatTicketDate = (iso: string | null) => {
   if (!iso) return { date: 'Дата уточняется', time: null }
   const d = new Date(iso)

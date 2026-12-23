@@ -7,7 +7,7 @@ import { anyone, contentEditors, isStaffAccess } from '../access/roles'
 /**
  * Медиа (обложки, фото, портреты, логотипы). Сейчас — локальный диск (`MEDIA_DIR`, по умолчанию
  * ./media в корне проекта); production — S3 в РФ после выбора провайдера (src/payload/storage.ts).
- * Требования к обложке спектакля — design.md §11: 16:9, 1920×1080, JPEG/WebP до 300 КБ;
+ * Требования к обложке спектакля — docs/design.md §11: 16:9, 1920×1080, JPEG/WebP до 300 КБ;
  * портрет человека — 3:4 (600×800). Точка фокуса задаётся в редакторе и попадает на сайт.
  */
 export const Media: CollectionConfig = {

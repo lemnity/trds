@@ -4,7 +4,9 @@
   z-index: 10;
   background: rgb(243 242 239 / 0.92);
   backdrop-filter: blur(10px);
-  transition: box-shadow var(--motion-base) var(--ease-standard);
+  transition:
+    box-shadow var(--motion-base) var(--ease-standard),
+    margin-bottom var(--motion-base) var(--ease-standard);
 }
 
 .inner {
@@ -57,6 +59,16 @@
     0 8px 24px rgb(21 23 28 / 0.06);
 }
 
+/*
+ * Компактная шапка ниже на 1rem, но место в потоке у неё прежнее: на эту разницу растёт отступ
+ * снизу (с тем же переходом). Иначе вся страница под шапкой подпрыгивала бы вверх при начале
+ * прокрутки, а на странице чуть выше экрана шапка «дрожала» бы: сжалась → страница короче →
+ * прокрутка меньше порога → шапка снова выросла.
+ */
+:global(:root[data-scrolled]) .header {
+  margin-bottom: 1rem;
+}
+
 :global(:root[data-scrolled]) .inner {
   min-height: 3.75rem;
 }
@@ -71,6 +83,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .header,
   .inner,
   .logo {
     transition: none;
@@ -248,6 +261,30 @@
 
 .accountButton {
   gap: 0.45rem;
+}
+
+/* Подпись и невидимая «Личный кабинет» в одной ячейке: ширина кнопки не зависит от имени. */
+.accountLabel {
+  display: inline-grid;
+}
+
+.accountLabelSizer,
+.accountLabelText {
+  grid-area: 1 / 1;
+  white-space: nowrap;
+}
+
+.accountLabelSizer {
+  visibility: hidden;
+}
+
+/* width: 0 — имя не расширяет ячейку; min-width: 100% — занимает её целиком. */
+.accountLabelText {
+  width: 0;
+  min-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
 }
 
 .accountChevron {

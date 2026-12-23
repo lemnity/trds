@@ -17,11 +17,14 @@ export function PersonAvatar({
   photo,
   size = 'lg',
   className,
+  sizes = '10rem',
 }: {
   name: string
   photo?: StaticImageData
   size?: 'sm' | 'md' | 'lg'
   className?: string
+  /** `sizes` портрета; по умолчанию — до 10rem. */
+  sizes?: string
 }) {
   if (photo)
     return (
@@ -33,7 +36,7 @@ export function PersonAvatar({
           src={photo}
           alt={name}
           fill
-          sizes="10rem"
+          sizes={sizes}
           style={{ objectFit: 'cover', objectPosition: '50% 18%' }}
         />
       </span>

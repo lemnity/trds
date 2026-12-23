@@ -4,7 +4,7 @@ import { MFA_COOKIE, mfaKeysFromEnv, readCookie, verifyMfaCookie } from '../auth
 import { superAdminEmailFromEnv } from '../auth/superAdmin'
 
 /**
- * Роли сотрудников CMS (plan-main.md §7.1, T-023). Права проверяются здесь — в access layer
+ * Роли сотрудников CMS (docs/plan/plan-main.md §7.1, T-023). Права проверяются здесь — в access layer
  * Payload, то есть и в REST/GraphQL/Local API, а не только скрытием кнопок в админке.
  *
  * - admin — администратор театра: контент, афиша, цены и лимиты, настройки сайта, сотрудники
@@ -107,7 +107,6 @@ export const publishedOrStaff: Access = ({ req }) => (activeStaff(req) ? true : 
 export const isStaffAccess: Access = ({ req }) => !!activeStaff(req)
 export const contentEditors: Access = ({ req }) => hasRole(req, ['admin', 'editor'])
 export const theatreAdmins: Access = ({ req }) => hasRole(req, ['admin'])
-export const systemAdmins: Access = ({ req }) => isSystemAdmin(activeStaff(req))
 
 /** Вход в /admin: любой сотрудник (до второго фактора — только экран MFA). */
 export const canOpenAdmin = ({ req }: { req: PayloadRequest }) => !!staffOf(req)

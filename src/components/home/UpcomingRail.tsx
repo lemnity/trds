@@ -11,6 +11,12 @@ import styles from './UpcomingRail.module.css'
 export type RailItem = { item: PerformanceView; posterUrl: string }
 
 /**
+ * Ширина афиши в ленте. Карточка — clamp(15rem, 22vw, 20rem) (UpcomingRail.module.css), а не доля
+ * экрана, как в сетке; афиши 16:9 в рамке 368:250 с object-fit: cover шире рамки в ~1,2 раза.
+ */
+const CARD_SIZES = '(max-width: 68rem) 18rem, (max-width: 91rem) 27vw, 24rem'
+
+/**
  * Копии списка: средняя (0) — настоящая, боковые дают ленте запас прокрутки в обе стороны.
  * Пять, а не три: когда спектаклей мало и они почти помещаются в ширину экрана, трёх копий
  * не хватает на шаг вперёд — прокрутка упирается в край и лента «застревает».
@@ -185,7 +191,12 @@ export function UpcomingRail({ items, title, more, headClassName }: Props) {
             >
               {shows.map(({ item, posterUrl }) => (
                 <li key={item.id} className={styles.item}>
-                  <ShowCard item={item} posterUrl={posterUrl} duplicate={copy !== 0} />
+                  <ShowCard
+                    item={item}
+                    posterUrl={posterUrl}
+                    duplicate={copy !== 0}
+                    sizes={CARD_SIZES}
+                  />
                 </li>
               ))}
             </ul>

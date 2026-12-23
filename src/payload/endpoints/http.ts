@@ -13,7 +13,7 @@ import type { CmsAuditWriter } from '../audit'
 
 /**
  * Общие части REST админки (канбан, сертификаты): ответы без кеша, проверка origin, разбор тела
- * и охрана по роли. Права решает сервер (rules.md §4): роль и пройденная MFA — `activeStaff`.
+ * и охрана по роли. Права решает сервер (docs/rules.md §4): роль и пройденная MFA — `activeStaff`.
  */
 
 export const json = (body: unknown, status = 200) =>

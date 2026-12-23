@@ -94,11 +94,16 @@ export function HeroSlider({ slides }: { slides: HeroSlide[] }) {
   const started = new Set(startedKey.split(',').filter(Boolean))
   const visible = slides.filter((s) => !started.has(s.performance.id))
   const [index, setIndex] = useState(0)
+  // Анимация смены слайда — только после листания: первый слайд при загрузке не «въезжает».
+  const [moved, setMoved] = useState(false)
   const [touchX, setTouchX] = useState<number | null>(null)
 
   if (visible.length === 0) return null
   const current = Math.min(index, visible.length - 1)
-  const go = (next: number) => setIndex((next + visible.length) % visible.length)
+  const go = (next: number) => {
+    setMoved(true)
+    setIndex((next + visible.length) % visible.length)
+  }
   const { performance: p, imageUrl } = visible[current]!
   const date = formatPerformanceDate(p.startsAt)
   // Статус из CMS («Скоро») важнее пометки премьеры.
@@ -115,6 +120,7 @@ export function HeroSlider({ slides }: { slides: HeroSlide[] }) {
   return (
     <section
       className={styles.slider}
+      data-moved={moved || undefined}
       aria-roledescription="карусель"
       aria-label="Главное в афише"
       onKeyDown={onKeyDown}

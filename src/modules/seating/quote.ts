@@ -36,7 +36,7 @@ export type SeatQuote = {
 /**
  * Расчёт заказа по выбранным местам (SEAT-03): цена — по категории места на сервере,
  * клиент передаёт только идентификаторы мест. Окончательная занятость проверяется
- * атомарным резервом в БД (architecture.md, commerce_seat_inventory).
+ * атомарным резервом в БД (docs/architecture.md, commerce_seat_inventory).
  */
 export const quoteSeats = (
   plan: SeatingPlan,

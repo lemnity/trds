@@ -25,7 +25,7 @@ import {
 const siteOrigin = () => `${window.location.origin}${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}`
 
 /**
- * Билет крупно (design.md §6 `TicketQrDialog`): QR на весь экран телефона на белом фоне, спектакль,
+ * Билет крупно (docs/design.md §6 `TicketQrDialog`): QR на весь экран телефона на белом фоне, спектакль,
  * время с поясом, площадка с адресом, «В календарь» и состав заказа. Диалог react-aria: фокус
  * внутри, Escape закрывает, фокус возвращается на кнопку открытия.
  */

@@ -99,7 +99,14 @@ export function AccountMenu() {
         onClick={toggle}
       >
         <UserIcon />
-        <span className={styles.accountLabel}>{firstName ?? 'Личный кабинет'}</span>
+        {/* Ширину задаёт невидимая подпись гостя: имя, пришедшее с сессией после загрузки,
+            встаёт в то же место (длинное — с многоточием) и не сдвигает меню шапки. */}
+        <span className={styles.accountLabel}>
+          <span className={styles.accountLabelSizer} aria-hidden="true">
+            Личный кабинет
+          </span>
+          <span className={styles.accountLabelText}>{firstName ?? 'Личный кабинет'}</span>
+        </span>
         <svg
           viewBox="0 0 20 20"
           width="14"

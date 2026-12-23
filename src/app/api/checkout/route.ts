@@ -82,7 +82,7 @@ const ERRORS: Record<CheckoutError, [number, string, string]> = {
 }
 
 /**
- * POST /api/checkout — бронь и платёж (T-044, architecture.md §9, §11).
+ * POST /api/checkout — бронь и платёж (T-044, docs/architecture.md §9, §11).
  * Тело: `{ idempotencyKey, performanceId, selection, contact, bonusKopecks,
  * certificateKopecks, expectedCashKopecks }` — выбор, пожелания по бонусам и сертификату и сумма
  * «К оплате», которую видел зритель; цены, сбор, списание и сумму сервер считает сам по данным

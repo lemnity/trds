@@ -8,7 +8,7 @@ import type { Plugin } from 'payload'
  *      config: { endpoint: S3_ENDPOINT, region: S3_REGION, forcePathStyle: true,
  *      credentials: { accessKeyId: S3_ACCESS_KEY_ID, secretAccessKey: S3_SECRET_ACCESS_KEY } } });
  *   3. добавить домен бакета в images.remotePatterns (next.config.ts) и перенести файлы.
- * Переменные S3_* уже перечислены в architecture.md §15; секреты — только из окружения.
+ * Переменные S3_* уже перечислены в docs/architecture.md §15; секреты — только из окружения.
  */
 export const S3_ENV = [
   'S3_ENDPOINT',

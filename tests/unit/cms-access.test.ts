@@ -13,7 +13,7 @@ import {
 } from '../../src/payload/collections/AdminUsers'
 import { SiteSettings } from '../../src/payload/globals/SiteSettings'
 
-// T-023, plan-main.md §7.1/§7.4: права проверяются в access layer Payload (REST, GraphQL и
+// T-023, docs/plan/plan-main.md §7.1/§7.4: права проверяются в access layer Payload (REST, GraphQL и
 // Local API с overrideAccess: false), а не скрытием кнопок. Здесь — те самые функции доступа.
 const SECRET = 'access-test-payload-secret-0123456789abcd'
 

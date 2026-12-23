@@ -66,6 +66,8 @@ export default async function TroupePage() {
                     photo={personPhotos[p.slug]}
                     size="md"
                     className={styles.avatar}
+                    // Телефон: три колонки (theatre.module.css), портрет ~треть экрана.
+                    sizes="(max-width: 40rem) 30vw, 9rem"
                   />
                   <span className={styles.personName}>
                     {/* Имя и фамилия — на разных строках: колонки ровные, длинные фамилии не рвутся. */}

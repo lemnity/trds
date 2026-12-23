@@ -73,8 +73,6 @@ const none = (missing: string[] = ['EMAIL_PROVIDER']): EmailConfig => ({
   missing,
 })
 
-export const isEmailConfigured = (config: EmailConfig) => config.provider !== 'none'
-
 /** Публичный адрес сайта для ссылок в письмах (без завершающего «/»). */
 export const siteUrlFromEnv = (env: Record<string, string | undefined>) =>
   (env.PUBLIC_SITE_URL || env.NEXT_PUBLIC_SITE_URL || 'https://teatrturdus.ru').replace(/\/+$/, '')

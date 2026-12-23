@@ -8,7 +8,7 @@ import { getPayload } from 'payload'
  *   NODE_ENV=development DATABASE_URL=postgres://…@127.0.0.1:<порт учебной БД>/trds \
  *     PAYLOAD_SECRET=<любые 32+ символа> pnpm -s payload run scripts/drill/push-schema.ts
  *
- * Только для учебной БД на localhost — продуктивная схема меняется миграциями (rules.md §5).
+ * Только для учебной БД на localhost — продуктивная схема меняется миграциями (docs/rules.md §5).
  */
 const url = new URL(process.env.DATABASE_URL ?? 'invalid://')
 if (process.env.NODE_ENV !== 'development' || !['127.0.0.1', 'localhost'].includes(url.hostname)) {

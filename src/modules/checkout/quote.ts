@@ -23,7 +23,7 @@ export type QuoteError =
   'EMPTY_ORDER' | 'UNKNOWN_TICKET_TYPE' | 'INVALID_QUANTITY' | 'TOO_MANY_TICKETS'
 
 /**
- * Единственный расчёт суммы заказа (architecture.md §7). Цены берутся из данных показа,
+ * Единственный расчёт суммы заказа (docs/architecture.md §7). Цены берутся из данных показа,
  * клиент передаёт только количества. Остаток в реальном времени проверяет inventory (T-042).
  */
 export const quoteOrder = (

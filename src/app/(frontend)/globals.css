@@ -1,6 +1,62 @@
 /* Порядок важен: tailwindcss, затем стили HeroUI (официальная инструкция HeroUI v3). */
-@import 'tailwindcss';
-@import '@heroui/styles';
+@layer theme, base, components, utilities;
+
+/*
+ * Классы ищутся только в src/: каталоги сборки (.next-*), документация и скрипты не добавляют
+ * в CSS лишних утилит.
+ */
+@import 'tailwindcss' source('../..');
+
+/*
+ * HeroUI — не целиком (`@import '@heroui/styles'`), а то же содержимое с компонентами, которые
+ * сайт действительно использует: полный набор (календари, палитры, таблицы, тосты…) — половина
+ * общего CSS каждой страницы (~20 КБ gzip). Структура повторяет @heroui/styles/dist/index.css,
+ * порядок компонентов — как в её components/index.css (общие — первыми).
+ * Новый компонент HeroUI на сайте — добавить сюда его CSS (и зависимые: Select → popover и т. п.),
+ * иначе он останется без стилей.
+ */
+@import 'tw-animate-css';
+@import '@heroui/styles/base' layer(base);
+@import '@heroui/styles/base/scrollbar.css' layer(base);
+@import '@heroui/styles/components/close-button.css' layer(components);
+@import '@heroui/styles/components/description.css' layer(components);
+@import '@heroui/styles/components/error-message.css' layer(components);
+@import '@heroui/styles/components/field-error.css' layer(components);
+@import '@heroui/styles/components/label.css' layer(components);
+@import '@heroui/styles/components/breadcrumbs.css' layer(components);
+@import '@heroui/styles/components/link.css' layer(components);
+@import '@heroui/styles/components/button.css' layer(components);
+@import '@heroui/styles/components/button-group.css' layer(components);
+@import '@heroui/styles/components/toggle-button.css' layer(components);
+@import '@heroui/styles/components/toggle-button-group.css' layer(components);
+@import '@heroui/styles/components/list-box-item.css' layer(components);
+@import '@heroui/styles/components/list-box-section.css' layer(components);
+@import '@heroui/styles/components/list-box.css' layer(components);
+@import '@heroui/styles/components/chip.css' layer(components);
+@import '@heroui/styles/components/alert.css' layer(components);
+@import '@heroui/styles/components/skeleton.css' layer(components);
+@import '@heroui/styles/components/meter.css' layer(components);
+@import '@heroui/styles/components/checkbox-group.css' layer(components);
+@import '@heroui/styles/components/checkbox.css' layer(components);
+@import '@heroui/styles/components/input.css' layer(components);
+@import '@heroui/styles/components/input-group.css' layer(components);
+@import '@heroui/styles/components/number-field.css' layer(components);
+@import '@heroui/styles/components/radio-group.css' layer(components);
+@import '@heroui/styles/components/radio.css' layer(components);
+@import '@heroui/styles/components/textfield.css' layer(components);
+@import '@heroui/styles/components/search-field.css' layer(components);
+@import '@heroui/styles/components/textarea.css' layer(components);
+@import '@heroui/styles/components/card.css' layer(components);
+@import '@heroui/styles/components/separator.css' layer(components);
+@import '@heroui/styles/components/surface.css' layer(components);
+@import '@heroui/styles/components/avatar.css' layer(components);
+@import '@heroui/styles/components/avatar-group.css' layer(components);
+@import '@heroui/styles/components/popover.css' layer(components);
+@import '@heroui/styles/components/select.css' layer(components);
+@import '@heroui/styles/themes/default' layer(theme);
+@import '@heroui/styles/utilities';
+@import '@heroui/styles/variants';
+
 @import '../../styles/tokens.css';
 @import '../../styles/heroui-theme.css';
 
@@ -27,6 +83,12 @@
     font-size: clamp(100%, 0.5rem + 0.5556vw, 137.5%);
     /* Фокус и якоря не уходят под sticky-шапку (WCAG 2.4.11). */
     scroll-padding-top: 6rem;
+    /*
+     * Место под полосу прокрутки всегда занято: страница не прыгает вбок при переходе между
+     * короткой и длинной страницей и когда диалог блокирует прокрутку (Windows, Linux; на
+     * macOS и телефонах полоса поверх контента — правило ни на что не влияет).
+     */
+    scrollbar-gutter: stable;
   }
 
   body {

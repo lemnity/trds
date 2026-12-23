@@ -4,7 +4,7 @@ import { contentAccess } from '../access/roles'
 import { slugField } from '../fields'
 
 /**
- * Отзывы: текст дословно, автор и роль — как в материалах театра (rules.md §7).
+ * Отзывы: текст дословно, автор и роль — как в материалах театра (docs/rules.md §7).
  * Все отзывы — на главной; привязанные к спектаклю или людям — ещё и на их страницах.
  */
 export const Reviews: CollectionConfig = {

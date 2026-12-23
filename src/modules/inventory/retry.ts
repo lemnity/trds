@@ -1,6 +1,6 @@
 import type { CommerceStore, CommerceTx } from './store'
 
-/** Сколько раз повторять транзакцию после deadlock/serialization failure (rules.md §3). */
+/** Сколько раз повторять транзакцию после deadlock/serialization failure (docs/rules.md §3). */
 export const TX_ATTEMPTS = 4
 
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
