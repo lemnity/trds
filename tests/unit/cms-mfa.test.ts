@@ -28,7 +28,7 @@ import {
   totpAt,
 } from '../../src/payload/auth/totp'
 
-// T-023, rules.md §4: MFA обязательна администраторам; recovery flow тестируется отдельно.
+// T-023, docs/rules.md §4: MFA обязательна администраторам; recovery flow тестируется отдельно.
 const SECRET = 'mfa-test-payload-secret-0123456789abcdef'
 const keys = deriveMfaKeys(SECRET)
 // Начало шага TOTP «сейчас»: отметка MFA сверяется с реальными часами.

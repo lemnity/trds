@@ -10,7 +10,7 @@ import {
 } from '@payloadcms/db-postgres/drizzle/pg-core'
 
 /**
- * Доменные таблицы кабинета зрителя (T-050, architecture.md §6): покупатели, одноразовые коды,
+ * Доменные таблицы кабинета зрителя (T-050, docs/architecture.md §6): покупатели, одноразовые коды,
  * сессии, журнал согласий. Подключаются к схеме Payload через `beforeSchemaInit`
  * (payload.config.ts) — чтобы синхронизация и миграции Payload их видели и не удаляли.
  */

@@ -3,7 +3,7 @@ import { createSmtpProvider } from './smtp'
 import { EmailNotConfiguredError, type EmailMessage, type EmailProvider } from './types'
 
 /**
- * Отправка писем через интерфейс `EmailProvider` (architecture.md: NotiSend / Unisender Go —
+ * Отправка писем через интерфейс `EmailProvider` (docs/architecture.md: NotiSend / Unisender Go —
  * выбор после проверки условий, T-047). Адаптер — универсальный SMTP (оба сервиса его дают),
  * настраивается переменными окружения (`config.ts`):
  * - `EMAIL_PROVIDER=smtp` — SMTP-сервер провайдера (`smtp.ts`, таймауты, классификация ошибок);

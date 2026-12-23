@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Резервная копия БД и медиа (T-014, architecture.md §15). Процедура и проверка — docs/runbook.md.
+# Резервная копия БД и медиа (T-014, docs/architecture.md §15). Процедура и проверка — docs/runbook.md.
 #
 #   scripts/backup.sh [--dest DIR] [--retention-days N] [--media-dir DIR] [--private-dir DIR] [--status-file FILE]
 #
@@ -211,7 +211,7 @@ find "$DEST" -mindepth 1 -maxdepth 1 -type d -name '.trds-*.partial' -mtime +0 -
 STEP="offsite"
 OFFSITE="disabled"
 if [ -n "${BACKUP_OFFSITE_TARGET:-}" ]; then
-  # Заглушка: провайдер S3 в РФ не выбран (architecture.md §2). Копирование добавить после выбора.
+  # Заглушка: провайдер S3 в РФ не выбран (docs/architecture.md §2). Копирование добавить после выбора.
   OFFSITE="not_implemented"
   log_json warn backup.offsite_skipped reason "$(str provider_not_chosen)"
 fi

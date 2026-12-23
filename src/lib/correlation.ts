@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { log as rootLog, type Logger } from './log'
 
 /**
- * Correlation ID для API-маршрутов (T-015, rules.md §4, §6). Берётся из входящего `x-request-id`
+ * Correlation ID для API-маршрутов (T-015, docs/rules.md §4, §6). Берётся из входящего `x-request-id`
  * (его может поставить Caddy или клиент поддержки), иначе создаётся; возвращается в ответе тем же
  * заголовком и попадает в каждую строку лога и в тело ошибки — по нему находят запрос в логах.
  *

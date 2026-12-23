@@ -1,5 +1,5 @@
 -- Учение восстановления (T-072, docs/runbook.md): синтетические данные в учебной БД.
--- Только вымышленные адреса @example.invalid — никаких реальных ПД (rules.md §4).
+-- Только вымышленные адреса @example.invalid — никаких реальных ПД (docs/rules.md §4).
 -- Запуск: psql "<URL учебной БД>" -v ON_ERROR_STOP=1 -v scale=1 -f scripts/drill/seed.sql
 -- scale=1 ≈ 10 тыс. покупателей; объём остальных таблиц пропорционален.
 \set customers (10000 * :scale)

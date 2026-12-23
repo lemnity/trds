@@ -4,7 +4,7 @@ import { apiError, withCorrelation, type RequestContext } from '@/lib/correlatio
 import { errorInfo } from '@/lib/log'
 import { EmailNotConfiguredError, SESSION_COOKIE } from '@/modules/accounts'
 
-/** Изменяющие запросы с cookie-сессией — только со своего сайта (CSRF, rules.md). */
+/** Изменяющие запросы с cookie-сессией — только со своего сайта (CSRF, docs/rules.md). */
 export const sameOrigin = (req: NextRequest) => {
   const origin = req.headers.get('origin')
   if (!origin) return false

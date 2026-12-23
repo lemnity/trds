@@ -8,7 +8,7 @@ import type { SqlExecutor } from './types'
 export const OUTBOX_STUCK_AFTER_MS = 30 * 60 * 1000
 
 /**
- * Сигнал о зависшем outbox (architecture.md §15): необработанные события старше порога.
+ * Сигнал о зависшем outbox (docs/architecture.md §15): необработанные события старше порога.
  * Таблица `commerce_outbox` (src/db/schema/commerce.ts, T-045) ещё не во всех БД; без неё задача
  * ничего не делает. Колонки проверяются по information_schema, чтобы смена схемы не превращалась
  * в ежетактовую ошибку: без нужных колонок — warn в лог и пропуск.

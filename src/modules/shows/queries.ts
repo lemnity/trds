@@ -23,7 +23,7 @@ import type {
   VenueKind,
 } from './types'
 
-// Часовой пояс театра (Екатеринбург). Открытый вопрос memory.md §5 — подтвердить у театра.
+// Часовой пояс театра (Екатеринбург). Открытый вопрос docs/memory.md §5 — подтвердить у театра.
 export const THEATRE_TIME_ZONE = 'Asia/Yekaterinburg'
 
 const zonePlanOf = (p: Performance): ZonePlan | null => {

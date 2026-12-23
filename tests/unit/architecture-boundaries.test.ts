@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import { findBoundaryViolations, scanProject } from '../../tools/boundaries'
 
-// T-011 / rules.md §2: границы модулей проверяются автоматически, а не договорённостью.
+// T-011 / docs/rules.md §2: границы модулей проверяются автоматически, а не договорённостью.
 const violations = (filePath: string, code: string) =>
   findBoundaryViolations(filePath, code).map((v) => v.specifier)
 

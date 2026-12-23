@@ -4,7 +4,7 @@ import { MFA_COOKIE, mfaKeysFromEnv, readCookie, verifyMfaCookie } from '../auth
 import { superAdminEmailFromEnv } from '../auth/superAdmin'
 
 /**
- * Роли сотрудников CMS (plan-main.md §7.1, T-023). Права проверяются здесь — в access layer
+ * Роли сотрудников CMS (docs/plan/plan-main.md §7.1, T-023). Права проверяются здесь — в access layer
  * Payload, то есть и в REST/GraphQL/Local API, а не только скрытием кнопок в админке.
  *
  * - admin — администратор театра: контент, афиша, цены и лимиты, настройки сайта, сотрудники

@@ -3,7 +3,7 @@ import { ticketscloudEventId } from './widget'
 
 /**
  * Настоящие остатки на витрине (T-042, T-033). Квоты и цены — из CMS, а сколько занято — только
- * из ядра продаж (`@/modules/inventory`, `availabilityOf`): CMS остаток не хранит (rules.md §2).
+ * из ядра продаж (`@/modules/inventory`, `availabilityOf`): CMS остаток не хранит (docs/rules.md §2).
  * Тип повторяет `PerformanceStock` из inventory структурно — read model сайта не зависит от
  * серверного модуля продаж.
  */

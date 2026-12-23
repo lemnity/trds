@@ -31,7 +31,7 @@ const ticketscloud = (event: string) =>
   `https://ticketscloud.com/v1/widgets/common?event=${event}&token=${TC_TOKEN}&partner=${TC_PARTNER}&lang=ru`
 
 // ЗАГЛУШКА по просьбе заказчика (15.10.2026): цены категорий не утверждены театром.
-// Заменить на утверждённые до запуска продаж (memory.md).
+// Заменить на утверждённые до запуска продаж (docs/memory.md).
 const vertinskyNovemberSeating = {
   planId: 'dom-kultury',
   pricesKopecks: {

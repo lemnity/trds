@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 // Обязательные переменные сервера (app и worker). Новые переменные добавляются вместе
-// с модулем, который их использует (платёж, почта, S3, QR — см. architecture.md §15).
+// с модулем, который их использует (платёж, почта, S3, QR — см. docs/architecture.md §15).
 const emptyToUndefined = (value: unknown) => (value === '' ? undefined : value)
 const required = (schema: z.ZodString) => z.preprocess(emptyToUndefined, schema)
 
@@ -22,7 +22,7 @@ type EnvSource = Record<string, string | undefined>
 
 /**
  * Проверяет окружение. Сообщения содержат только имя переменной и правило —
- * никогда значение: в нём может быть пароль или секрет (rules.md §4).
+ * никогда значение: в нём может быть пароль или секрет (docs/rules.md §4).
  */
 export const parseServerEnv = (source: EnvSource): EnvParseResult => {
   const result = serverEnvSchema.safeParse(source)

@@ -1,6 +1,6 @@
 import { PaymentProviderError, type ProviderErrorKind } from './types'
 
-/** Таймаут одного обращения к банку и число попыток (rules.md §6). */
+/** Таймаут одного обращения к банку и число попыток (docs/rules.md §6). */
 export const PROVIDER_TIMEOUT_MS = 10_000
 export const PROVIDER_ATTEMPTS = 3
 

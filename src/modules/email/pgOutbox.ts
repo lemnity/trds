@@ -5,7 +5,7 @@ import type { OutboxItem, OutboxQueue } from './outbox'
 /**
  * Очередь outbox на PostgreSQL (`commerce_outbox`, src/db/schema/commerce.ts). Каждая операция —
  * один оператор вне долгой транзакции: блокировка строк длится только время UPDATE, отправка
- * письма идёт уже без блокировок (rules.md §2). Индекс `commerce_outbox_status_next_idx`
+ * письма идёт уже без блокировок (docs/rules.md §2). Индекс `commerce_outbox_status_next_idx`
  * покрывает выборку готовых событий.
  */
 

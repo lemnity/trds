@@ -102,7 +102,7 @@ jobs:
           retention-days: 14
 
   # Отдельно от verify: новый advisory в транзитивной зависимости виден сразу,
-  # но не маскирует результат typecheck/tests/build. Принятые риски — architecture.md §2.
+  # но не маскирует результат typecheck/tests/build. Принятые риски — docs/architecture.md §2.
   audit:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

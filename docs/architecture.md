@@ -2,7 +2,7 @@
 
 **Статус:** целевая архитектура MVP  
 **Дата:** 14.10.2026  
-**Связанные документы:** `PRD.md`, `rules.md`, `design.md`, `tasks.md`, `memory.md`
+**Связанные документы:** `docs/PRD.md`, `docs/rules.md`, `docs/design.md`, `docs/tasks.md`, `docs/memory.md`
 
 ## 1. Принципы
 

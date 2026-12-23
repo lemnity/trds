@@ -15,7 +15,7 @@ const MAX_BODY_BYTES = 64 * 1024
 type Params = { params: Promise<{ provider: string }> }
 
 /**
- * POST /api/payments/webhook/<provider> — уведомление банка (T-045, rules.md §6).
+ * POST /api/payments/webhook/<provider> — уведомление банка (T-045, docs/rules.md §6).
  * Подлинность — по контракту провайдера (`parseNotification`); событие пишется с дедупликацией;
  * оплата подтверждается только ответом банка `getPayment` (сумма, валюта, заказ), затем
  * `confirmPayment`. Письма и прочие внешние эффекты — через outbox, поэтому ответ быстрый.

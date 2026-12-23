@@ -24,7 +24,7 @@ import type { SalePerformance } from '../../src/modules/shows'
 import { createWalletService, memoryWalletStore } from '../../src/modules/wallet/service'
 import { grantBonuses } from './wallet-fixture'
 
-// Покупка end-to-end на памяти и учебном банке (T-043…T-045, T-061, T-062, rules.md §8).
+// Покупка end-to-end на памяти и учебном банке (T-043…T-045, T-061, T-062, docs/rules.md §8).
 const NOW = new Date('2026-11-20T10:00:00Z')
 const MIN = 60_000
 const ORIGIN = 'https://turdus.test'

@@ -14,7 +14,7 @@ import {
   syncTicketTypeCapacity,
 } from '../../src/payload/hooks/inventorySync'
 
-// rules.md §2: CMS хранит цену и квоту, но остаток не пишет — только через syncCapacity, которая
+// docs/rules.md §2: CMS хранит цену и квоту, но остаток не пишет — только через syncCapacity, которая
 // не даёт опустить вместимость ниже sold + held. Отказ — ошибка валидации поля в CMS.
 const NOW = new Date('2026-11-20T10:00:00Z')
 

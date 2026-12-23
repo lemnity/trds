@@ -4,7 +4,7 @@ import { SHOW_SLUG } from './support/env'
 import { expect, test, uniqueEmail } from './support/fixtures'
 
 /**
- * Покупка только с клавиатуры (rules.md §7, WCAG 2.1.1): Tab/Shift+Tab, Enter, пробел — без
+ * Покупка только с клавиатуры (docs/rules.md §7, WCAG 2.1.1): Tab/Shift+Tab, Enter, пробел — без
  * единого клика мышью. Гость: страница спектакля → «Оформить заказ» → форма → учебный банк →
  * «Оплачено». Каждый шаг доходит до элемента табуляцией и проверяет, что фокус виден.
  */

@@ -1,4 +1,4 @@
-# Production-окружение (architecture.md §15). Запуск: см. README.md.
+# Production-окружение (docs/architecture.md §15). Запуск: см. README.md.
 # PostgreSQL — только во внутренней сети backend без опубликованных портов.
 name: trds
 

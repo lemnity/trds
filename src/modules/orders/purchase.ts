@@ -26,7 +26,7 @@ import type { WalletService } from '@/modules/wallet/service'
 import type { OrderLineSnapshot, OrderService, PaymentCheck, PlaceOrderLine } from './service'
 
 /**
- * Покупка и обработка оплаты (T-044, T-045, T-061, T-062; architecture.md §9). Только сервер.
+ * Покупка и обработка оплаты (T-044, T-045, T-061, T-062; docs/architecture.md §9). Только сервер.
  * Склеивает заказ (`OrderService`), кошелёк и `PaymentProvider`, не держа DB-транзакцию во время
  * обращения к банку:
  *

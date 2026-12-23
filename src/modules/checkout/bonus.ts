@@ -12,7 +12,7 @@ const MAX_DIGITS = 9
 export type BonusInput = { ok: true; kopecks: number } | { ok: false }
 
 /**
- * Ввод «сколько списать» — целые рубли → копейки. Без parseFloat (rules.md §3): только цифры,
+ * Ввод «сколько списать» — целые рубли → копейки. Без parseFloat (docs/rules.md §3): только цифры,
  * пробелы-разделители тысяч допустимы. Пусто — 0. Дроби, минус, буквы — ошибка.
  */
 export const parseBonusRubles = (text: string): BonusInput => {

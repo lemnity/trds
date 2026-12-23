@@ -16,9 +16,10 @@
 
 - GitHub `lemnity/trds`, ветка `main`. Права владельца репозитория (Owner / Admin) — на аккаунт
   театра; исполнитель — участник с правами по договору.
-- Документация в корне: `PRD.md` (требования), `architecture.md`, `design.md`, `rules.md`
+- Документация — в `docs/`: `PRD.md` (требования), `architecture.md`, `design.md`, `rules.md`
   (обязательные правила разработки), `tasks.md` (статусы задач), `memory.md` (решения и открытые
-  вопросы); `docs/runbook.md`, `docs/admin-guide.md`, этот файл; модули — `src/modules/README.md`.
+  вопросы), `plan/` (сводные планы), `runbook.md`, `admin-guide.md`, этот файл; карта репозитория —
+  `README.md`; модули — `src/modules/README.md`.
 - Стек: Next.js 16 + Payload CMS 3 + PostgreSQL 16, Node.js 24, pnpm 10 (версии закреплены в
   `package.json` и `pnpm-lock.yaml`).
 

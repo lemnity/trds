@@ -4,7 +4,7 @@ import { PERF_MAIN, SHOW_SLUG } from './support/env'
 import { expect, signUpViaApi, test, uniqueEmail } from './support/fixtures'
 
 /**
- * Смоук 360 px (design.md, rules.md §7): ключевые страницы без горизонтальной прокрутки.
+ * Смоук 360 px (docs/design.md, docs/rules.md §7): ключевые страницы без горизонтальной прокрутки.
  * Проверяем ширину документа после загрузки — переполнение любой карточкой, таблицей или
  * длинным словом даёт scrollWidth больше ширины окна.
  */

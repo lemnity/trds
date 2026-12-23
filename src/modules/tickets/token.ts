@@ -1,7 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 
 /**
- * Токен билета (T-046, architecture.md §6 `commerce_tickets`, TICKETS-05). Содержимое QR — только
+ * Токен билета (T-046, docs/architecture.md §6 `commerce_tickets`, TICKETS-05). Содержимое QR — только
  * этот токен: HMAC-SHA256 от id и версии билета на серверном секрете, base64url (43 символа).
  * Ни почты, ни имени, ни номера заказа в нём нет; в базе — только SHA-256 токена (`token_hash`).
  *

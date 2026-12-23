@@ -7,7 +7,7 @@ export default defineConfig([
   ...nextTs,
   {
     rules: {
-      // rules.md §9: не подавлять ошибки типов через any / ts-ignore без обоснования.
+      // docs/rules.md §9: не подавлять ошибки типов через any / ts-ignore без обоснования.
       '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/ban-ts-comment': [
         'error',

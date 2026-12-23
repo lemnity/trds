@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { ALERTS, createLogger, errorInfo, redact, redactString } from '../../src/lib/log'
 
-// T-015, rules.md §4: в логах нет токенов, кодов, почты, телефонов и секретов.
+// T-015, docs/rules.md §4: в логах нет токенов, кодов, почты, телефонов и секретов.
 const capture = (level: 'debug' | 'info' = 'debug') => {
   const lines: string[] = []
   const log = createLogger({

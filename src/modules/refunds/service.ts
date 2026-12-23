@@ -34,7 +34,7 @@ import {
 import { isFinalRefund, publicRefundStatus, refundTransition, type RefundEvent } from './state'
 
 /**
- * Возвраты (T-052, T-053, T-064; PRD §5.4, architecture.md §10). Только сервер. Склеивает заказ,
+ * Возвраты (T-052, T-053, T-064; PRD §5.4, docs/architecture.md §10). Только сервер. Склеивает заказ,
  * билеты, остатки, кошелёк и `PaymentProvider`, не держа DB-транзакцию во время обращения к банку:
  *
  *   1. открытие (транзакция): заказ под блокировкой → правила (повторно, под блокировкой) →
@@ -139,7 +139,7 @@ export type CustomerRefundQuote = {
   /** Остальные билеты заказа, которые ещё можно вернуть. */
   otherRefundable: string[]
   amounts: Omit<RefundAmounts, 'shares'>
-  /** Сбор не возвращается по правилам (показать до подтверждения, rules.md §7). */
+  /** Сбор не возвращается по правилам (показать до подтверждения, docs/rules.md §7). */
   feeKeptKopecks: number
   block: CustomerRefundBlock | null
   deadline: Date | null

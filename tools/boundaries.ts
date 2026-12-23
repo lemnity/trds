@@ -2,7 +2,7 @@ import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import ts from 'typescript'
 
-// Архитектурные границы (architecture.md §4, rules.md §2). Запускается тестом
+// Архитектурные границы (docs/architecture.md §4, docs/rules.md §2). Запускается тестом
 // tests/unit/architecture-boundaries.test.ts, поэтому нарушение ломает CI.
 
 export type BoundaryViolation = {

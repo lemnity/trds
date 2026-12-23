@@ -8,7 +8,7 @@ import { EmailSendError, type EmailMessage, type EmailProvider } from './types'
 /**
  * SMTP-адаптер `EmailProvider` (T-047). Подходит для NotiSend, Unisender Go и любого SMTP:
  * выбор сервиса театром меняет только переменные окружения. Таймауты соединения и ответа
- * обязательны (rules.md §6) — зависший сервер не держит worker. Повторы делает outbox,
+ * обязательны (docs/rules.md §6) — зависший сервер не держит worker. Повторы делает outbox,
  * не транспорт: здесь одна попытка и честная классификация ошибки.
  */
 

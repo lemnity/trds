@@ -1,7 +1,7 @@
 import type { RefundStatus } from '@/modules/inventory/store'
 
 /**
- * Единственная state-machine статусов возврата (rules.md §3, architecture.md §8, §10). Чистая
+ * Единственная state-machine статусов возврата (docs/rules.md §3, docs/architecture.md §8, §10). Чистая
  * функция; сервис записывает переход условным UPDATE `WHERE status = <из>`.
  *
  *   REQUESTED → PENDING (банк принял, ещё обрабатывает) | SUCCEEDED | FAILED | MANUAL_REVIEW
