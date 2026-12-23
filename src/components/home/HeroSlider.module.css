@@ -37,8 +37,11 @@
   justify-items: start;
 }
 
-/* Строки выезжают снизу «лесенкой» при каждой смене слайда. */
-.body > * {
+/*
+ * Строки выезжают снизу «лесенкой» при каждой смене слайда — но не при загрузке страницы:
+ * отрисованный сервером первый слайд стоит на месте (data-moved — после первого листания).
+ */
+.slider[data-moved] .body > * {
   animation: text-in 0.6s cubic-bezier(0.22, 0.61, 0.36, 1) both;
 }
 
@@ -244,9 +247,12 @@
   z-index: 0;
 }
 
-/* Новое фото проявляется поверх прежнего и мягко «отъезжает» из приближения. */
+/* Новое фото проявляется поверх прежнего и мягко «отъезжает» из приближения (после листания). */
 .imgIn {
   z-index: 1;
+}
+
+.slider[data-moved] .imgIn {
   animation: img-in 0.9s cubic-bezier(0.22, 0.61, 0.36, 1) both;
 }
 
@@ -304,8 +310,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .body > *,
-  .imgIn {
+  .slider[data-moved] .body > *,
+  .slider[data-moved] .imgIn {
     animation: none;
   }
 }
