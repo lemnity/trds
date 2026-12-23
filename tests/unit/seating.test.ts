@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { domAkteraPlan, getSeatingPlan, quoteSeats, seatsOf } from '../../src/modules/seating'
+import { domAkteraPlan, quoteSeats, seatsOf } from '../../src/modules/seating'
 
 const prices = {
   'cat-1': 250_000,
