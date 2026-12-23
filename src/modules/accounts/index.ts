@@ -56,9 +56,6 @@ export const SESSION_COOKIE = 'turdus_session'
 
 export type { ConsentMeta } from './consent'
 
-/** Версия документа «Согласие на обработку ПД», под которой даётся согласие. */
-export const CONSENT_VERSION = CONSENT_DOCUMENTS['personal-data'].version
-
 const memoryStore = globalThis as typeof globalThis & {
   __turdusAccounts?: ReturnType<typeof memoryAuthStore>
 }

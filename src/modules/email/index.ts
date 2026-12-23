@@ -72,13 +72,7 @@ export function getEmailProvider(): EmailProvider {
   return cached.provider
 }
 
-export {
-  emailConfigFromEnv,
-  isEmailConfigured,
-  siteUrlFromEnv,
-  type EmailConfig,
-  type SmtpConfig,
-} from './config'
+export { emailConfigFromEnv, siteUrlFromEnv, type EmailConfig, type SmtpConfig } from './config'
 export {
   CANCELLATION_REFUND_TERM,
   needsReviewEmail,

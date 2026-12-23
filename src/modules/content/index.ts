@@ -140,10 +140,6 @@ export const seller = {
 // остальной контент сайта.
 export { ticketsTelegram } from './telegram'
 
-/** Письмо в театр с готовой темой. */
-export const mailTo = (subject: string) =>
-  `mailto:${contacts.email}?subject=${encodeURIComponent(subject)}`
-
 /**
  * Корпоративы и частные события — тексты, ссылки и фото со страницы teatrturdus.ru/show
  * (21.10.2026). Презентация с ценами — файл театра на Google Диске.

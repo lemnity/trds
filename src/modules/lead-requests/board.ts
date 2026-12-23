@@ -12,8 +12,6 @@ import { LEAD_STATUS_LABELS, type LeadHistoryRow, type LeadRow, type LeadStatus 
  * журнала аудита — одной транзакцией хранилища.
  */
 
-export const LEAD_STATUSES: readonly LeadStatus[] = ['new', 'in_progress', 'done', 'archived']
-
 /**
  * Разрешённые переходы. Из архива — только обратно в «Новые» (заявку разбирают заново);
  * «Готово» можно вернуть в работу. Остальные — свободно, как перетаскивание карточки.

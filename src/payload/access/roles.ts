@@ -107,7 +107,6 @@ export const publishedOrStaff: Access = ({ req }) => (activeStaff(req) ? true : 
 export const isStaffAccess: Access = ({ req }) => !!activeStaff(req)
 export const contentEditors: Access = ({ req }) => hasRole(req, ['admin', 'editor'])
 export const theatreAdmins: Access = ({ req }) => hasRole(req, ['admin'])
-export const systemAdmins: Access = ({ req }) => isSystemAdmin(activeStaff(req))
 
 /** Вход в /admin: любой сотрудник (до второго фактора — только экран MFA). */
 export const canOpenAdmin = ({ req }: { req: PayloadRequest }) => !!staffOf(req)
