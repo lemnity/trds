@@ -75,7 +75,7 @@
   opacity: 0.14;
 }
 
-/* Приём из triangle/: короткие штрихи stroke-dasharray бегут по контуру. */
+/* Приём из «Triangle SVG loading» (Willian Justen, MIT): короткие штрихи stroke-dasharray бегут по контуру. */
 .trace path {
   fill: none;
   stroke: #fff;

@@ -27,8 +27,8 @@ const REST_FOLDS = folds(createCurtain(), HEIGHT)
  * читался как «мигание». Скрывает его до первой отрисовки BootScript (html[data-loader-seen]).
  * Закрытый чёрный бархатный занавес; после загрузки кулисы раздвигаются по физике ткани
  * (curtainPhysics): складки собираются к краям, подол отстаёт и раскачивается.
- * По контурам «TURDUS» бегут штрихи (приём stroke-dasharray из triangle/, «Triangle SVG
- * loading», Willian Justen); «модный театр» — неподвижно.
+ * По контурам «TURDUS» бегут штрихи (приём stroke-dasharray из «Triangle SVG
+ * loading», Willian Justen, MIT, https://codepen.io/willianjusten/pen/QELMgN); «модный театр» — неподвижно.
  */
 export function PageLoader() {
   const [state, setState] = useState<'visible' | 'leaving' | 'gone'>('visible')
