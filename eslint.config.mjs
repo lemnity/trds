@@ -16,8 +16,19 @@ export default defineConfig([
       'no-console': ['error', { allow: ['warn', 'error'] }],
     },
   },
+  {
+    // Миграции генерирует Payload: сигнатура up/down({ db, payload, req }) общая для всех,
+    // неиспользуемые аргументы в ней — норма. Неиспользуемые переменные по-прежнему ловим.
+    files: ['src/db/migrations/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-unused-vars': ['warn', { args: 'none' }],
+    },
+  },
   globalIgnores([
     '.next/**',
+    // Отдельные каталоги сборки (NEXT_DIST_DIR) и рабочие копии агентов Claude Code.
+    '.next-*/**',
+    '.claude/**',
     // e2e: сборка dev-сервера, рабочие файлы и отчёты Playwright.
     '.next-e2e/**',
     '.e2e/**',
