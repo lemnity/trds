@@ -263,6 +263,30 @@
   gap: 0.45rem;
 }
 
+/* Подпись и невидимая «Личный кабинет» в одной ячейке: ширина кнопки не зависит от имени. */
+.accountLabel {
+  display: inline-grid;
+}
+
+.accountLabelSizer,
+.accountLabelText {
+  grid-area: 1 / 1;
+  white-space: nowrap;
+}
+
+.accountLabelSizer {
+  visibility: hidden;
+}
+
+/* width: 0 — имя не расширяет ячейку; min-width: 100% — занимает её целиком. */
+.accountLabelText {
+  width: 0;
+  min-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+
 .accountChevron {
   transition: transform var(--motion-base) var(--ease-standard);
 }
