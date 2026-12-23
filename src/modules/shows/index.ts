@@ -32,9 +32,8 @@ export {
   type MonthGroup,
   type PerformanceDate,
   type SalePerformance,
-  AUDIENCES,
-  type Audience,
 } from './queries'
+export { AUDIENCES, type Audience } from './audiences'
 export {
   applyStock,
   applyWidgetStock,

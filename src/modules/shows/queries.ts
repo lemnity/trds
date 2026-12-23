@@ -8,6 +8,8 @@ import {
   type PerformanceSeating,
 } from '@/modules/seating'
 
+import type { Audience } from './audiences'
+
 import type {
   Availability,
   EventType,
@@ -250,16 +252,8 @@ export const groupByMonth = (items: PerformanceView[]): MonthGroup[] => {
  * «Для кого»: по возрастному ограничению спектакля и признаку студенческих условий.
  * Детям — 12+ и младше; молодёжи — 16+ и младше; взрослым — 18+; студентам — есть
  * студенческие условия (признак `studentOffer`, заполняет театр). Возраст не указан — ни в одну
- * возрастную группу не попадает.
+ * возрастную группу не попадает. Список групп — в audiences.ts.
  */
-export const AUDIENCES = [
-  { id: 'kids', label: 'Детям' },
-  { id: 'youth', label: 'Молодёжи' },
-  { id: 'students', label: 'Студентам' },
-  { id: 'adults', label: 'Взрослым' },
-] as const
-
-export type Audience = (typeof AUDIENCES)[number]['id']
 
 const KIDS_MAX_AGE = 12
 const YOUTH_MAX_AGE = 16
