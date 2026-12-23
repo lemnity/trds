@@ -168,7 +168,7 @@ export function ShowAbout({ show, buy, photos = personPhotos }: AboutProps) {
             <h3 id={`${show.slug}-actors`} className={styles.performersTitle}>
               Исполнители
             </h3>
-            {/* Текст по референсу заказчика — подтвердить у театра (memory.md). */}
+            {/* Текст по референсу заказчика — подтвердить у театра (docs/memory.md). */}
             <p className={styles.performersNote}>
               Театр оставляет за собой право замены исполнителей
             </p>

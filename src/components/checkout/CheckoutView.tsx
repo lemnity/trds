@@ -92,7 +92,7 @@ type Submission =
 
 /**
  * Оформление: выбор приходит из адреса, но суммы и доступность пересчитываются заново
- * по данным показа — параметрам ссылки не доверяем (rules.md §3).
+ * по данным показа — параметрам ссылки не доверяем (docs/rules.md §3).
  */
 export function CheckoutView({ performance, backHref }: Props) {
   const params = useSearchParams()
@@ -234,7 +234,7 @@ export function CheckoutView({ performance, backHref }: Props) {
     if (nextErrors.rulesAccepted) return rulesRef.current?.querySelector('input')?.focus()
     if (nextErrors.consent) return consentRef.current?.querySelector('input')?.focus()
     if (!contact.ok || !selection || submission.state === 'sending') return
-    // Превью без сервера: ничего не бронируем и не показываем «оплачено» (rules.md §7, §9).
+    // Превью без сервера: ничего не бронируем и не показываем «оплачено» (docs/rules.md §7, §9).
     if (IS_STATIC_PREVIEW) {
       setSubmission({ state: 'unavailable' })
       return
