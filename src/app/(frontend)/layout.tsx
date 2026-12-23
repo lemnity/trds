@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { BetaNotice } from '@/components/site/BetaNotice'
 import { BootScript } from '@/components/site/BootScript'
 import { CookieConsent } from '@/components/site/CookieConsent'
+import { NavigationProgress } from '@/components/site/NavigationProgress'
 import { PageLoader } from '@/components/site/PageLoader'
 import { RevealOnScroll } from '@/components/site/RevealOnScroll'
 import { ScrollBuyButton } from '@/components/site/ScrollBuyButton'
@@ -94,6 +95,7 @@ export default function FrontendLayout({ children }: { children: ReactNode }) {
             {children}
           </SiteChrome>
           <RevealOnScroll />
+          <NavigationProgress />
           <CookieConsent />
         </Providers>
       </body>
