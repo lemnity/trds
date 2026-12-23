@@ -129,6 +129,16 @@
  * Вне слоя: у Tailwind есть свой утилитарный .container (max-width по брейкпоинтам,
  * 80rem на десктопе) — из @layer base он перебивал нашу ширину контента.
  */
+/*
+ * Широкий экран: у левого края закреплён ярлык «Техподдержка» (SupportTab, виден от 64rem) —
+ * поля страницы шире ярлыка, чтобы он не ложился на текст.
+ */
+@media (min-width: 64.0625rem) {
+  :root {
+    --page-gutter: 3.5rem;
+  }
+}
+
 .container {
   width: 100%;
   max-width: calc(var(--content-max) + 2 * var(--page-gutter));

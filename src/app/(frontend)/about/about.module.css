@@ -1,6 +1,6 @@
 /*
- * «О театре»: текст слева, мозаика из фото справа (большое + два поменьше, на широком экране
- * остаётся на месте, пока читают текст); ниже — площадки и партнёры списками, как в программке.
+ * «О театре»: текст слева, фото справа (большое + два поменьше, на широком экране остаются
+ * на месте, пока читают текст); ниже — площадки и партнёры списками, как в программке.
  */
 .layout {
   display: grid;
@@ -28,44 +28,27 @@
   margin-top: 0.9rem;
 }
 
-/* Мозаика: первое фото — на всю высоту слева, остальные — друг над другом справа. */
+/*
+ * Фото — целиком, в своих пропорциях (снимки горизонтальные, 3:2): первое — во всю ширину
+ * колонки, остальные — по два в ряд под ним.
+ */
 .photos {
   display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  grid-template-rows: repeat(2, auto);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.75rem;
 }
 
 .photo {
   position: relative;
-  aspect-ratio: 4 / 5;
+  aspect-ratio: 3 / 2;
   overflow: hidden;
   border-radius: var(--radius-card);
   background: var(--color-night);
 }
 
-.photo:first-child {
-  grid-row: span 2;
-  aspect-ratio: auto;
-  min-height: 100%;
-}
-
-.photos[data-count='1'] {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.photos[data-count='1'] .photo:first-child {
-  grid-row: auto;
-  aspect-ratio: 4 / 5;
-}
-
-.photos[data-count='2'] {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.photos[data-count='2'] .photo:first-child {
-  grid-row: auto;
-  aspect-ratio: 4 / 5;
+.photo:first-child,
+.photos[data-count='2'] .photo {
+  grid-column: 1 / -1;
 }
 
 .photo img {
@@ -151,7 +134,7 @@
     gap: clamp(3rem, 6vw, 6rem);
   }
 
-  /* Пока читают текст, мозаика остаётся на месте под шапкой. */
+  /* Пока читают текст, фото остаются на месте под шапкой. */
   .photos {
     position: sticky;
     top: 7rem;
