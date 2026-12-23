@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from
 
 import { formatRub } from '@/lib/money'
 import { useAdminDialog } from '../AdminDialog'
+import { adminDateTime } from '../adminFormat'
 import { Chip, EmptyState, ui, type ChipTone } from '../AdminUi'
 import { CLAIMS_COUNT_EVENT } from './RefundClaimsQueue'
 
@@ -116,8 +117,6 @@ const ERRORS: Record<string, string> = {
   unauthorized: 'Сессия истекла — войдите снова.',
 }
 
-const time = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString('ru-RU', { timeZone: 'Asia/Yekaterinburg' }) : '—'
 const newKey = () => crypto.randomUUID()
 
 type RefundsPanelProps = {
@@ -542,7 +541,7 @@ function RefundsPanelView({
               <tbody>
                 {recent.map((r) => (
                   <tr key={r.id}>
-                    <td className={ui.num}>{time(r.createdAt)}</td>
+                    <td className={ui.num}>{adminDateTime(r.createdAt)}</td>
                     <td>
                       {r.orderNumber}
                       <small>{r.ticketNumbers.join(', ') || 'весь платёж'}</small>

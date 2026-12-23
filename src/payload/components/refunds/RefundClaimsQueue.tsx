@@ -4,6 +4,7 @@ import { Button } from '@payloadcms/ui'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { formatRub } from '@/lib/money'
+import { plural } from '@/lib/plural'
 
 import { useAdminDialog } from '../AdminDialog'
 import { Chip, EmptyState, Note, ui, type ChipTone } from '../AdminUi'
@@ -75,14 +76,6 @@ const dateTime = (iso: string | null) =>
         minute: '2-digit',
       })
     : '—'
-
-const plural = (n: number, one: string, few: string, many: string) => {
-  const m10 = n % 10
-  const m100 = n % 100
-  if (m10 === 1 && m100 !== 11) return one
-  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few
-  return many
-}
 
 /** «8 дней», «2 дня», «5 часов» — понятная длительность для шкалы. */
 const span = (ms: number) => {

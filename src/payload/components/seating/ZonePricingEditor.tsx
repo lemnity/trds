@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react'
 
 import { formatRub } from '@/lib/money'
+import { plural } from '@/lib/plural'
 import type { SeatPricing, ZonePlan } from '@/modules/seating'
 
 import { PriceInput } from './SeatPricingEditor'
@@ -21,13 +22,7 @@ type Props = {
   toolbar?: ReactNode
 }
 
-const ticketsWord = (n: number) => {
-  const m10 = n % 10
-  const m100 = n % 100
-  if (m10 === 1 && m100 !== 11) return 'билет'
-  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return 'билета'
-  return 'билетов'
-}
+const ticketsWord = (n: number) => plural(n, 'билет', 'билета', 'билетов')
 
 export function ZonePricingEditor({ plan, pricing, onChange, readOnly, toolbar }: Props) {
   const planColor = new Map(plan.zones.map((z) => [z.id, z.color]))
