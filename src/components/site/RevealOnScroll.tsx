@@ -9,7 +9,8 @@ const EASE = 'cubic-bezier(0.22, 0.61, 0.36, 1)'
  * когда попадает в экран. Порядок в группе (задержка 70 мс на шаг) задаёт `--reveal-i`.
  * Атрибуты элементов не меняем (иначе React ругается на гидратацию) — до показа их прячет
  * CSS по `html[data-reveal-ready]`, показ — Web Animations API с fill: forwards.
- * Новые элементы (переходы, догрузка) подхватывает MutationObserver. Без JS контент виден;
+ * Новые элементы (переходы, догрузка) подхватывает MutationObserver. Видимое на первом экране
+ * при загрузке документа не анимируется — оно уже показано сервером. Без JS контент виден;
  * при reduced motion и в версии для слабовидящих — без анимации (globals.css).
  */
 export function RevealOnScroll() {
@@ -45,6 +46,17 @@ export function RevealOnScroll() {
       io.observe(el)
     }
     const watch = (scope: ParentNode) => scope.querySelectorAll('[data-reveal]').forEach(observe)
+
+    // Уже отрисованное сервером на первом экране не прячем: к гидрации зритель его видел, и
+    // скрыть-проявить заново — мигание. Такие элементы закрепляем видимыми (анимация сильнее
+    // правила CSS по data-reveal-ready); появляются только те, что ниже экрана.
+    const fold = window.innerHeight
+    document.querySelectorAll<HTMLElement>('[data-reveal]').forEach((el) => {
+      const rect = el.getBoundingClientRect()
+      if (rect.top >= fold || rect.bottom <= 0) return
+      seen.add(el)
+      el.animate([{ opacity: 1, transform: 'none' }], { duration: 0, fill: 'forwards' })
+    })
 
     watch(document)
     const mo = new MutationObserver((records) => {
