@@ -9,6 +9,28 @@
     margin-bottom var(--motion-base) var(--ease-standard);
 }
 
+/* Снег (HeaderSnow) — под содержимым шапки, на всю её площадь; клики проходят насквозь. */
+.snow {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  /* Шапка (sticky + z-index) — свой контекст наложения: −1 = над её фоном, под содержимым. */
+  z-index: -1;
+  pointer-events: none;
+}
+
+/* Версия для слабовидящих и «уменьшить движение» — без снега. */
+:global(:root[data-low-vision]) .snow {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snow {
+    display: none;
+  }
+}
+
 .inner {
   display: flex;
   align-items: center;
