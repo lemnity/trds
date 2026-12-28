@@ -69,7 +69,7 @@ export async function SiteFooter() {
     <footer id="contacts" tabIndex={-1} className={styles.footer}>
       <div className={`container ${styles.top}`}>
         <div className={styles.brand}>
-          <LogoBird className={styles.bird} />
+          <LogoBird className={styles.bird} hat />
           <Image src={logo} alt="TURDUS — модный театр" className={styles.logo} />
           <p className={styles.slogan}>Повод выйти в свет!</p>
           <p className={styles.muted}>Иммерсивные спектакли в Екатеринбурге</p>

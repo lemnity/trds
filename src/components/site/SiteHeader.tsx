@@ -10,6 +10,7 @@ import { ButtonLink } from '../ui/ButtonLink'
 import { TicketIcon } from '../ui/TicketIcon'
 import { HeaderScrollState } from './HeaderScrollState'
 import { HeaderSearch } from './HeaderSearch'
+import { HeaderSnow } from './HeaderSnow'
 import { LogoBird } from './LogoBird'
 import { MainNav, type MegaShow } from './MainNav'
 import { LowVisionToggle } from './LowVisionToggle'
@@ -50,6 +51,7 @@ export async function SiteHeader() {
   return (
     <header className={styles.header}>
       <HeaderScrollState />
+      <HeaderSnow />
       <div className={`container ${styles.inner}`}>
         <Link href="/" className={styles.brand}>
           <Image
@@ -58,7 +60,7 @@ export async function SiteHeader() {
             priority
             className={styles.logo}
           />
-          <LogoBird className={styles.bird} />
+          <LogoBird className={styles.bird} hat />
         </Link>
         <MainNav shows={shows} months={months} nearest={nearest} />
         <div className={styles.actions}>
