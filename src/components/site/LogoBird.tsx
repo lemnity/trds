@@ -31,9 +31,31 @@ function SantaHat() {
         fill="#c8312f"
       />
       {/* Складка — лёгкая тень, чтобы колпак не был плоским. */}
-      <path d="M13.5 12.5 C 17 11, 22 13, 25 18" fill="none" stroke="rgb(0 0 0 / 0.14)" strokeWidth="1.4" strokeLinecap="round" />
-      <rect x="4" y="22.5" width="32" height="8" rx="4" fill="#fff" stroke="rgb(21 23 28 / 0.18)" strokeWidth="1" />
-      <circle cx="5.5" cy="12.5" r="4.2" fill="#fff" stroke="rgb(21 23 28 / 0.18)" strokeWidth="1" />
+      <path
+        d="M13.5 12.5 C 17 11, 22 13, 25 18"
+        fill="none"
+        stroke="rgb(0 0 0 / 0.14)"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+      <rect
+        x="4"
+        y="22.5"
+        width="32"
+        height="8"
+        rx="4"
+        fill="#fff"
+        stroke="rgb(21 23 28 / 0.18)"
+        strokeWidth="1"
+      />
+      <circle
+        cx="5.5"
+        cy="12.5"
+        r="4.2"
+        fill="#fff"
+        stroke="rgb(21 23 28 / 0.18)"
+        strokeWidth="1"
+      />
     </svg>
   )
 }
