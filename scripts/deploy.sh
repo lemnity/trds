@@ -50,6 +50,15 @@ for _ in $(seq 1 60); do
   status="$(docker inspect -f '{{.State.Health.Status}}' "$(docker compose ps -q app)" 2>/dev/null || true)"
   if [[ "$status" == "healthy" ]]; then
     echo "deploy: готово, работает ${tag}"
+    # Старые версии образов (~3 ГБ на выкладку) иначе копятся на диске: оставляем текущую и
+    # прежнюю — для отката; остальные при нужде скачиваются из реестра заново.
+    for var in TRDS_APP_IMAGE TRDS_MIGRATE_IMAGE; do
+      repo="$(grep "^${var}=" .env | tail -1 | cut -d= -f2-)"
+      docker images "$repo" --format '{{.Tag}}' | while read -r old; do
+        [[ "$old" == "$tag" || "$old" == "${previous:-}" || "$old" == "<none>" ]] && continue
+        docker rmi "${repo}:${old}" > /dev/null || true
+      done
+    done
     docker image prune -f > /dev/null
     exit 0
   fi
